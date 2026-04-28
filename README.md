@@ -4,7 +4,12 @@
 >
 > Mayordomo personal con IA — un asistente soberano, multi-LLM y multi-dispositivo con memoria, voz, y capacidad de mejorarse a sí mismo.
 
-**Status:** Phase 0 — Foundations. Not functional yet. See [`docs/architecture.md`](docs/architecture.md) for the design.
+**Status:** Phase 0 complete (2026-04-28). Phase 1 (brain core) starting. Not functional yet.
+
+- Design: [`docs/architecture.md`](docs/architecture.md)
+- Decisions (ADRs): [`docs/decisions/`](docs/decisions/)
+- Phase plan & sub-phases: [`docs/roadmap.md`](docs/roadmap.md)
+- Latest session handoff: [`docs/sessions/latest.md`](docs/sessions/latest.md)
 
 ---
 

@@ -1,0 +1,261 @@
+# Jarvis — Roadmap
+
+> Detailed phase plan, broken down to sub-phases sized for a single Claude Code session (≤2h active work).
+> The summary table lives in `docs/architecture.md` §5; this document is the authoritative breakdown.
+
+**Conventions used here:**
+- Each sub-phase has: **Goal**, **Deliverables**, **Exit criteria**, **Estimated session size** (S=≤45min, M=≤90min, L=≤2h).
+- Sub-phases are designed to be retakable: each one ends with a working state, a commit, and a handoff in `docs/sessions/`.
+- Dependencies are explicit. A sub-phase only starts after its prerequisites are green.
+
+---
+
+## Phase 0 — Foundations ✅ (done 2026-04-28)
+
+**Goal:** Lock in the design contract before any code.
+
+Done in a single session. Output: this document, `docs/architecture.md`, 11 ADRs, repo scaffold, `CLAUDE.md`, MIT license, first handoff. See `docs/sessions/2026-04-28-phase-0-foundations.md`.
+
+---
+
+## Phase 1 — Brain core (the orchestrator)
+
+**Goal:** A working backend that takes text in, classifies it, routes to an LLM, executes a minimal tool, and writes to memory. No voice yet, no clients yet — just the brain reachable from a CLI.
+
+### 1.1 — Python project bootstrap (S)
+
+**Goal:** Make `apps/core/` a real Python project that lints, types, tests, and serves a `/healthz` endpoint.
+
+**Deliverables:**
+- `apps/core/pyproject.toml` (managed by `uv`).
+- `apps/core/src/jarvis_core/`: `__init__.py`, `config.py` (Pydantic Settings from `.env`), `app.py` (FastAPI factory), `health.py` (`/healthz`), `main.py` (entrypoint).
+- `apps/core/tests/test_health.py`.
+- Tooling configs: `ruff`, `mypy --strict`, `pytest`.
+- Root `.pre-commit-config.yaml` with: ruff, mypy, the no-secrets script.
+- `scripts/check-no-secrets.sh` (greps staged diff for common secret patterns).
+- Makefile or `justfile` with `dev`, `test`, `lint`, `typecheck` targets (pick one).
+
+**Exit criteria:**
+- `uv run pytest` green.
+- `uv run ruff check` green.
+- `uv run mypy` green.
+- `uv run jarvis-core` starts FastAPI, `curl localhost:8765/healthz` returns `{"status":"ok"}`.
+- `pre-commit run --all-files` green.
+
+**Depends on:** Phase 0.
+
+### 1.2 — Memory store (M)
+
+**Goal:** Persistent memory infrastructure — structured (SQLite) and vector (LanceDB) — with at-rest encryption for sensitive fields.
+
+**Deliverables:**
+- `jarvis_core/memory/`:
+  - `db.py` — SQLAlchemy engine + session for SQLite.
+  - `models.py` — initial tables: `Session`, `Turn`, `Fact`, `AuditLog`, `ToolCall`, `Device`.
+  - `vector.py` — LanceDB wrapper, embedding helper (start with a small local model via Ollama or a stub).
+  - `crypto.py` — Fernet-based field encryption keyed off `JARVIS_MASTER_KEY`.
+  - `manager.py` — `MemoryManager` facade: `add_turn`, `recall(query, k)`, `audit(...)`, `get_context_slice(request)`.
+- Alembic migrations (or simple SQL bootstrapped on first run).
+- Tests covering: write/read, encryption round-trip, vector recall returns expected docs.
+
+**Exit criteria:**
+- `pytest` green for memory tests.
+- A scripted demo: insert 10 mock turns, query for one, get expected hit.
+- Encrypted fields are unreadable in the raw SQLite file.
+
+**Depends on:** 1.1.
+
+### 1.3 — LLM provider abstraction + first adapters (M)
+
+**Goal:** `LLMProvider` interface with two concrete adapters (Ollama local + one OpenAI-compatible cloud), driven by a YAML registry.
+
+**Deliverables:**
+- `jarvis_core/llm/`:
+  - `base.py` — `LLMProvider` ABC: `chat(messages, tools=None, max_tokens=...) -> Response`, plus health check.
+  - `ollama_provider.py`.
+  - `openai_compatible_provider.py` (works for NIM, OpenRouter, DeepSeek by config).
+  - `registry.py` — loads `config/providers.yaml`, instantiates providers, exposes lookup.
+- `config/providers.example.yaml` with placeholders.
+- Tests: mocked HTTP responses; provider registry round-trip.
+- Smoke test (manual / opt-in): hit a real local Ollama if available.
+
+**Exit criteria:**
+- Unit tests green.
+- With Ollama running locally and a small model pulled, `python -m jarvis_core.llm.smoke "hello"` returns a real response.
+
+**Depends on:** 1.1. Memory not strictly needed yet but useful for logging.
+
+### 1.4 — Classifier + router (M)
+
+**Goal:** Each request is tagged on two axes (difficulty, sensitivity) and routed to the correct provider per ADRs 0003+0004.
+
+**Deliverables:**
+- `jarvis_core/router/`:
+  - `classifier.py` — wraps a small local LLM with a structured-output prompt; returns `{difficulty, sensitivity, rationale}`.
+  - `policy.py` — pure function `(classification, providers, budget) -> ProviderChoice`.
+  - `router.py` — orchestrates: classify → pick → fallback chain.
+- `config/router.example.yaml` — thresholds, budget caps, fallback order.
+- Tests: classification on labeled fixtures; policy decisions on synthetic inputs.
+
+**Exit criteria:**
+- Unit tests green.
+- Manual smoke: 5 representative prompts produce sensible (provider) routes.
+
+**Depends on:** 1.3.
+
+### 1.5 — Tool dispatcher skeleton (S)
+
+**Goal:** Tool interface, sensitivity classes, and confirmation flow stubbed. Two starter tools.
+
+**Deliverables:**
+- `jarvis_core/tools/`:
+  - `base.py` — `Tool` ABC with `name`, `description`, `args_schema` (Pydantic), `sensitivity` (`safe`/`confirm`/`dangerous`), `execute(args, ctx)`.
+  - `dispatcher.py` — registers tools, enforces confirmation gate for `confirm`/`dangerous`.
+  - `builtins/get_time.py`, `builtins/recall.py` (queries memory).
+- Confirmation event protocol stub (will wire to clients in Phase 4; for now CLI prompt).
+- Tests.
+
+**Exit criteria:** Tests green. Manual: dispatcher refuses to run a `confirm` tool without consent.
+
+**Depends on:** 1.2 (for `recall`).
+
+### 1.6 — CLI loop end-to-end (M)
+
+**Goal:** A `jarvis "<text>"` CLI that runs the full pipeline (no voice yet): classify → route → call LLM → maybe call tool → write memory → print.
+
+**Deliverables:**
+- `jarvis_core/cli.py` — Click or Typer CLI.
+- `jarvis_core/orchestrator.py` — single `process_text(input, session_id) -> Response`.
+- Persona prompt assembly (basic version of ADR 0009).
+- End-to-end test that mocks LLM but exercises the full pipeline.
+
+**Exit criteria:**
+- `jarvis "qué hora es"` prints a sensible answer in persona.
+- E2E test green.
+- Audit log shows: classification, provider chosen, tool calls, latency.
+
+**Depends on:** 1.2, 1.3, 1.4, 1.5.
+
+**Phase 1 exit:** the brain is alive. We can talk to it by text and it does the right thing.
+
+---
+
+## Phase 2 — Voice layer
+
+**Goal:** Voice in, voice out, on the host PC. Wake word + speaker ID + STT + TTS.
+
+### 2.1 — STT integration (M)
+faster-whisper wrapped behind an `STTEngine` interface. Streaming + batched modes. Spanish + English tested. `apps/core` exposes `/v1/stt/stream` over WebSocket.
+
+### 2.2 — TTS integration (S)
+Piper Spanish + English voices. `TTSEngine` interface. Streaming output to bytes. Picks voice based on response language.
+
+### 2.3 — Wake word (S)
+openWakeWord with the default "hey jarvis" model first; custom training as a follow-up. Runs on CPU, idle <2% CPU.
+
+### 2.4 — Speaker verification (M)
+SpeechBrain ECAPA-TDNN. Enrollment flow: user records 30s once, embedding stored encrypted. Verification on every voice request. Per ADR 0005.
+
+### 2.5 — Voice loop on host (M)
+The host PC's mic/speaker tied to the orchestrator. `apps/host-client/` (Python + sounddevice) runs the wake-word loop, captures, sends to core, plays back. Push-to-talk fallback.
+
+**Phase 2 exit:** the user talks to Jarvis on his PC, Jarvis answers in voice, only obeys him.
+
+---
+
+## Phase 3 — Capabilities (the tools that matter)
+
+Subdivides into roughly independent tracks. Each is a sub-phase or two. Order is negotiable; pick what's most useful.
+
+### 3a — OS control (M)
+Sandboxed shell tool, file read/write within a configured workspace, app launch.
+
+### 3b — Browser automation (L)
+Playwright session, login flows, scraping, form filling. Tools: `browser.open`, `browser.click`, `browser.extract`, etc. **Critical for prompt-injection defenses (web pages are untrusted).**
+
+### 3c — Code execution (M)
+Generate-then-run in a Docker sandbox with no network by default. Output capture and pass back.
+
+### 3d — Productivity (M)
+Calendar, mail, drive integrations using the existing MCP connectors. Per-tool consent UX.
+
+### 3e — Personal knowledge ingest (M)
+Ingest user's notes, PDFs, course materials into the LanceDB store. Periodic re-index.
+
+**Phase 3 exit:** Jarvis does the things — schedules, sends, reads, runs.
+
+---
+
+## Phase 4 — Ecosystem (multi-device)
+
+### 4.1 — Server mode + tunnel (M)
+Gateway hardened, Tailscale (default) configured, device pairing flow.
+
+### 4.2 — Mobile PWA (L)
+`apps/mobile-pwa/` Next.js, audio streaming, persona UI, push-to-talk.
+
+### 4.3 — Raspberry Pi node (M)
+`apps/raspberry-node/` Python client, mic + speaker + LEDs, wake word local, all reasoning at Hub.
+
+### 4.4 — USB-extender (L)
+`apps/usb-extender/` Tauri app, portable. Capability-aware: forwards I/O by default, host PC tools opt-in per session.
+
+**Phase 4 exit:** same Jarvis from 4 places.
+
+---
+
+## Phase 5 — Self-improvement
+
+### 5.1 — Failure / gap detector (M)
+Watches structured logs for recurring errors and unmet capability requests. Issues an internal "improvement ticket" when patterns cross a threshold.
+
+### 5.2 — Improvement agent (L)
+Claude in agent mode, given a worktree of the repo, the ticket, and a sandbox. Produces a branch with a fix and a description.
+
+### 5.3 — Validation sandbox (M)
+Runs tests, lint, type-check, and a small smoke matrix. Only passes the PR if all green.
+
+### 5.4 — PR flow + notification (S)
+Opens the PR on GitHub, notifies the user (mobile push). User reviews and merges. **No auto-merge.**
+
+**Phase 5 exit:** Jarvis files PRs against itself, the user reviews them.
+
+---
+
+## Phase 6 — Hardening (24/7 readiness)
+
+### 6.1 — Observability (M)
+Structured JSON logs to journald, Prometheus metrics endpoint, a tiny Grafana-or-equivalent dashboard.
+
+### 6.2 — Backups (S)
+Nightly encrypted backup of memory + config to a user-chosen target. Restore script.
+
+### 6.3 — Security audit + red team (L)
+Targeted prompt-injection attempts across every input channel (email, web, file, voice, third-party speech). Fix what breaks.
+
+### 6.4 — Reliability (M)
+Watchdog timeouts in systemd, graceful degradation when cloud is unreachable, log rotation, OOM strategy.
+
+**Phase 6 exit:** the system can survive a week unattended.
+
+---
+
+## Phase 7 — Personalization & polish
+
+Open-ended; refined when we get there. Sketch:
+
+- Proactive briefings (morning summary, schedule).
+- Preference learning (the user's typical workflows).
+- Multi-profile (if shared with family / friend).
+- Voice cloning for a custom persona voice (Coqui XTTS).
+- Public docs and `CONTRIBUTING.md` for external forks.
+
+---
+
+## How to use this roadmap
+
+1. Always work the lowest unfinished sub-phase unless the user says otherwise.
+2. Before starting a sub-phase, re-read its **Deliverables** + **Exit criteria** with the user, and confirm scope.
+3. After finishing, write the handoff (`docs/sessions/YYYY-MM-DD-<slug>.md`), update `docs/sessions/latest.md`, commit, then close the session.
+4. If a sub-phase blows past its size estimate, **stop and split it**, don't grind through. The estimate is part of the contract.
+5. New requirements that don't fit anywhere → propose a new sub-phase or a roadmap edit; don't sneak it in.

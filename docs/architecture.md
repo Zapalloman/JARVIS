@@ -170,7 +170,7 @@ See `docs/decisions/0011-anti-prompt-injection.md`.
 | 6 | Hardening | Observability, backups, security audit, E2E tests |
 | 7 | Personalization | Proactive briefings, preference learning, multi-profile |
 
-Each phase is broken into sub-phases sized for a Claude Code session (≤2h active work + handoff doc).
+Each phase is broken into sub-phases sized for a Claude Code session (≤2h active work + handoff doc). **Authoritative breakdown lives in [`docs/roadmap.md`](roadmap.md)** — that document is updated as scope evolves; this table is just an at-a-glance summary.
 
 ## 6. Open questions (carried forward)
 
