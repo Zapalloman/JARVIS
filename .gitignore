@@ -1,0 +1,83 @@
+# ─── Datos personales del usuario (NUNCA commitear) ───────────────
+# Memoria conversacional, embeddings de voz, transcripciones
+/data/
+/memory/
+/recordings/
+/voiceprints/
+/sessions/        # runtime conversational sessions (NOT docs/sessions/)
+
+# Secretos y configuración local
+.env
+.env.local
+.env.*.local
+secrets/
+config.local.yaml
+config.local.json
+*.key
+*.pem
+*.token
+
+# ─── Modelos pesados (descargar localmente, no versionar) ─────────
+models/
+*.gguf
+*.bin
+*.safetensors
+*.pt
+*.onnx
+
+# ─── Claude Code harness (commitear solo el lockfile) ─────────────
+.claude/skills/
+.agents/skills/
+.claude/settings.local.json
+
+# ─── Python ───────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+.tox/
+
+# ─── Node / TypeScript (clientes futuros) ─────────────────────────
+node_modules/
+.next/
+.nuxt/
+out/
+*.tsbuildinfo
+.npm/
+.pnpm-store/
+.yarn/
+
+# ─── Tauri ─────────────────────────────────────────────────────────
+src-tauri/target/
+
+# ─── Bases de datos locales ───────────────────────────────────────
+*.db
+*.sqlite
+*.sqlite3
+*.duckdb
+lancedb/
+
+# ─── Logs ─────────────────────────────────────────────────────────
+*.log
+logs/
+
+# ─── Editores / OS ────────────────────────────────────────────────
+.vscode/
+!.vscode/settings.example.json
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
