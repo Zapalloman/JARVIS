@@ -87,6 +87,9 @@ Done in a single session. Output: this document, `docs/architecture.md`, 11 ADRs
 
 ### 1.4 — Classifier + router (M)
 
+> **Design intent — "conversational bridge" pattern.** The router should default to a small/fast local model (Ollama) for turn-by-turn dialogue, even when the request implies heavy work — that model acts as a low-latency front-end that talks to the user, decides when a heavier model is needed, and dispatches the heavy task to a larger local or cloud model in the background. The user keeps a fluid conversation while the slow path runs. The classifier surfaces the signal; the router enforces the pattern.
+
+
 **Goal:** Each request is tagged on two axes (difficulty, sensitivity) and routed to the correct provider per ADRs 0003+0004.
 
 **Deliverables:**
@@ -136,7 +139,26 @@ Done in a single session. Output: this document, `docs/architecture.md`, 11 ADRs
 
 **Depends on:** 1.2, 1.3, 1.4, 1.5.
 
-**Phase 1 exit:** the brain is alive. We can talk to it by text and it does the right thing.
+### 1.7 — TUI shell (M)
+
+**Goal:** A first-class terminal UI that becomes the primary local interface to Jarvis on the Hub. Polished, persona-aware, with light "alive-feeling" animations (idle pulse, thinking indicator, streaming token render). The TUI takes precedence over the web UI per design — this is where the user spends most local-PC time.
+
+**Deliverables:**
+- `apps/tui/` — Textual app (Python). One full-screen layout with: input prompt, conversation pane (streaming render), status pane (model in use, latency, tokens), audit/log drawer (collapsible).
+- Persona-tinted theme + reactive widgets (typing dots, loading shimmer, idle "breathing" pulse on the Jarvis indicator).
+- Talks to `apps/core` over the same orchestrator entrypoint as 1.6's CLI — no extra protocol.
+- Keybindings for: clear context, switch provider/model, toggle reasoning view, copy last response.
+
+**Exit criteria:**
+- `uv run jarvis-tui` opens and is usable for an end-to-end conversation.
+- Idle animation runs without spiking CPU.
+- Streaming responses render token-by-token (placeholder if streaming is not yet plumbed end-to-end — falls back to chunked render).
+
+**Depends on:** 1.6.
+
+**Note on aesthetics:** the visual polish is intentionally part of the contract — Jarvis should *feel* alive at the terminal. The web UI (Phase 4.2 / 4.5) is a separate concern and lower priority than this TUI.
+
+**Phase 1 exit:** the brain is alive. The user talks to it by text in a polished TUI and it does the right thing.
 
 ---
 
@@ -191,14 +213,17 @@ Ingest user's notes, PDFs, course materials into the LanceDB store. Periodic re-
 ### 4.1 — Server mode + tunnel (M)
 Gateway hardened, Tailscale (default) configured, device pairing flow.
 
-### 4.2 — Mobile PWA (L)
-`apps/mobile-pwa/` Next.js, audio streaming, persona UI, push-to-talk.
+### 4.2 — Mobile PWA — functional (L)
+`apps/mobile-pwa/` Next.js, audio streaming, push-to-talk. Functional first: mic capture, response playback, session continuity with Hub. **Visual style stays minimal here** — the aesthetic "Jarvis movie-style" web view is a separate sub-phase below.
 
 ### 4.3 — Raspberry Pi node (M)
 `apps/raspberry-node/` Python client, mic + speaker + LEDs, wake word local, all reasoning at Hub.
 
 ### 4.4 — USB-extender (L)
 `apps/usb-extender/` Tauri app, portable. Capability-aware: forwards I/O by default, host PC tools opt-in per session.
+
+### 4.5 — "Jarvis-style" aesthetic web view (S/M, optional)
+A standalone web view (no chat input by default) whose only job is to *look* like the Jarvis from the films: animated AI orb / arc-reactor visual, audio-reactive, ambient. Useful as a wall display, a second-monitor companion, a demo. **Not** the primary UX and not a replacement for the TUI or PWA. Can slide to Phase 7 if scope is tight.
 
 **Phase 4 exit:** same Jarvis from 4 places.
 
