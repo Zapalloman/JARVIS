@@ -1,0 +1,141 @@
+"""Classifier parsing + provider interaction."""
+
+from __future__ import annotations
+
+from typing import Any
+from unittest.mock import AsyncMock
+
+import pytest
+
+from jarvis_core.llm.base import (
+    ChatMessage,
+    ChatResponse,
+    LLMProvider,
+    LLMProviderError,
+    ProviderHealth,
+)
+from jarvis_core.router.classifier import Classification, Classifier
+
+
+class _StubProvider(LLMProvider):
+    """Captures the last `chat()` call and returns a canned response."""
+
+    def __init__(self, content: str = "{}") -> None:
+        super().__init__(name="stub", default_model="stub-model")
+        self.last_messages: list[ChatMessage] | None = None
+        self.last_kwargs: dict[str, Any] = {}
+        self._content = content
+
+    async def chat(
+        self,
+        messages: list[ChatMessage],
+        *,
+        model: str | None = None,
+        max_tokens: int | None = None,
+        temperature: float | None = None,
+        tools: list[dict[str, Any]] | None = None,
+    ) -> ChatResponse:
+        self.last_messages = list(messages)
+        self.last_kwargs = {
+            "model": model,
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+            "tools": tools,
+        }
+        return ChatResponse(
+            content=self._content,
+            model=model or self.default_model,
+            provider=self.name,
+        )
+
+    async def health(self) -> ProviderHealth:
+        return ProviderHealth(ok=True)
+
+    async def aclose(self) -> None:
+        return None
+
+
+async def test_parses_well_formed_json() -> None:
+    provider = _StubProvider(
+        content='{"difficulty": "trivial", "sensitivity": "technical-public", '
+        '"rationale": "saluda"}'
+    )
+    classifier = Classifier(provider, model="qwen2.5:3b")
+    result = await classifier.classify("hola")
+    assert result == Classification(
+        difficulty="trivial",
+        sensitivity="technical-public",
+        rationale="saluda",
+    )
+    assert provider.last_kwargs["model"] == "qwen2.5:3b"
+    assert provider.last_kwargs["temperature"] == 0.0
+    assert provider.last_messages is not None
+    # System prompt + user text
+    assert provider.last_messages[0].role == "system"
+    assert provider.last_messages[1].role == "user"
+    assert provider.last_messages[1].content == "hola"
+
+
+async def test_extracts_json_block_from_messy_output() -> None:
+    """Small models often wrap JSON in fences or add a stray prose sentence."""
+    provider = _StubProvider(
+        content=(
+            "Sure, here is the classification:\n"
+            "```json\n"
+            '{"difficulty": "hard", "sensitivity": "technical-public", '
+            '"rationale": "diseño de algoritmo"}\n'
+            "```"
+        )
+    )
+    result = await Classifier(provider).classify("diseña un planner")
+    assert result.difficulty == "hard"
+    assert result.sensitivity == "technical-public"
+
+
+async def test_no_json_falls_back_safe() -> None:
+    provider = _StubProvider(content="I cannot classify this.")
+    result = await Classifier(provider).classify("???")
+    assert result.difficulty == "hard"
+    assert result.sensitivity == "personal-sensitive"
+    assert "no JSON block" in result.rationale
+
+
+async def test_invalid_json_falls_back_safe() -> None:
+    provider = _StubProvider(content="{not valid json}")
+    result = await Classifier(provider).classify("???")
+    assert result.difficulty == "hard"
+    assert result.sensitivity == "personal-sensitive"
+
+
+async def test_invalid_difficulty_falls_back() -> None:
+    provider = _StubProvider(
+        content='{"difficulty": "easy", "sensitivity": "technical-public", "rationale": "x"}'
+    )
+    result = await Classifier(provider).classify("hi")
+    assert result.difficulty == "hard"
+    assert result.sensitivity == "technical-public"
+    assert "invalid difficulty" in result.rationale
+
+
+async def test_invalid_sensitivity_falls_back() -> None:
+    provider = _StubProvider(
+        content='{"difficulty": "trivial", "sensitivity": "secret", "rationale": "x"}'
+    )
+    result = await Classifier(provider).classify("hi")
+    assert result.difficulty == "trivial"
+    assert result.sensitivity == "personal-sensitive"
+    assert "invalid sensitivity" in result.rationale
+
+
+async def test_non_object_json_falls_back() -> None:
+    provider = _StubProvider(content="[1, 2, 3]")
+    result = await Classifier(provider).classify("hi")
+    assert result.difficulty == "hard"
+    assert result.sensitivity == "personal-sensitive"
+
+
+async def test_provider_errors_propagate() -> None:
+    provider = _StubProvider()
+    provider.chat = AsyncMock(side_effect=LLMProviderError("boom"))  # type: ignore[method-assign]
+    with pytest.raises(LLMProviderError, match="boom"):
+        await Classifier(provider).classify("hi")

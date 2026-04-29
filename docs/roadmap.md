@@ -106,6 +106,38 @@ Done in a single session. Output: this document, `docs/architecture.md`, 11 ADRs
 
 **Depends on:** 1.3.
 
+**Note on scope splits agreed at the start of 1.4:**
+- 1.4 is **synchronous-only**. The conversational-bridge async dispatch lands in **1.4.1**.
+- The **PII redactor** (ADR 0004 §2) is non-trivial; it lands in **1.4.2** and gates real cloud escalation. Until then, `personal-sensitive → cloud` paths surface a `requires_redaction=True` flag but no redactor runs.
+
+### 1.4.1 — Conversational-bridge async dispatch (M)
+
+**Goal:** Implement the design intent from 1.4: the fast local model handles every turn synchronously and, when a heavy task is detected, dispatches the slow path to a bigger provider in the background. The user keeps a fluid conversation while the slow result streams back.
+
+**Deliverables:**
+- Background-task primitive (`asyncio.Task` lifecycle wrapper) with cancellation, timeout, and notification on completion.
+- Router extension: `route_with_bridge(...)` that returns the synchronous "bridge" reply *and* a handle to the pending heavy result.
+- Hook for clients (CLI/TUI) to subscribe and render the heavy reply when it arrives.
+- Tests covering: heavy task dispatched, cancellation on session end, timeout, mixed slow/fast outcomes.
+
+**Exit criteria:** Bridge demo: a "hard" prompt gets an immediate "lo estoy pensando…" from the local model and a real answer minutes later from the heavy model, both rendered to the same session.
+
+**Depends on:** 1.4.
+
+### 1.4.2 — PII redactor for cloud escalation (M)
+
+**Goal:** Real implementation of ADR 0004 §2. When `personal-sensitive` content escalates to a cloud provider, names / emails / phones / addresses / IDs are replaced with stable placeholders before send and reversed on response. No cloud egress of personal data without redaction.
+
+**Deliverables:**
+- `jarvis_core/redact/`: rule-based detector (regex-strong cases) + NER fallback (small spaCy or transformer model, local-only). Stable per-session placeholder mapping. Reverse mapping applied to LLM output.
+- Wire into the router: when `requires_redaction=True`, the router redacts pre-call and reverses post-call.
+- Audit: log the redacted payload hash, response hash, and which entities were masked.
+- Tests on labeled fixtures (Spanish + English).
+
+**Exit criteria:** Round-trip test: input "manda un mail a Juan Pérez (juan@example.com) sobre la reunión" → cloud sees "manda un mail a [PERSON_1] ([EMAIL_1]) sobre la reunión" → response references the placeholders → user sees the original names.
+
+**Depends on:** 1.4. **Blocks:** any cloud route for personal data once enforced.
+
 ### 1.5 — Tool dispatcher skeleton (S)
 
 **Goal:** Tool interface, sensitivity classes, and confirmation flow stubbed. Two starter tools.

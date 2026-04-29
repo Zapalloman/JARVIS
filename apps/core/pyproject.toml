@@ -28,6 +28,7 @@ dependencies = [
 [project.scripts]
 jarvis-core = "jarvis_core.main:main"
 jarvis-llm-smoke = "jarvis_core.llm.smoke:main"
+jarvis-router-smoke = "jarvis_core.router.smoke:main"
 
 [project.optional-dependencies]
 dev = [
