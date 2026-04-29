@@ -41,6 +41,23 @@ class Settings(BaseSettings):
         default=None, validation_alias="JARVIS_DEVICE_PAIRING_SECRET"
     )
 
+    # ── Storage ────────────────────────────────────────────────────
+    data_dir: Path = Field(
+        default=REPO_ROOT / "data",
+        validation_alias="JARVIS_DATA_DIR",
+        description="Root for all on-disk runtime state (SQLite, LanceDB, etc.).",
+    )
+    database_url: str | None = Field(
+        default=None,
+        validation_alias="JARVIS_DATABASE_URL",
+        description="Async SQLAlchemy URL. Defaults to sqlite+aiosqlite under data_dir.",
+    )
+    lancedb_path: Path | None = Field(
+        default=None,
+        validation_alias="JARVIS_LANCEDB_PATH",
+        description="Directory for LanceDB. Defaults to data_dir/lancedb.",
+    )
+
     # ── Local providers ────────────────────────────────────────────
     ollama_base_url: str = Field(
         default="http://localhost:11434", validation_alias="OLLAMA_BASE_URL"
@@ -53,6 +70,16 @@ class Settings(BaseSettings):
     deepseek_api_key: str | None = Field(default=None, validation_alias="DEEPSEEK_API_KEY")
     nvidia_nim_api_key: str | None = Field(default=None, validation_alias="NVIDIA_NIM_API_KEY")
     google_api_key: str | None = Field(default=None, validation_alias="GOOGLE_API_KEY")
+
+    def resolved_database_url(self) -> str:
+        """Default to a SQLite file under data_dir if not set."""
+        if self.database_url:
+            return self.database_url
+        return f"sqlite+aiosqlite:///{(self.data_dir / 'jarvis.db').as_posix()}"
+
+    def resolved_lancedb_path(self) -> Path:
+        """Default to data_dir/lancedb if not set."""
+        return self.lancedb_path or (self.data_dir / "lancedb")
 
 
 @lru_cache(maxsize=1)
