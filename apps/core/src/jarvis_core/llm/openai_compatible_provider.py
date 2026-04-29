@@ -1,0 +1,123 @@
+"""OpenAI-compatible adapter.
+
+Works against any backend that implements the OpenAI chat-completions API:
+NVIDIA NIM (`https://integrate.api.nvidia.com/v1`), OpenRouter, DeepSeek, the
+real OpenAI, etc. Differences live entirely in the YAML config (base_url,
+api key env var, default model, optional `extra_body`).
+
+`extra_body` is passed through verbatim. NIM uses it for things like
+`{"chat_template_kwargs": {"thinking": True, "reasoning_effort": "max"}}`.
+
+When the upstream model emits a separate reasoning trace (NIM's
+`reasoning_content`, DeepSeek-R1, …) we surface it on `ChatResponse.reasoning`
+without polluting `content`.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from openai import APIError, AsyncOpenAI
+
+from jarvis_core.llm.base import (
+    ChatMessage,
+    ChatResponse,
+    LLMProvider,
+    LLMProviderError,
+    ProviderHealth,
+    Usage,
+)
+
+
+class OpenAICompatibleProvider(LLMProvider):
+    """Async OpenAI-compatible chat provider."""
+
+    def __init__(
+        self,
+        *,
+        name: str,
+        base_url: str,
+        api_key: str,
+        default_model: str,
+        extra_body: dict[str, Any] | None = None,
+        client: AsyncOpenAI | None = None,
+    ) -> None:
+        super().__init__(name=name, default_model=default_model)
+        if not api_key:
+            raise LLMProviderError(
+                f"provider {name!r} has no api_key — check the env var named in providers.yaml"
+            )
+        self._base_url = base_url
+        self._extra_body = dict(extra_body or {})
+        self._client = client or AsyncOpenAI(base_url=base_url, api_key=api_key)
+        self._owns_client = client is None
+
+    async def chat(
+        self,
+        messages: list[ChatMessage],
+        *,
+        model: str | None = None,
+        max_tokens: int | None = None,
+        temperature: float | None = None,
+        tools: list[dict[str, Any]] | None = None,
+    ) -> ChatResponse:
+        del tools  # forward-compat slot; not wired until Phase 1.5
+        chosen_model = model or self.default_model
+
+        kwargs: dict[str, Any] = {
+            "model": chosen_model,
+            "messages": [{"role": m.role, "content": m.content} for m in messages],
+            "stream": False,
+        }
+        if max_tokens is not None:
+            kwargs["max_tokens"] = max_tokens
+        if temperature is not None:
+            kwargs["temperature"] = temperature
+        if self._extra_body:
+            kwargs["extra_body"] = self._extra_body
+
+        try:
+            completion = await self._client.chat.completions.create(**kwargs)
+        except APIError as e:
+            raise LLMProviderError(f"{self.name} chat failed: {e}") from e
+
+        if not completion.choices:
+            raise LLMProviderError(f"{self.name} returned no choices: {completion!r}")
+        choice = completion.choices[0]
+        msg = choice.message
+        content = msg.content or ""
+        # Some providers expose reasoning via `reasoning_content` (DeepSeek-R1
+        # style) or `reasoning` (NIM). model_extra captures non-OpenAI fields.
+        extra = getattr(msg, "model_extra", None) or {}
+        reasoning = extra.get("reasoning_content") or extra.get("reasoning")
+
+        usage_obj = completion.usage
+        usage = Usage(
+            prompt_tokens=getattr(usage_obj, "prompt_tokens", None),
+            completion_tokens=getattr(usage_obj, "completion_tokens", None),
+            total_tokens=getattr(usage_obj, "total_tokens", None),
+        )
+        return ChatResponse(
+            content=content,
+            model=str(getattr(completion, "model", chosen_model)),
+            provider=self.name,
+            finish_reason=choice.finish_reason,
+            usage=usage,
+            reasoning=reasoning,
+            raw=completion.model_dump() if hasattr(completion, "model_dump") else None,
+        )
+
+    async def health(self) -> ProviderHealth:
+        # `models.list` is the canonical OpenAI-compatible liveness probe; it
+        # exercises auth + connectivity without burning chat tokens.
+        try:
+            await self._client.models.list()
+        except APIError as e:
+            return ProviderHealth(ok=False, detail=f"models.list failed: {e}")
+        except Exception as e:
+            return ProviderHealth(ok=False, detail=f"transport error: {e}")
+        return ProviderHealth(ok=True, detail=None)
+
+    async def aclose(self) -> None:
+        if self._owns_client:
+            await self._client.close()

@@ -1,0 +1,50 @@
+# Jarvis LLM provider registry — example config.
+#
+# Copy to `config/providers.yaml` (gitignored if you put real keys near it; we
+# only reference api keys by env var name, never the key itself).
+#
+# Two adapter kinds today:
+#   - kind: ollama              → local Ollama instance.
+#   - kind: openai_compatible   → any OpenAI-compatible HTTP API (NIM,
+#                                 OpenRouter, DeepSeek, OpenAI, …).
+#
+# `api_key_env` is the *name* of the env var holding the key — the key
+# itself stays in `.env` (never commit `.env`).
+
+providers:
+  # Local hub: free, private, slowest. Use as default for personal-sensitive
+  # data per ADR 0004.
+  ollama-local:
+    kind: ollama
+    base_url: http://localhost:11434
+    default_model: qwen2.5:3b
+
+  # NVIDIA NIM — first cloud option per ADR 0003 (free tier).
+  # Default model is the "flash" variant: fast, cheap, good for smoke / chat.
+  # Switch to deepseek-ai/deepseek-v4-pro for harder reasoning tasks (slower).
+  nim-cloud:
+    kind: openai_compatible
+    base_url: https://integrate.api.nvidia.com/v1
+    api_key_env: NVIDIA_NIM_API_KEY
+    default_model: deepseek-ai/deepseek-v4-flash
+    # NIM-specific knobs — passed through to the request as-is.
+    extra_body:
+      chat_template_kwargs:
+        thinking: false
+
+  # ── More OpenAI-compatible providers (uncomment + add the env var) ──
+  #
+  # openrouter-cloud:
+  #   kind: openai_compatible
+  #   base_url: https://openrouter.ai/api/v1
+  #   api_key_env: OPENROUTER_API_KEY
+  #   default_model: deepseek/deepseek-chat
+  #
+  # deepseek-cloud:
+  #   kind: openai_compatible
+  #   base_url: https://api.deepseek.com/v1
+  #   api_key_env: DEEPSEEK_API_KEY
+  #   default_model: deepseek-chat
+
+# Provider used when the caller doesn't pick one explicitly.
+default: ollama-local
