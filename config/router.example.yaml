@@ -1,0 +1,70 @@
+# Jarvis router config — example.
+#
+# Ties classification (difficulty × sensitivity) to a chain of providers
+# named in `config/providers.yaml`. The first entry of each chain is the
+# primary; the rest are tried in order on `LLMProviderError`.
+#
+# Provider names MUST exist in `providers.yaml`. The router validates this at
+# load time.
+#
+# ── Forward compatibility note ───────────────────────────────────────────
+# This matrix is keyed on `(difficulty, sensitivity)` only. A future revision
+# will extend it with capability tags (e.g. `code`, `reasoning`, `vision`)
+# once the user has more specialized models to route to. Until then the
+# current axes are sufficient and intentionally simple.
+
+# ── Classifier ───────────────────────────────────────────────────────────
+# Must be small, local, fast — it runs on every turn. ADR 0004: classifier
+# never sees cloud egress.
+classifier:
+  provider: ollama-local
+  model: qwen2.5:3b
+
+# ── Provider metadata ────────────────────────────────────────────────────
+# Routing-relevant facts. Kept here (not in `providers.yaml`) so transport
+# config stays thin and routing semantics live in one place.
+providers:
+  ollama-local:
+    is_local: true
+    zero_retention: true
+    cost_per_1m_tokens: 0
+  nim-cloud:
+    is_local: false
+    # NVIDIA NIM declares zero data retention on the free tier.
+    zero_retention: true
+    # Free tier today; switch to a real estimate once we leave it.
+    cost_per_1m_tokens: 0
+
+# ── Daily budget ─────────────────────────────────────────────────────────
+# Cap on cloud token usage per UTC day. `null` = unlimited. Real accounting
+# is wired in later — for now the field gates whether the policy considers
+# cloud at all when set.
+budget:
+  daily_token_cap: null
+
+# ── Routing matrix ───────────────────────────────────────────────────────
+# Rows: difficulty. Columns: sensitivity. Cells: ordered provider chain.
+#
+# Rules baked in by the policy itself (do NOT need to be expressed here):
+#  - `biometric` content never leaves the host (non-local providers in those
+#    rows are silently dropped).
+#  - `personal-sensitive` cloud routes get `requires_consent=True` and
+#    `requires_redaction=True` automatically.
+#  - `JARVIS_STRICT_LOCAL_FOR_PERSONAL=true` (default) drops cloud from
+#    `personal-sensitive` rows entirely.
+matrix:
+  trivial:
+    technical-public: [ollama-local, nim-cloud]
+    personal-sensitive: [ollama-local]
+    biometric: [ollama-local]
+  standard:
+    technical-public: [ollama-local, nim-cloud]
+    # In strict-local mode, only the local entry survives the filter.
+    personal-sensitive: [ollama-local, nim-cloud]
+    biometric: [ollama-local]
+  hard:
+    # NIM first for hard public tasks; local stays as fallback when cloud is
+    # unreachable.
+    technical-public: [nim-cloud, ollama-local]
+    personal-sensitive: [ollama-local, nim-cloud]
+    biometric: [ollama-local]
