@@ -1,9 +1,15 @@
 """Router orchestration: classify → decide → call (with fallback chain).
 
-The router is **synchronous** at this stage (Phase 1.4): one user message in,
-one provider response out. The conversational-bridge async dispatch — fast
-local model answering immediately while a heavier provider runs in the
-background — lives in Phase 1.4.1.
+Two entry points:
+
+- `Router.route(...)` — synchronous: one user message in, one provider
+  response out. Used when the caller wants the final answer and is willing
+  to wait for the policy's primary provider.
+- `Router.route_with_bridge(...)` — Phase 1.4.1: every turn gets an
+  immediate response from a fast/local "bridge" provider, and when the
+  policy's primary differs from the bridge provider the heavy call is
+  scheduled in the background as a `BridgeHandle`. Callers can subscribe
+  to the handle, await its result, or cancel it.
 
 Audit is **injected** rather than imported from `memory`. Tests pass a list to
 collect events; the orchestrator (Phase 1.6) wires it to `MemoryManager`.
@@ -21,6 +27,11 @@ from jarvis_core.llm.base import (
     ChatResponse,
     LLMProvider,
     LLMProviderError,
+)
+from jarvis_core.router.bridge import (
+    BridgeCallback,
+    BridgeHandle,
+    BridgeReply,
 )
 from jarvis_core.router.classifier import Classification, Classifier
 from jarvis_core.router.policy import (
@@ -42,6 +53,12 @@ RouterEventKind = Literal[
     "succeeded",
     "failed",
     "exhausted",
+    "bridge_immediate",
+    "bridge_dispatched",
+    "bridge_completed",
+    "bridge_failed",
+    "bridge_cancelled",
+    "bridge_timed_out",
 ]
 
 
@@ -85,6 +102,9 @@ class Router:
         budget: Budget | None = None,
         strict_local_for_personal: bool = True,
         audit_sink: AuditSink | None = None,
+        bridge_provider_name: str | None = None,
+        bridge_model: str | None = None,
+        bridge_timeout: float | None = None,
     ) -> None:
         self._get_provider = get_provider
         self._classifier = classifier
@@ -92,6 +112,12 @@ class Router:
         self._budget = budget if budget is not None else matrix.default_budget
         self._strict_local = strict_local_for_personal
         self._audit_sink = audit_sink
+        # Bridge provider defaults to the classifier's provider — both are
+        # required to be small/fast/local, so reusing it keeps the wiring
+        # simple. Callers can override per-Router instance.
+        self._bridge_provider_name = bridge_provider_name or matrix.classifier_provider
+        self._bridge_model = bridge_model
+        self._bridge_timeout = bridge_timeout
 
     async def route(
         self,
@@ -165,6 +191,191 @@ class Router:
             f"all providers failed for {decision.classification.difficulty}"
             f"/{decision.classification.sensitivity}: {last_error}"
         ) from last_error
+
+    async def route_with_bridge(
+        self,
+        messages: list[ChatMessage],
+        *,
+        consent_granted: bool = False,
+        max_tokens: int | None = None,
+        temperature: float | None = None,
+        on_complete: BridgeCallback | None = None,
+        timeout: float | None = None,  # noqa: ASYNC109 - mirrors public API; internal wait_for handles it
+    ) -> BridgeReply:
+        """Conversational-bridge dispatch.
+
+        Always calls the bridge (fast, local) provider synchronously so the
+        user gets an immediate response. When the policy's primary differs
+        from the bridge provider, the heavier call is scheduled in the
+        background and returned as `BridgeReply.handle`.
+
+        The bridge provider is called *outside* the policy chain — it is the
+        UX guarantee, not a routed choice. Cost / sensitivity are still
+        respected for the *heavy* path because it goes through the same
+        policy and consent checks as `route()`.
+
+        Raises `ConsentRequiredError` when the heavy primary needs consent
+        and `consent_granted=False`. The bridge response is *not* produced
+        in that case — the caller must surface the consent prompt before
+        any local response leaks context that would later need to escalate.
+        """
+        last_user = _last_user_text(messages)
+        classification = await self._classifier.classify(last_user)
+        await self._emit("classified", classification=_classification_dict(classification))
+
+        decision = decide(
+            classification,
+            self._matrix,
+            budget=self._budget,
+            strict_local_for_personal=self._strict_local,
+        )
+        await self._emit("decided", decision=_decision_dict(decision))
+
+        if decision.primary.requires_consent and not consent_granted:
+            await self._emit(
+                "consent_required",
+                provider=decision.primary.provider_name,
+                sensitivity=classification.sensitivity,
+            )
+            raise ConsentRequiredError(decision)
+
+        bridge_provider = self._get_provider(self._bridge_provider_name)
+        try:
+            immediate = await bridge_provider.chat(
+                messages,
+                model=self._bridge_model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+            )
+        except LLMProviderError as e:
+            # The bridge is the UX guarantee; if it's down we walk the heavy
+            # chain synchronously so the user still gets *something*.
+            await self._emit(
+                "bridge_failed",
+                provider=self._bridge_provider_name,
+                error=str(e),
+            )
+            response = await self._run_heavy_chain(messages, decision, max_tokens, temperature)
+            return BridgeReply(
+                immediate=response,
+                decision=decision,
+                handle=None,
+                bridge_provider_name=self._bridge_provider_name,
+                extras={"bridge_status": "fallback_to_sync"},
+            )
+
+        await self._emit(
+            "bridge_immediate",
+            provider=self._bridge_provider_name,
+            model=immediate.model,
+        )
+
+        # No escalation needed when the bridge IS the policy primary AND there
+        # are no fallbacks pointing at heavier providers. We escalate whenever
+        # the primary differs from the bridge — that is the explicit signal
+        # that policy wants something the bridge can't give alone.
+        if decision.primary.provider_name == self._bridge_provider_name:
+            return BridgeReply(
+                immediate=immediate,
+                decision=decision,
+                handle=None,
+                bridge_provider_name=self._bridge_provider_name,
+            )
+
+        effective_timeout = timeout if timeout is not None else self._bridge_timeout
+        heavy_coro = self._run_heavy_chain(messages, decision, max_tokens, temperature)
+        handle = BridgeHandle(
+            heavy_coro,
+            provider_name=decision.primary.provider_name,
+            timeout=effective_timeout,
+        )
+        handle.subscribe(self._handle_outcome_audit)
+        if on_complete is not None:
+            handle.subscribe(on_complete)
+        await self._emit(
+            "bridge_dispatched",
+            primary=decision.primary.provider_name,
+            fallbacks=[c.provider_name for c in decision.fallbacks],
+            timeout=effective_timeout,
+        )
+        return BridgeReply(
+            immediate=immediate,
+            decision=decision,
+            handle=handle,
+            bridge_provider_name=self._bridge_provider_name,
+        )
+
+    async def _run_heavy_chain(
+        self,
+        messages: list[ChatMessage],
+        decision: RoutingDecision,
+        max_tokens: int | None,
+        temperature: float | None,
+    ) -> ChatResponse:
+        """Walk the heavy provider chain in the background.
+
+        Skips the bridge provider if it appears in the chain (it has already
+        produced the immediate reply). Emits the same audit events as the
+        sync path so a downstream observer cannot tell they came from the
+        background dispatch.
+        """
+        chain: tuple[ProviderChoice, ...] = (decision.primary, *decision.fallbacks)
+        last_error: Exception | None = None
+        for choice in chain:
+            if choice.provider_name == self._bridge_provider_name:
+                continue
+            await self._emit(
+                "attempt",
+                provider=choice.provider_name,
+                requires_redaction=choice.requires_redaction,
+            )
+            try:
+                provider = self._get_provider(choice.provider_name)
+                response = await provider.chat(
+                    messages,
+                    model=choice.model,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                )
+            except LLMProviderError as e:
+                last_error = e
+                await self._emit(
+                    "failed",
+                    provider=choice.provider_name,
+                    error=str(e),
+                )
+                continue
+            await self._emit(
+                "succeeded",
+                provider=choice.provider_name,
+                model=response.model,
+                prompt_tokens=response.usage.prompt_tokens,
+                completion_tokens=response.usage.completion_tokens,
+            )
+            return response
+
+        await self._emit("exhausted", attempts=[c.provider_name for c in chain])
+        raise RouterError(
+            f"all heavy providers failed for {decision.classification.difficulty}"
+            f"/{decision.classification.sensitivity}: {last_error}"
+        ) from last_error
+
+    async def _handle_outcome_audit(self, outcome: Any) -> None:
+        """Subscriber wired by `route_with_bridge` so the audit sink sees the
+        terminal state of every background heavy call."""
+        kind_map = {
+            "succeeded": "bridge_completed",
+            "failed": "bridge_failed",
+            "cancelled": "bridge_cancelled",
+            "timed_out": "bridge_timed_out",
+        }
+        event_kind = kind_map.get(outcome.kind, "bridge_failed")
+        data: dict[str, Any] = {"provider": outcome.provider_name}
+        if outcome.error is not None:
+            data["error"] = str(outcome.error)
+        if outcome.response is not None:
+            data["model"] = outcome.response.model
+        await self._emit(event_kind, **data)  # type: ignore[arg-type]
 
     async def _emit(self, kind: RouterEventKind, **data: Any) -> None:
         if self._audit_sink is None:

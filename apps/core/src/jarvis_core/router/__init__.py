@@ -1,13 +1,23 @@
 """Request router.
 
 Tags every incoming request on two axes (difficulty x sensitivity) and chooses
-a provider chain per the policy matrix. The synchronous router lives here;
-the async "conversational-bridge" dispatch ships in Phase 1.4.1 (see
-`docs/roadmap.md`).
+a provider chain per the policy matrix. Two entry points on `Router`:
+
+- `route(...)` — synchronous (Phase 1.4).
+- `route_with_bridge(...)` — conversational-bridge dispatch (Phase 1.4.1):
+  immediate fast/local reply + background `BridgeHandle` for the heavy work.
 """
 
 from __future__ import annotations
 
+from jarvis_core.router.bridge import (
+    BridgeCallback,
+    BridgeError,
+    BridgeHandle,
+    BridgeOutcome,
+    BridgeReply,
+    BridgeTimeoutError,
+)
 from jarvis_core.router.classifier import (
     Classification,
     Classifier,
@@ -32,6 +42,12 @@ from jarvis_core.router.router import (
 )
 
 __all__ = [
+    "BridgeCallback",
+    "BridgeError",
+    "BridgeHandle",
+    "BridgeOutcome",
+    "BridgeReply",
+    "BridgeTimeoutError",
     "Budget",
     "Classification",
     "Classifier",
