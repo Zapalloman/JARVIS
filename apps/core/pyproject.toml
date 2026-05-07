@@ -25,6 +25,7 @@ dependencies = [
     "pyyaml>=6",
     "typer>=0.12",
     "python-dotenv>=1.0",
+    "spacy>=3.7",
 ]
 
 [project.scripts]
