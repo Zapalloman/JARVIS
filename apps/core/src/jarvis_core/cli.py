@@ -49,6 +49,7 @@ from jarvis_core.memory.db import init_db, make_engine, make_sessionmaker
 from jarvis_core.memory.manager import MemoryManager
 from jarvis_core.memory.vector import LanceVectorStore, StubEmbedder
 from jarvis_core.orchestrator import Orchestrator, make_memory_audit_sink
+from jarvis_core.redact.redactor import Redactor
 from jarvis_core.router.classifier import Classifier
 from jarvis_core.router.loader import load_router_config
 from jarvis_core.router.router import ConsentRequiredError, Router, RouterError
@@ -244,6 +245,7 @@ async def _run(
         matrix=matrix,
         strict_local_for_personal=settings.strict_local_for_personal,
         audit_sink=audit_sink,
+        redactor=Redactor(),
     )
     dispatcher = _build_dispatcher(make_cli_confirm())
     orch = Orchestrator(

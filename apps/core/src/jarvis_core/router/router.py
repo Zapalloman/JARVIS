@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from jarvis_core.llm.base import (
     ChatMessage,
@@ -41,6 +41,9 @@ from jarvis_core.router.policy import (
     RoutingMatrix,
     decide,
 )
+
+if TYPE_CHECKING:
+    from jarvis_core.redact.redactor import Redactor
 
 ProviderLookup = Callable[[str], LLMProvider]
 AuditSink = Callable[["RouterEvent"], Awaitable[None]]
@@ -105,6 +108,7 @@ class Router:
         bridge_provider_name: str | None = None,
         bridge_model: str | None = None,
         bridge_timeout: float | None = None,
+        redactor: Redactor | None = None,
     ) -> None:
         self._get_provider = get_provider
         self._classifier = classifier
@@ -118,6 +122,7 @@ class Router:
         self._bridge_provider_name = bridge_provider_name or matrix.classifier_provider
         self._bridge_model = bridge_model
         self._bridge_timeout = bridge_timeout
+        self._redactor = redactor
 
     async def route(
         self,
@@ -162,13 +167,7 @@ class Router:
                 requires_redaction=choice.requires_redaction,
             )
             try:
-                provider = self._get_provider(choice.provider_name)
-                response = await provider.chat(
-                    messages,
-                    model=choice.model,
-                    max_tokens=max_tokens,
-                    temperature=temperature,
-                )
+                response = await self._call_provider(choice, messages, max_tokens, temperature)
             except LLMProviderError as e:
                 last_error = e
                 await self._emit(
@@ -330,13 +329,7 @@ class Router:
                 requires_redaction=choice.requires_redaction,
             )
             try:
-                provider = self._get_provider(choice.provider_name)
-                response = await provider.chat(
-                    messages,
-                    model=choice.model,
-                    max_tokens=max_tokens,
-                    temperature=temperature,
-                )
+                response = await self._call_provider(choice, messages, max_tokens, temperature)
             except LLMProviderError as e:
                 last_error = e
                 await self._emit(
@@ -359,6 +352,37 @@ class Router:
             f"all heavy providers failed for {decision.classification.difficulty}"
             f"/{decision.classification.sensitivity}: {last_error}"
         ) from last_error
+
+    async def _call_provider(
+        self,
+        choice: ProviderChoice,
+        messages: list[ChatMessage],
+        max_tokens: int | None,
+        temperature: float | None,
+    ) -> ChatResponse:
+        """Call the provider, applying PII redaction when required.
+
+        Redaction is applied only when `choice.requires_redaction` is True
+        AND a `Redactor` was injected at construction time. The reverse map
+        is ephemeral — created per call and discarded after the response is
+        de-redacted so no placeholder state leaks between turns.
+        """
+        redacted_messages = messages
+        reverse_map: dict[str, str] = {}
+        if choice.requires_redaction and self._redactor is not None:
+            redacted_messages, reverse_map = self._redactor.redact_messages(messages)
+
+        provider = self._get_provider(choice.provider_name)
+        response = await provider.chat(
+            redacted_messages,
+            model=choice.model,
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
+
+        if reverse_map and self._redactor is not None:
+            response = self._redactor.reverse_response(response, reverse_map)
+        return response
 
     async def _handle_outcome_audit(self, outcome: Any) -> None:
         """Subscriber wired by `route_with_bridge` so the audit sink sees the
