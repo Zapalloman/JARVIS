@@ -23,9 +23,12 @@ dependencies = [
     "pyarrow>=17",
     "openai>=1.40",
     "pyyaml>=6",
+    "typer>=0.12",
+    "python-dotenv>=1.0",
 ]
 
 [project.scripts]
+jarvis = "jarvis_core.cli:main"
 jarvis-core = "jarvis_core.main:main"
 jarvis-llm-smoke = "jarvis_core.llm.smoke:main"
 jarvis-router-smoke = "jarvis_core.router.smoke:main"

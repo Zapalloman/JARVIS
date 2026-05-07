@@ -1,0 +1,115 @@
+"""Tests for `jarvis_core.persona`."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+from pydantic import BaseModel
+
+from jarvis_core.persona import (
+    CORE_PERSONA,
+    OPERATING_PRINCIPLES,
+    SAFETY_FRAME,
+    PersonaContext,
+    assemble_system_prompt,
+)
+from jarvis_core.tools.base import Tool, ToolContext
+
+
+class _Args(BaseModel):
+    pass
+
+
+class _FakeTool(Tool[_Args, str]):
+    name = "noop"
+    description = "Does nothing — for tests."
+    args_schema = _Args
+    sensitivity = "safe"
+
+    async def execute(self, args: _Args, ctx: ToolContext) -> str:
+        return "ok"
+
+
+def test_assemble_includes_all_static_layers() -> None:
+    ctx = PersonaContext(now_utc=datetime(2026, 5, 7, 12, 0, tzinfo=UTC))
+    prompt = assemble_system_prompt(ctx)
+    assert CORE_PERSONA in prompt
+    assert OPERATING_PRINCIPLES in prompt
+    assert SAFETY_FRAME in prompt
+
+
+def test_safety_frame_is_last() -> None:
+    ctx = PersonaContext(now_utc=datetime(2026, 5, 7, 12, 0, tzinfo=UTC))
+    prompt = assemble_system_prompt(ctx)
+    assert prompt.rfind(SAFETY_FRAME) > prompt.rfind(OPERATING_PRINCIPLES)
+    assert prompt.endswith(SAFETY_FRAME)
+
+
+def test_includes_utc_time() -> None:
+    when = datetime(2026, 5, 7, 12, 30, tzinfo=UTC)
+    ctx = PersonaContext(now_utc=when)
+    prompt = assemble_system_prompt(ctx)
+    assert "2026-05-07T12:30:00+00:00" in prompt
+
+
+def test_includes_local_time_when_zone_provided() -> None:
+    when = datetime(2026, 5, 7, 12, 0, tzinfo=UTC)
+    ctx = PersonaContext(now_utc=when, timezone="America/Santiago")
+    prompt = assemble_system_prompt(ctx)
+    assert "America/Santiago" in prompt
+    # Santiago is UTC-4 in May (no DST in winter switch yet)
+    assert "08:00:00" in prompt or "09:00:00" in prompt
+
+
+def test_unknown_zone_is_non_fatal() -> None:
+    ctx = PersonaContext(
+        now_utc=datetime(2026, 5, 7, 12, 0, tzinfo=UTC),
+        timezone="Not/A_Real_Zone",
+    )
+    prompt = assemble_system_prompt(ctx)
+    assert "inválida" in prompt
+    assert CORE_PERSONA in prompt
+
+
+def test_lists_tools_when_present() -> None:
+    tool: Tool[Any, Any] = _FakeTool()
+    ctx = PersonaContext(
+        now_utc=datetime(2026, 5, 7, 12, 0, tzinfo=UTC),
+        tools=[tool],
+    )
+    prompt = assemble_system_prompt(ctx)
+    assert "noop" in prompt
+    assert "safe" in prompt
+    assert "Does nothing" in prompt
+
+
+def test_no_tools_renders_explicit_none() -> None:
+    ctx = PersonaContext(now_utc=datetime(2026, 5, 7, 12, 0, tzinfo=UTC))
+    prompt = assemble_system_prompt(ctx)
+    assert "ninguna en este turno" in prompt
+
+
+def test_recent_turns_count_is_surfaced() -> None:
+    ctx = PersonaContext(
+        now_utc=datetime(2026, 5, 7, 12, 0, tzinfo=UTC),
+        recent_turns=[("user", "hola"), ("assistant", "buenas, señor")],
+    )
+    prompt = assemble_system_prompt(ctx)
+    assert "Turnos previos cargados en contexto: 2" in prompt
+
+
+def test_no_recent_turns_renders_session_nueva() -> None:
+    ctx = PersonaContext(now_utc=datetime(2026, 5, 7, 12, 0, tzinfo=UTC))
+    prompt = assemble_system_prompt(ctx)
+    assert "sesión nueva" in prompt
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["mayordomo", "señor", "untrusted", "honesto"],
+)
+def test_prompt_contains_key_phrases(field: str) -> None:
+    ctx = PersonaContext(now_utc=datetime(2026, 5, 7, 12, 0, tzinfo=UTC))
+    assert field in assemble_system_prompt(ctx)
