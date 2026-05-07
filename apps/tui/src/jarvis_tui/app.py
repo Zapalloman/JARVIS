@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -103,7 +103,7 @@ class ClockWidget(Static):
 
     @staticmethod
     def _now() -> str:
-        return datetime.now(UTC).strftime("%H:%M UTC")
+        return datetime.now().astimezone().strftime("%H:%M %Z")
 
 
 class StatusBar(Static):

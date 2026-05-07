@@ -107,7 +107,9 @@ class LanceVectorStore:
     def _open_or_create_sync(self) -> Any:
         self._path.mkdir(parents=True, exist_ok=True)
         db = lancedb.connect(self._path)
-        if TABLE_NAME in db.list_tables():
+        existing = db.list_tables()
+        table_names: list[str] = getattr(existing, "tables", existing)
+        if TABLE_NAME in table_names:
             return db.open_table(TABLE_NAME)
         return db.create_table(TABLE_NAME, schema=self._schema)
 
