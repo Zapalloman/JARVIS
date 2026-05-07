@@ -118,8 +118,7 @@ class ToolDispatcher:
             # Already an instance — make sure it's the right schema.
             if not isinstance(args, schema):
                 raise ToolValidationError(
-                    f"args for {tool.name!r} must be {schema.__name__}, "
-                    f"got {type(args).__name__}"
+                    f"args for {tool.name!r} must be {schema.__name__}, got {type(args).__name__}"
                 )
             return args
         try:

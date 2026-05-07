@@ -1,0 +1,308 @@
+"""`jarvis "<text>"` — end-to-end CLI for one-shot turns.
+
+Wires every piece built in 1.1-1.5 into a single Typer command:
+
+    jarvis "qué hora es"
+
+Pipeline (per `Orchestrator.process_text`):
+
+  classify (router) → decide (router) → call LLM → maybe call tool →
+  write turns + audit to memory → print.
+
+Configuration:
+  - `.env` at the repo root (loaded by `Settings`).
+  - `config/providers.yaml` and `config/router.yaml` (or `*.example.yaml`
+    as fallback so a fresh checkout still does *something*).
+  - `--config-providers` / `--config-router` flags override.
+  - `--session <id>` continues a previous session; otherwise a new one is
+    created per invocation.
+  - `--bridge` opts into the conversational-bridge dispatch (immediate
+    fast reply + heavy result awaited and printed afterward).
+
+The CLI registers the `get_time` and `recall` builtins on the dispatcher
+so the persona prompt advertises them. LLM-driven tool calling is **not**
+exercised in 1.6 — see `orchestrator.py` for the carry-over note.
+
+Sensitive routes (cloud + personal-sensitive) prompt for consent on stdin
+via the `cli_confirm` provider. Tool-level confirmations route through
+the same provider.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import sys
+from collections.abc import Awaitable
+from pathlib import Path
+from typing import Annotated, Any, TextIO
+
+import typer
+from dotenv import dotenv_values
+from pydantic import BaseModel
+
+from jarvis_core.config import ENV_FILE, REPO_ROOT, get_settings
+from jarvis_core.llm.base import LLMProviderError
+from jarvis_core.llm.registry import ProviderRegistry, load_registry
+from jarvis_core.memory.crypto import MemoryCipher
+from jarvis_core.memory.db import init_db, make_engine, make_sessionmaker
+from jarvis_core.memory.manager import MemoryManager
+from jarvis_core.memory.vector import LanceVectorStore, StubEmbedder
+from jarvis_core.orchestrator import Orchestrator, make_memory_audit_sink
+from jarvis_core.router.classifier import Classifier
+from jarvis_core.router.loader import load_router_config
+from jarvis_core.router.router import ConsentRequiredError, Router, RouterError
+from jarvis_core.tools.base import ConfirmationProvider, Tool, ToolContext
+from jarvis_core.tools.builtins import GetTimeTool, RecallTool
+from jarvis_core.tools.dispatcher import ToolDispatcher
+
+app = typer.Typer(add_completion=False, no_args_is_help=True)
+
+
+# ── CLI confirmation provider ──────────────────────────────────────────
+
+
+def make_cli_confirm(
+    *,
+    stream_in: TextIO | None = None,
+    stream_out: TextIO | None = None,
+) -> ConfirmationProvider:
+    """Build a `ConfirmationProvider` that prompts on stdin.
+
+    Streams are injectable so tests can drive the prompt deterministically
+    without monkey-patching `sys.stdin`. In normal use both default to the
+    real stdio.
+    """
+    in_stream: TextIO = stream_in if stream_in is not None else sys.stdin
+    out_stream: TextIO = stream_out if stream_out is not None else sys.stderr
+
+    async def _confirm(tool: Tool[Any, Any], args: BaseModel, ctx: ToolContext) -> bool:
+        del ctx  # initiator already gated upstream by the dispatcher
+        prompt = (
+            f"\n[confirmación requerida] herramienta {tool.name!r} "
+            f"({tool.sensitivity}) con args:\n  {args.model_dump_json()}\n"
+            "  ¿autorizar? [y/N]: "
+        )
+        # Print to stderr so stdout stays clean for the assistant text.
+        print(prompt, end="", file=out_stream, flush=True)
+        line = await asyncio.to_thread(in_stream.readline)
+        return line.strip().lower() in {"y", "yes", "s", "si", "sí"}
+
+    return _confirm
+
+
+# ── Wiring ─────────────────────────────────────────────────────────────
+
+
+def _build_env() -> dict[str, str]:
+    """Merge `.env` then process env (process env wins)."""
+    merged = {k: v for k, v in dotenv_values(ENV_FILE).items() if v is not None}
+    merged.update(os.environ)
+    return merged
+
+
+def _resolve_config(explicit: str | None, default_real: str, default_example: str) -> Path:
+    if explicit:
+        p = Path(explicit)
+        return p if p.is_absolute() else (REPO_ROOT / p).resolve()
+    real = REPO_ROOT / default_real
+    return real if real.exists() else (REPO_ROOT / default_example)
+
+
+async def _build_memory(master_key: str) -> tuple[MemoryManager, Awaitable[None]]:
+    """Build the memory manager from settings; returns (manager, async_close)."""
+    settings = get_settings()
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    engine = make_engine(settings.resolved_database_url())
+    await init_db(engine)
+    sm = make_sessionmaker(engine)
+    cipher = MemoryCipher(master_key)
+    vec = LanceVectorStore(settings.resolved_lancedb_path(), StubEmbedder(), cipher)
+    manager = MemoryManager(sm, vec, cipher)
+
+    async def _close() -> None:
+        await engine.dispose()
+
+    return manager, _close()
+
+
+def _build_dispatcher(confirm_provider: ConfirmationProvider | None) -> ToolDispatcher:
+    d = ToolDispatcher(confirmation_provider=confirm_provider)
+    d.register(GetTimeTool())
+    d.register(RecallTool())
+    return d
+
+
+# ── Command ────────────────────────────────────────────────────────────
+
+
+@app.command()
+def chat(
+    text: Annotated[str, typer.Argument(help="Mensaje para Jarvis.")],
+    session: Annotated[
+        str | None,
+        typer.Option(
+            "--session",
+            "-s",
+            help="ID de sesión a continuar. Si no se da, se crea una nueva.",
+        ),
+    ] = None,
+    use_bridge: Annotated[
+        bool,
+        typer.Option(
+            "--bridge/--no-bridge",
+            help="Usar dispatch conversational-bridge (respuesta inmediata + heavy en background).",
+        ),
+    ] = False,
+    consent: Annotated[
+        bool,
+        typer.Option(
+            "--consent",
+            help="Otorgar consentimiento previo para rutas que lo requieran.",
+        ),
+    ] = False,
+    timezone: Annotated[
+        str | None,
+        typer.Option(
+            "--timezone",
+            "-z",
+            help="IANA timezone para inyectar hora local en el prompt (ej. America/Santiago).",
+        ),
+    ] = None,
+    config_providers: Annotated[
+        str | None,
+        typer.Option("--config-providers", help="Ruta a providers.yaml."),
+    ] = None,
+    config_router: Annotated[
+        str | None,
+        typer.Option("--config-router", help="Ruta a router.yaml."),
+    ] = None,
+) -> None:
+    """Envía un mensaje a Jarvis y muestra la respuesta."""
+    code = asyncio.run(
+        _run(
+            text=text,
+            session_id=session,
+            use_bridge=use_bridge,
+            consent_granted=consent,
+            timezone=timezone,
+            config_providers=config_providers,
+            config_router=config_router,
+        )
+    )
+    raise typer.Exit(code)
+
+
+async def _run(
+    *,
+    text: str,
+    session_id: str | None,
+    use_bridge: bool,
+    consent_granted: bool,
+    timezone: str | None,
+    config_providers: str | None,
+    config_router: str | None,
+) -> int:
+    settings = get_settings()
+    if not settings.master_key:
+        print(
+            "[error] JARVIS_MASTER_KEY no está definido — no puedo abrir la memoria cifrada.\n"
+            "         Genera una clave (p.ej. `python -c 'import secrets; "
+            "print(secrets.token_urlsafe(48))'`) y agrégala a .env.",
+            file=sys.stderr,
+        )
+        return 2
+
+    env = _build_env()
+    providers_path = _resolve_config(
+        config_providers, "config/providers.yaml", "config/providers.example.yaml"
+    )
+    router_path = _resolve_config(config_router, "config/router.yaml", "config/router.example.yaml")
+    if not providers_path.exists():
+        print(f"[error] providers config no encontrado: {providers_path}", file=sys.stderr)
+        return 2
+    if not router_path.exists():
+        print(f"[error] router config no encontrado: {router_path}", file=sys.stderr)
+        return 2
+
+    try:
+        registry: ProviderRegistry = load_registry(providers_path, env=env)
+        matrix = load_router_config(router_path)
+    except LLMProviderError as e:
+        print(f"[error] config inválida: {e}", file=sys.stderr)
+        return 2
+
+    classifier_provider = registry.get(matrix.classifier_provider)
+    classifier = Classifier(classifier_provider, model=matrix.classifier_model)
+
+    memory, close_memory = await _build_memory(settings.master_key)
+    audit_sink = make_memory_audit_sink(memory)
+
+    router = Router(
+        get_provider=registry.get,
+        classifier=classifier,
+        matrix=matrix,
+        strict_local_for_personal=settings.strict_local_for_personal,
+        audit_sink=audit_sink,
+    )
+    dispatcher = _build_dispatcher(make_cli_confirm())
+    orch = Orchestrator(
+        memory=memory,
+        router=router,
+        dispatcher=dispatcher,
+        timezone=timezone,
+    )
+
+    try:
+        try:
+            out = await orch.process_text(
+                text,
+                session_id=session_id,
+                use_bridge=use_bridge,
+                consent_granted=consent_granted,
+            )
+        except ConsentRequiredError as e:
+            primary = e.decision.primary
+            print(
+                f"\n[consentimiento requerido] la ruta primaria es "
+                f"{primary.provider_name} ({e.decision.classification.sensitivity}). "
+                "Vuelve a invocar con --consent si autorizas.",
+                file=sys.stderr,
+            )
+            return 3
+        except RouterError as e:
+            print(f"\n[error] el router agotó la cadena: {e}", file=sys.stderr)
+            return 4
+
+        # Stdout = assistant text, only. Stderr = metadata.
+        print(out.immediate)
+        print(
+            f"\n[meta] session={out.session_id} provider={out.response.provider} "
+            f"model={out.response.model}",
+            file=sys.stderr,
+        )
+
+        if out.heavy_handle is not None:
+            print("[bridge] esperando respuesta del modelo pesado…", file=sys.stderr)
+            try:
+                heavy = await out.heavy_handle.result()
+            except Exception as e:
+                print(f"[bridge] heavy falló: {e}", file=sys.stderr)
+            else:
+                print("\n--- respuesta extendida ---")
+                print(heavy.content)
+                await orch.persist_heavy_response(out.session_id, heavy)
+
+        return 0
+    finally:
+        await registry.aclose()
+        await close_memory
+
+
+def main() -> None:
+    """Entry point for the `jarvis` script defined in pyproject."""
+    app()
+
+
+if __name__ == "__main__":
+    main()

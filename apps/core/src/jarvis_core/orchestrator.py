@@ -1,0 +1,223 @@
+"""End-to-end pipeline: text in → persona+context → router → memory → text out.
+
+Single entry point: `Orchestrator.process_text(text, session_id) -> Response`.
+
+The orchestrator is the seam where every piece built in 1.1-1.5 finally
+meets:
+
+- `MemoryManager` for context loading + persistence + audit.
+- `Router` for classify → route → call.
+- `ToolDispatcher` for executable capabilities (registered upstream by the
+  CLI; the orchestrator does not invoke tools itself in this phase — see
+  the carry-over note below).
+- `assemble_system_prompt` for the persona + context system message.
+
+**Tool-calling status.** The LLM provider contract does not yet emit
+structured tool calls (`ChatResponse.tool_calls`). For 1.6 the orchestrator
+threads the tool list into the system prompt as advertisement only — the
+LLM produces text, the dispatcher is wired and ready, but no LLM-driven
+tool invocation happens. A later phase will extend `ChatResponse` with
+tool calls and add the call→re-call loop here.
+
+**Audit sink.** `Router` emits `RouterEvent`s via an injected sink. The
+orchestrator wires a sink that translates each event to a
+`MemoryManager.audit(...)` row. Best-effort: a broken audit must never
+break the user's turn.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+
+from jarvis_core.llm.base import ChatMessage, ChatResponse
+from jarvis_core.memory.manager import MemoryManager
+from jarvis_core.persona import PersonaContext, assemble_system_prompt
+from jarvis_core.router.bridge import BridgeHandle
+from jarvis_core.router.policy import RoutingDecision
+from jarvis_core.router.router import Router, RouterEvent
+from jarvis_core.tools.dispatcher import ToolDispatcher
+
+
+@dataclass(frozen=True)
+class OrchestratorResponse:
+    """What `process_text` returns.
+
+    `immediate` is the text the user sees right away. When the bridge was
+    used and the heavy chain ran in the background, `heavy_handle` exposes
+    the eventual answer (await `handle.result()`). `decision` is the full
+    routing decision so callers can render audit details.
+    """
+
+    immediate: str
+    session_id: str
+    decision: RoutingDecision
+    response: ChatResponse
+    heavy_handle: BridgeHandle | None = None
+    extras: dict[str, str] = field(default_factory=dict)
+
+
+class Orchestrator:
+    """Wires memory + router + dispatcher behind one method."""
+
+    def __init__(
+        self,
+        *,
+        memory: MemoryManager,
+        router: Router,
+        dispatcher: ToolDispatcher,
+        timezone: str | None = None,
+        max_context_turns: int = 20,
+    ) -> None:
+        self._memory = memory
+        self._router = router
+        self._dispatcher = dispatcher
+        self._timezone = timezone
+        self._max_context_turns = max_context_turns
+
+    async def ensure_session(self, session_id: str | None = None) -> str:
+        """Return a session id, creating one if not provided."""
+        if session_id is not None:
+            return session_id
+        s = await self._memory.start_session(source="cli")
+        return s.id
+
+    async def process_text(
+        self,
+        text: str,
+        *,
+        session_id: str | None = None,
+        use_bridge: bool = False,
+        consent_granted: bool = False,
+        max_tokens: int | None = None,
+        temperature: float | None = None,
+    ) -> OrchestratorResponse:
+        """Run one turn end-to-end.
+
+        Pipeline:
+          1. Resolve session (create if absent).
+          2. Load recent context slice (decrypted) for prompt assembly.
+          3. Persist the user turn (so it shows up in the next slice).
+          4. Build persona + context system message; build chat messages.
+          5. Route (sync or via bridge).
+          6. Persist the assistant reply.
+          7. Return immediate text + (optional) heavy handle.
+
+        The user turn is persisted *before* the LLM call so a crash mid-call
+        does not lose the user's input. The assistant turn is persisted
+        after the immediate response is in hand.
+        """
+        sid = await self.ensure_session(session_id)
+        prior = await self._memory.get_context_slice(sid, max_turns=self._max_context_turns)
+        await self._memory.add_turn(session_id=sid, role="user", content=text)
+
+        persona_ctx = PersonaContext(
+            now_utc=datetime.now(UTC),
+            timezone=self._timezone,
+            tools=self._dispatcher.list_tools(),
+            recent_turns=[(turn.role, plain) for turn, plain in prior],
+        )
+        system_prompt = assemble_system_prompt(persona_ctx)
+
+        messages: list[ChatMessage] = [ChatMessage(role="system", content=system_prompt)]
+        for turn, plain in prior:
+            # Memory roles are already constrained to user/assistant by the
+            # write path. Tool turns will arrive when LLM tool-calling lands.
+            messages.append(ChatMessage(role=turn.role, content=plain))  # type: ignore[arg-type]
+        messages.append(ChatMessage(role="user", content=text))
+
+        if use_bridge:
+            reply = await self._router.route_with_bridge(
+                messages,
+                consent_granted=consent_granted,
+                max_tokens=max_tokens,
+                temperature=temperature,
+            )
+            immediate_response = reply.immediate
+            decision = reply.decision
+            heavy = reply.handle
+            extras = dict(reply.extras)
+        else:
+            immediate_response, decision = await self._router.route(
+                messages,
+                consent_granted=consent_granted,
+                max_tokens=max_tokens,
+                temperature=temperature,
+            )
+            heavy = None
+            extras = {}
+
+        await self._memory.add_turn(
+            session_id=sid,
+            role="assistant",
+            content=immediate_response.content,
+            token_count=immediate_response.usage.completion_tokens,
+        )
+
+        return OrchestratorResponse(
+            immediate=immediate_response.content,
+            session_id=sid,
+            decision=decision,
+            response=immediate_response,
+            heavy_handle=heavy,
+            extras=extras,
+        )
+
+    async def persist_heavy_response(self, session_id: str, response: ChatResponse) -> None:
+        """Persist the heavy-chain response when the bridge was used.
+
+        Callers should `await handle.result()` themselves and then hand the
+        response back here so it shows up in subsequent context slices.
+        Kept separate from `process_text` so the heavy await does not block
+        the immediate return.
+        """
+        await self._memory.add_turn(
+            session_id=session_id,
+            role="assistant",
+            content=response.content,
+            token_count=response.usage.completion_tokens,
+        )
+
+
+# ── Audit sink that bridges Router events → MemoryManager.audit ────────
+
+
+def make_memory_audit_sink(
+    memory: MemoryManager,
+) -> Any:
+    """Return an `AuditSink` that writes each `RouterEvent` to memory.
+
+    Audit is observability, not correctness — recorder failures are
+    swallowed. Same philosophy as the dispatcher's `_record`.
+    """
+    import contextlib
+
+    async def _sink(event: RouterEvent) -> None:
+        with contextlib.suppress(Exception):
+            await memory.audit(
+                kind=f"router.{event.kind}",
+                provider=_str_or_none(event.data.get("provider")),
+                sensitivity=_str_or_none(event.data.get("sensitivity")),
+                detail=_compact_detail(event.data),
+            )
+
+    return _sink
+
+
+def _str_or_none(v: Any) -> str | None:
+    if v is None:
+        return None
+    return str(v)
+
+
+def _compact_detail(data: dict[str, Any]) -> str | None:
+    """Render the event data as a short JSON-ish blob for the audit log."""
+    if not data:
+        return None
+    import json
+
+    try:
+        return json.dumps(data, default=str, ensure_ascii=False)[:500]
+    except Exception:
+        return None

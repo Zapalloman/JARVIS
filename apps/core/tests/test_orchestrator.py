@@ -1,0 +1,358 @@
+"""End-to-end orchestrator pipeline: text → router → memory.
+
+Uses the real `MemoryManager` (against a tmp SQLite + LanceDB stub) and
+fakes the LLM provider + classifier. Verifies the full contract: turns are
+persisted in order, the system prompt carries persona+context, the router
+audit sink lands on `MemoryManager.audit`, and the bridge path returns a
+heavy handle whose result also gets persisted on demand.
+"""
+
+from __future__ import annotations
+
+import secrets
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+import pytest_asyncio
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from jarvis_core.llm.base import (
+    ChatMessage,
+    ChatResponse,
+    LLMProvider,
+    ProviderHealth,
+    Usage,
+)
+from jarvis_core.memory.crypto import MemoryCipher
+from jarvis_core.memory.db import init_db, make_engine, make_sessionmaker, session_scope
+from jarvis_core.memory.manager import MemoryManager
+from jarvis_core.memory.models import AuditLog, Turn
+from jarvis_core.memory.vector import LanceVectorStore, StubEmbedder
+from jarvis_core.orchestrator import Orchestrator, make_memory_audit_sink
+from jarvis_core.router.classifier import Classification, Classifier
+from jarvis_core.router.policy import Budget, ProviderMeta, RoutingMatrix
+from jarvis_core.router.router import Router
+from jarvis_core.tools.builtins import GetTimeTool, RecallTool
+from jarvis_core.tools.dispatcher import ToolDispatcher
+
+# ── Fixtures ──────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def master_key() -> str:
+    return secrets.token_urlsafe(48)
+
+
+@pytest.fixture
+def cipher(master_key: str) -> MemoryCipher:
+    return MemoryCipher(master_key)
+
+
+@pytest.fixture
+def db_path(tmp_path: Path) -> Path:
+    return tmp_path / "orch-test.db"
+
+
+@pytest.fixture
+def lancedb_path(tmp_path: Path) -> Path:
+    return tmp_path / "lancedb"
+
+
+@pytest_asyncio.fixture
+async def sessionmaker(
+    db_path: Path,
+) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+    engine = make_engine(f"sqlite+aiosqlite:///{db_path.as_posix()}")
+    await init_db(engine)
+    sm = make_sessionmaker(engine)
+    try:
+        yield sm
+    finally:
+        await engine.dispose()
+
+
+@pytest.fixture
+def memory(
+    sessionmaker: async_sessionmaker[AsyncSession],
+    lancedb_path: Path,
+    cipher: MemoryCipher,
+) -> MemoryManager:
+    vec = LanceVectorStore(lancedb_path, StubEmbedder(), cipher)
+    return MemoryManager(sessionmaker, vec, cipher)
+
+
+# ── Fakes ─────────────────────────────────────────────────────────────
+
+
+class _FakeProvider(LLMProvider):
+    """Records every call and returns canned content."""
+
+    def __init__(self, name: str, *, content: str = "muy bien, señor") -> None:
+        super().__init__(name=name, default_model=f"{name}-model")
+        self._content = content
+        self.calls: list[list[ChatMessage]] = []
+
+    async def chat(
+        self,
+        messages: list[ChatMessage],
+        *,
+        model: str | None = None,
+        max_tokens: int | None = None,
+        temperature: float | None = None,
+        tools: list[dict[str, Any]] | None = None,
+    ) -> ChatResponse:
+        self.calls.append(list(messages))
+        return ChatResponse(
+            content=self._content,
+            model=model or self.default_model,
+            provider=self.name,
+            usage=Usage(prompt_tokens=10, completion_tokens=4, total_tokens=14),
+        )
+
+    async def health(self) -> ProviderHealth:
+        return ProviderHealth(ok=True)
+
+    async def aclose(self) -> None:
+        return None
+
+
+class _FixedClassifier(Classifier):
+    def __init__(self) -> None:
+        pass
+
+    async def classify(self, text: str) -> Classification:
+        del text
+        return Classification(
+            difficulty="trivial",
+            sensitivity="technical-public",
+            rationale="fake",
+        )
+
+
+def _matrix() -> RoutingMatrix:
+    return RoutingMatrix(
+        rules={
+            ("trivial", "technical-public"): ("local",),
+            ("trivial", "personal-sensitive"): ("local",),
+            ("trivial", "biometric"): ("local",),
+            ("standard", "technical-public"): ("local",),
+            ("standard", "personal-sensitive"): ("local",),
+            ("standard", "biometric"): ("local",),
+            ("hard", "technical-public"): ("local",),
+            ("hard", "personal-sensitive"): ("local",),
+            ("hard", "biometric"): ("local",),
+        },
+        providers={"local": ProviderMeta(name="local", is_local=True, zero_retention=True)},
+        classifier_provider="local",
+        default_budget=Budget(daily_token_cap=None),
+    )
+
+
+def _matrix_with_cloud_bridge() -> RoutingMatrix:
+    """Bridge=local, primary=cloud → escalation path exercised."""
+    return RoutingMatrix(
+        rules={
+            ("trivial", "technical-public"): ("cloud", "local"),
+            ("standard", "technical-public"): ("cloud", "local"),
+            ("hard", "technical-public"): ("cloud", "local"),
+            ("trivial", "personal-sensitive"): ("local",),
+            ("standard", "personal-sensitive"): ("local",),
+            ("hard", "personal-sensitive"): ("local",),
+            ("trivial", "biometric"): ("local",),
+            ("standard", "biometric"): ("local",),
+            ("hard", "biometric"): ("local",),
+        },
+        providers={
+            "local": ProviderMeta(name="local", is_local=True, zero_retention=True),
+            "cloud": ProviderMeta(name="cloud", is_local=False, zero_retention=True),
+        },
+        classifier_provider="local",
+        default_budget=Budget(daily_token_cap=None),
+    )
+
+
+def _make_router(
+    providers: dict[str, LLMProvider],
+    matrix: RoutingMatrix,
+    *,
+    audit_sink: Any | None = None,
+) -> Router:
+    return Router(
+        get_provider=providers.__getitem__,
+        classifier=_FixedClassifier(),
+        matrix=matrix,
+        audit_sink=audit_sink,
+    )
+
+
+def _make_dispatcher(memory: MemoryManager | None = None) -> ToolDispatcher:
+    d = ToolDispatcher()
+    d.register(GetTimeTool())
+    d.register(RecallTool())
+    return d
+
+
+# ── Tests ─────────────────────────────────────────────────────────────
+
+
+async def test_process_text_persists_user_then_assistant(memory: MemoryManager) -> None:
+    local = _FakeProvider("local", content="al tiro, señor")
+    router = _make_router({"local": local}, _matrix())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    out = await orch.process_text("hola Jarvis")
+
+    assert out.immediate == "al tiro, señor"
+    slice_ = await memory.get_context_slice(out.session_id, max_turns=10)
+    assert [(t.role, txt) for t, txt in slice_] == [
+        ("user", "hola Jarvis"),
+        ("assistant", "al tiro, señor"),
+    ]
+
+
+async def test_system_prompt_contains_persona_and_tools(memory: MemoryManager) -> None:
+    local = _FakeProvider("local")
+    router = _make_router({"local": local}, _matrix())
+    orch = Orchestrator(
+        memory=memory,
+        router=router,
+        dispatcher=_make_dispatcher(),
+        timezone="America/Santiago",
+    )
+
+    await orch.process_text("¿qué hora es?")
+
+    seen = local.calls[0]
+    assert seen[0].role == "system"
+    sys_prompt = seen[0].content
+    assert "mayordomo" in sys_prompt
+    assert "untrusted" in sys_prompt
+    # Tools advertised
+    assert "get_time" in sys_prompt
+    assert "recall" in sys_prompt
+    # Local time injected via persona context
+    assert "America/Santiago" in sys_prompt
+    # Last message is the user turn
+    assert seen[-1].role == "user"
+    assert seen[-1].content == "¿qué hora es?"
+
+
+async def test_prior_turns_are_threaded_into_messages(memory: MemoryManager) -> None:
+    local = _FakeProvider("local", content="ack")
+    router = _make_router({"local": local}, _matrix())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    out1 = await orch.process_text("primera")
+    await orch.process_text("segunda", session_id=out1.session_id)
+
+    second_call = local.calls[1]
+    # system + (prior user + prior assistant) + new user
+    assert second_call[0].role == "system"
+    contents = [m.content for m in second_call[1:]]
+    assert "primera" in contents
+    assert "ack" in contents
+    assert second_call[-1].content == "segunda"
+
+
+async def test_user_turn_persisted_even_if_llm_fails(memory: MemoryManager) -> None:
+    """Crash in the LLM call must not lose the user's input."""
+
+    class _Boom(LLMProvider):
+        def __init__(self) -> None:
+            super().__init__(name="local", default_model="boom")
+
+        async def chat(
+            self,
+            messages: list[ChatMessage],
+            *,
+            model: str | None = None,
+            max_tokens: int | None = None,
+            temperature: float | None = None,
+            tools: list[dict[str, Any]] | None = None,
+        ) -> ChatResponse:
+            from jarvis_core.llm.base import LLMProviderError
+
+            raise LLMProviderError("provider down")
+
+        async def health(self) -> ProviderHealth:
+            return ProviderHealth(ok=False)
+
+        async def aclose(self) -> None:
+            return None
+
+    router = _make_router({"local": _Boom()}, _matrix())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    sid = await orch.ensure_session()
+    with pytest.raises(Exception):  # noqa: B017,PT011 - RouterError surfaces as is
+        await orch.process_text("se cae todo", session_id=sid)
+
+    slice_ = await memory.get_context_slice(sid, max_turns=10)
+    roles = [t.role for t, _ in slice_]
+    assert roles == ["user"]  # assistant never written
+
+
+async def test_router_audit_sink_writes_to_memory(
+    memory: MemoryManager,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    local = _FakeProvider("local", content="hi")
+    sink = make_memory_audit_sink(memory)
+    router = _make_router({"local": local}, _matrix(), audit_sink=sink)
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    await orch.process_text("hola")
+
+    async with session_scope(sessionmaker) as s:
+        rows = (await s.execute(select(AuditLog))).scalars().all()
+    kinds = sorted({r.kind for r in rows})
+    # router emitted at least: classified, decided, attempt, succeeded
+    assert "router.classified" in kinds
+    assert "router.decided" in kinds
+    assert "router.attempt" in kinds
+    assert "router.succeeded" in kinds
+
+
+async def test_bridge_path_returns_handle_when_primary_differs(
+    memory: MemoryManager,
+) -> None:
+    bridge = _FakeProvider("local", content="lo estoy pensando, señor")
+    cloud = _FakeProvider("cloud", content="respuesta extensa")
+    router = _make_router(
+        {"local": bridge, "cloud": cloud},
+        _matrix_with_cloud_bridge(),
+    )
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    out = await orch.process_text("dame un análisis profundo", use_bridge=True)
+
+    assert out.immediate == "lo estoy pensando, señor"
+    assert out.heavy_handle is not None
+    heavy = await out.heavy_handle.result()
+    assert heavy.content == "respuesta extensa"
+
+    await orch.persist_heavy_response(out.session_id, heavy)
+
+    slice_ = await memory.get_context_slice(out.session_id, max_turns=10)
+    contents = [txt for _, txt in slice_]
+    assert "lo estoy pensando, señor" in contents
+    assert "respuesta extensa" in contents
+
+
+async def test_session_continuity_with_explicit_id(memory: MemoryManager) -> None:
+    local = _FakeProvider("local", content="ack")
+    router = _make_router({"local": local}, _matrix())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    sid = await orch.ensure_session()
+    out1 = await orch.process_text("primera", session_id=sid)
+    out2 = await orch.process_text("segunda", session_id=sid)
+
+    assert out1.session_id == out2.session_id == sid
+
+    async with session_scope(memory._sm) as s:
+        rows = (await s.execute(select(Turn).where(Turn.session_id == sid))).scalars().all()
+    assert len(rows) == 4  # 2 user + 2 assistant
