@@ -58,6 +58,23 @@ class Settings(BaseSettings):
         description="Directory for LanceDB. Defaults to data_dir/lancedb.",
     )
 
+    # ── TTS ───────────────────────────────────────────────────────
+    tts_models_dir: Path = Field(
+        default=REPO_ROOT / "models" / "tts",
+        validation_alias="JARVIS_TTS_MODELS_DIR",
+        description="Directory containing Piper .onnx model files.",
+    )
+    tts_voice_es: str = Field(
+        default="es_ES-davefx-medium",
+        validation_alias="JARVIS_TTS_VOICE_ES",
+        description="Piper voice name for Spanish (without .onnx extension).",
+    )
+    tts_voice_en: str = Field(
+        default="en_US-lessac-medium",
+        validation_alias="JARVIS_TTS_VOICE_EN",
+        description="Piper voice name for English (without .onnx extension).",
+    )
+
     # ── STT ───────────────────────────────────────────────────────
     stt_model_size: str = Field(
         default="small",
