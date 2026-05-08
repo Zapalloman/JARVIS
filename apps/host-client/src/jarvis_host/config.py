@@ -1,0 +1,97 @@
+"""Host-client runtime configuration."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# apps/host-client/src/jarvis_host/config.py → repo root is parents[4]
+_REPO_ROOT = Path(__file__).resolve().parents[4]
+_ENV_FILE = _REPO_ROOT / ".env"
+
+
+class HostConfig(BaseSettings):
+    """Settings specific to the host-client voice loop."""
+
+    model_config = SettingsConfigDict(
+        env_file=_ENV_FILE if _ENV_FILE.exists() else None,
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    # ── Audio I/O devices ─────────────────────────────────────────────
+    mic_device: int | None = Field(
+        default=None,
+        validation_alias="JARVIS_MIC_DEVICE",
+        description="sounddevice input device index. None = system default.",
+    )
+    speaker_device: int | None = Field(
+        default=None,
+        validation_alias="JARVIS_SPEAKER_DEVICE",
+        description="sounddevice output device index. None = system default.",
+    )
+
+    # ── Capture parameters ────────────────────────────────────────────
+    sample_rate: int = Field(
+        default=16_000,
+        validation_alias="JARVIS_SAMPLE_RATE",
+        description="Mic sample rate in Hz. Must match wake-word model (16 kHz).",
+    )
+    chunk_samples: int = Field(
+        default=1_280,
+        validation_alias="JARVIS_CHUNK_SAMPLES",
+        description="Audio chunk size in samples. 1280 @ 16 kHz = 80 ms (openWakeWord native).",
+    )
+
+    # ── Voice activity detection ──────────────────────────────────────
+    silence_threshold: float = Field(
+        default=0.01,
+        validation_alias="JARVIS_SILENCE_THRESHOLD",
+        description="RMS below which a chunk is considered silent (0.0-1.0).",
+    )
+    silence_seconds: float = Field(
+        default=1.5,
+        validation_alias="JARVIS_SILENCE_SECONDS",
+        description="Seconds of sustained silence that ends an utterance.",
+    )
+    max_capture_seconds: float = Field(
+        default=30.0,
+        validation_alias="JARVIS_MAX_CAPTURE_SECONDS",
+        description="Hard limit on utterance capture duration.",
+    )
+
+    # ── PTT ───────────────────────────────────────────────────────────
+    ptt_key: str = Field(
+        default="space",
+        validation_alias="JARVIS_PTT_KEY",
+        description="pynput key name for push-to-talk (e.g. 'space', 'f9').",
+    )
+
+    # ── Enrollment ────────────────────────────────────────────────────
+    enroll_duration_seconds: float = Field(
+        default=30.0,
+        validation_alias="JARVIS_ENROLL_DURATION",
+        description="Seconds of audio to record during voiceprint enrollment.",
+    )
+
+    # ── Session ───────────────────────────────────────────────────────
+    session_id: str | None = Field(
+        default=None,
+        validation_alias="JARVIS_SESSION_ID",
+        description="Resume a specific memory session. None = create new per run.",
+    )
+    timezone: str | None = Field(
+        default=None,
+        validation_alias="JARVIS_TIMEZONE",
+        description="IANA timezone injected into the persona prompt (e.g. America/Santiago).",
+    )
+
+
+@lru_cache(maxsize=1)
+def get_host_config() -> HostConfig:
+    """Cached singleton host config."""
+    return HostConfig()
