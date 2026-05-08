@@ -38,6 +38,7 @@ jarvis-router-smoke = "jarvis_core.router.smoke:main"
 [project.optional-dependencies]
 audio = [
     "faster-whisper>=1.0",
+    "piper-tts>=0.0.4",
 ]
 dev = [
     "pytest>=8.3",
