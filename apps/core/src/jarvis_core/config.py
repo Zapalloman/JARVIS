@@ -58,6 +58,23 @@ class Settings(BaseSettings):
         description="Directory for LanceDB. Defaults to data_dir/lancedb.",
     )
 
+    # ── Wake word ─────────────────────────────────────────────────
+    wakeword_model: str = Field(
+        default="hey_jarvis_v0.1",
+        validation_alias="JARVIS_WAKEWORD_MODEL",
+        description="openWakeWord model name or path to .onnx/.tflite file.",
+    )
+    wakeword_threshold: float = Field(
+        default=0.5,
+        validation_alias="JARVIS_WAKEWORD_THRESHOLD",
+        description="Detection confidence threshold (0.0-1.0).",
+    )
+    wakeword_inference_framework: str = Field(
+        default="onnx",
+        validation_alias="JARVIS_WAKEWORD_INFERENCE_FRAMEWORK",
+        description="openWakeWord inference backend: 'onnx' or 'tflite'.",
+    )
+
     # ── TTS ───────────────────────────────────────────────────────
     tts_models_dir: Path = Field(
         default=REPO_ROOT / "models" / "tts",

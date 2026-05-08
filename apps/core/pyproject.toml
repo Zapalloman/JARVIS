@@ -38,6 +38,7 @@ jarvis-router-smoke = "jarvis_core.router.smoke:main"
 [project.optional-dependencies]
 audio = [
     "faster-whisper>=1.0",
+    "openwakeword>=0.6",
     "piper-tts>=0.0.4",
 ]
 dev = [
@@ -97,7 +98,12 @@ module = "tests.*"
 disallow_untyped_decorators = false # pytest decorators
 
 [[tool.mypy.overrides]]
-module = ["lancedb", "lancedb.*", "pyarrow", "pyarrow.*", "faster_whisper", "faster_whisper.*"]
+module = [
+    "lancedb", "lancedb.*",
+    "pyarrow", "pyarrow.*",
+    "faster_whisper", "faster_whisper.*",
+    "openwakeword", "openwakeword.*",
+]
 ignore_missing_imports = true
 
 # ── pytest ────────────────────────────────────────────────────────
