@@ -58,6 +58,23 @@ class Settings(BaseSettings):
         description="Directory for LanceDB. Defaults to data_dir/lancedb.",
     )
 
+    # ── STT ───────────────────────────────────────────────────────
+    stt_model_size: str = Field(
+        default="small",
+        validation_alias="JARVIS_STT_MODEL_SIZE",
+        description="faster-whisper model size: tiny, base, small, medium, large-v3.",
+    )
+    stt_device: str = Field(
+        default="cuda",
+        validation_alias="JARVIS_STT_DEVICE",
+        description="Compute device: cuda or cpu.",
+    )
+    stt_compute_type: str = Field(
+        default="int8_float16",
+        validation_alias="JARVIS_STT_COMPUTE_TYPE",
+        description="CTranslate2 compute type. Use int8 for CPU-only.",
+    )
+
     # ── Local providers ────────────────────────────────────────────
     ollama_base_url: str = Field(
         default="http://localhost:11434", validation_alias="OLLAMA_BASE_URL"

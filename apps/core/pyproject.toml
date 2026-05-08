@@ -25,6 +25,7 @@ dependencies = [
     "pyyaml>=6",
     "typer>=0.12",
     "python-dotenv>=1.0",
+    "python-multipart>=0.0.9",
     "spacy>=3.7",
 ]
 
@@ -35,6 +36,9 @@ jarvis-llm-smoke = "jarvis_core.llm.smoke:main"
 jarvis-router-smoke = "jarvis_core.router.smoke:main"
 
 [project.optional-dependencies]
+audio = [
+    "faster-whisper>=1.0",
+]
 dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
@@ -92,7 +96,7 @@ module = "tests.*"
 disallow_untyped_decorators = false # pytest decorators
 
 [[tool.mypy.overrides]]
-module = ["lancedb", "lancedb.*", "pyarrow", "pyarrow.*"]
+module = ["lancedb", "lancedb.*", "pyarrow", "pyarrow.*", "faster_whisper", "faster_whisper.*"]
 ignore_missing_imports = true
 
 # ── pytest ────────────────────────────────────────────────────────
