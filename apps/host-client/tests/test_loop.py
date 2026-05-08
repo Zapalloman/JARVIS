@@ -1,0 +1,449 @@
+"""Tests for VoiceLoop state machine."""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import struct
+import wave
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+from jarvis_host.loop import LoopState, VoiceLoop, _rms
+
+
+# ── helpers ────────────────────────────────────────────────────────────────────
+
+
+def _make_wav(samples: list[int] | None = None, *, silence_frames: int = 100) -> bytes:
+    if samples is None:
+        samples = [0] * silence_frames
+    pcm = struct.pack(f"<{len(samples)}h", *samples)
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(16_000)
+        wf.writeframes(pcm)
+    return buf.getvalue()
+
+
+def _silence_chunk(n: int = 1_280) -> bytes:
+    return struct.pack(f"<{n}h", *([0] * n))
+
+
+def _loud_chunk(n: int = 1_280) -> bytes:
+    return struct.pack(f"<{n}h", *([16_000] * n))
+
+
+def _make_capture(chunks: list[bytes]) -> MagicMock:
+    """MicCapture that yields chunks on-demand (no pre-loaded queue).
+
+    drain() is a no-op so it does not consume the chunk sequence.
+    Once all chunks are exhausted, read_chunk() suspends indefinitely
+    (the test task will be cancelled before that matters).
+    """
+    cap = MagicMock()
+    cap.sample_rate = 16_000
+    cap.chunk_samples = 1_280
+
+    it = iter(chunks)
+
+    async def _read() -> bytes:
+        try:
+            return next(it)
+        except StopIteration:
+            await asyncio.Event().wait()  # block until cancelled
+            return b""
+
+    async def _drain() -> None:
+        pass  # intentional no-op in tests
+
+    cap.read_chunk = _read
+    cap.drain = _drain
+    return cap
+
+
+def _make_verifier(*, accepted: bool = True, enrolled: bool = True) -> MagicMock:
+    from jarvis_core.speaker.base import VerificationResult
+
+    v = MagicMock()
+    v.is_enrolled = enrolled
+    v.consecutive_failures = 0 if accepted else 1
+    result = VerificationResult(accepted=accepted, score=0.9 if accepted else 0.3, threshold=0.75)
+    v.verify = AsyncMock(return_value=result)
+    return v
+
+
+def _make_orchestrator(reply: str = "Hola") -> MagicMock:
+    resp = MagicMock()
+    resp.immediate = reply
+    resp.session_id = "test-session-id"
+    orch = MagicMock()
+    orch.process_text = AsyncMock(return_value=resp)
+    return orch
+
+
+def _make_loop(
+    chunks: list[bytes],
+    *,
+    wake_fires_on: int = 0,
+    verifier: MagicMock | None = None,
+    orchestrator: MagicMock | None = None,
+    ptt_pressed: asyncio.Event | None = None,
+    ptt_released: asyncio.Event | None = None,
+    tts_wav: bytes | None = None,
+) -> VoiceLoop:
+    """Build a VoiceLoop with the given chunks pre-loaded in a fake capture."""
+    wakeword = MagicMock()
+    call_count = [0]
+
+    def _process_chunk(chunk: bytes) -> bool:
+        result = call_count[0] == wake_fires_on
+        call_count[0] += 1
+        return result
+
+    wakeword.process_chunk = _process_chunk
+    wakeword.reset = MagicMock()
+
+    stt = MagicMock()
+    from jarvis_core.stt.base import Transcription, TranscriptionSegment
+
+    transcription = Transcription(
+        text="hola jarvis",
+        segments=[TranscriptionSegment(text="hola jarvis", start=0.0, end=1.0, language="es")],
+        language="es",
+        duration=1.0,
+    )
+    stt.transcribe = AsyncMock(return_value=transcription)
+
+    tts = MagicMock()
+    tts.synthesize = AsyncMock(return_value=tts_wav or _make_wav())
+
+    player = MagicMock()
+    player.play = AsyncMock()
+
+    capture = _make_capture(chunks)
+
+    return VoiceLoop(
+        wakeword=wakeword,
+        stt=stt,
+        tts=tts,
+        verifier=verifier or _make_verifier(),
+        orchestrator=orchestrator or _make_orchestrator(),
+        capture=capture,
+        player=player,
+        silence_threshold=0.01,
+        silence_seconds=0.08,  # 0.08 s / (1280/16000 = 0.08 s per chunk) = 1 chunk
+        max_capture_seconds=2.0,
+        ptt_pressed=ptt_pressed,
+        ptt_released=ptt_released,
+    )
+
+
+# ── _rms ──────────────────────────────────────────────────────────────────────
+
+
+class TestRms:
+    def test_silence_is_zero(self) -> None:
+        assert _rms(_silence_chunk()) == pytest.approx(0.0)
+
+    def test_loud_chunk_above_threshold(self) -> None:
+        assert _rms(_loud_chunk()) > 0.3
+
+    def test_empty_chunk(self) -> None:
+        assert _rms(b"") == 0.0
+
+
+# ── VoiceLoop state machine ───────────────────────────────────────────────────
+
+
+class TestVoiceLoopStateTransitions:
+    async def test_starts_in_listening(self) -> None:
+        loop = _make_loop([_silence_chunk()] * 5, wake_fires_on=0)
+        assert loop.state == LoopState.LISTENING
+
+    async def test_wake_word_triggers_full_pipeline(self) -> None:
+        """Wake word fires → wakeword.reset() called + orchestrator runs."""
+        n_silence = 25
+        chunks = [_silence_chunk()] + [_loud_chunk()] + [_silence_chunk()] * n_silence
+        orch = _make_orchestrator()
+        loop = _make_loop(chunks, wake_fires_on=0, orchestrator=orch)
+
+        task = asyncio.create_task(loop.run())
+        for _ in range(50):
+            await asyncio.sleep(0)
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+        loop._wakeword.reset.assert_called_once()
+        orch.process_text.assert_called_once()
+
+    async def test_full_happy_path(self) -> None:
+        """Wake → capture (one loud + silence) → STT → orchestrator → TTS → player."""
+        # Build chunk sequence:
+        # [0] wake fires
+        # [1] loud (voice)
+        # [2..] silence × N to trigger VAD
+        n_silence = 25  # > silence_seconds / chunk_dur
+        chunks = [_silence_chunk()] + [_loud_chunk()] + [_silence_chunk()] * n_silence
+
+        orchestrator = _make_orchestrator(reply="Hola mundo")
+        loop = _make_loop(chunks, wake_fires_on=0, orchestrator=orchestrator)
+
+        task = asyncio.create_task(loop.run())
+        # Give enough event-loop iterations for the full pipeline.
+        for _ in range(50):
+            await asyncio.sleep(0)
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+        orchestrator.process_text.assert_called_once()
+        loop._tts.synthesize.assert_called_once()
+        loop._player.play.assert_called_once()
+
+    async def test_speaker_rejected_drops_utterance(self) -> None:
+        verifier = _make_verifier(accepted=False, enrolled=True)
+        verifier.consecutive_failures = 1  # first rejection
+
+        n_silence = 25
+        chunks = [_silence_chunk()] + [_loud_chunk()] + [_silence_chunk()] * n_silence
+        orch = _make_orchestrator()
+        loop = _make_loop(chunks, wake_fires_on=0, verifier=verifier, orchestrator=orch)
+
+        task = asyncio.create_task(loop.run())
+        for _ in range(50):
+            await asyncio.sleep(0)
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+        orch.process_text.assert_not_called()
+
+    async def test_speaker_two_failures_drops_utterance(self) -> None:
+        verifier = _make_verifier(accepted=False, enrolled=True)
+        verifier.consecutive_failures = 2  # at the limit
+
+        n_silence = 25
+        chunks = [_silence_chunk()] + [_loud_chunk()] + [_silence_chunk()] * n_silence
+        orch = _make_orchestrator()
+        loop = _make_loop(chunks, wake_fires_on=0, verifier=verifier, orchestrator=orch)
+
+        task = asyncio.create_task(loop.run())
+        for _ in range(50):
+            await asyncio.sleep(0)
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+        orch.process_text.assert_not_called()
+
+    async def test_unenrolled_speaker_skips_verification(self) -> None:
+        verifier = _make_verifier(enrolled=False)
+        n_silence = 25
+        chunks = [_silence_chunk()] + [_loud_chunk()] + [_silence_chunk()] * n_silence
+        orch = _make_orchestrator()
+        loop = _make_loop(chunks, wake_fires_on=0, verifier=verifier, orchestrator=orch)
+
+        task = asyncio.create_task(loop.run())
+        for _ in range(50):
+            await asyncio.sleep(0)
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+        verifier.verify.assert_not_called()
+        orch.process_text.assert_called_once()
+
+    async def test_stt_failure_drops_utterance(self) -> None:
+        orch = _make_orchestrator()
+        n_silence = 25
+        chunks = [_silence_chunk()] + [_loud_chunk()] + [_silence_chunk()] * n_silence
+        loop = _make_loop(chunks, wake_fires_on=0, orchestrator=orch)
+        loop._stt.transcribe = AsyncMock(side_effect=RuntimeError("STT boom"))
+
+        task = asyncio.create_task(loop.run())
+        for _ in range(50):
+            await asyncio.sleep(0)
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+        orch.process_text.assert_not_called()
+
+    async def test_orchestrator_failure_skips_tts(self) -> None:
+        orch = _make_orchestrator()
+        orch.process_text = AsyncMock(side_effect=RuntimeError("orch boom"))
+        n_silence = 25
+        chunks = [_silence_chunk()] + [_loud_chunk()] + [_silence_chunk()] * n_silence
+        loop = _make_loop(chunks, wake_fires_on=0, orchestrator=orch)
+
+        task = asyncio.create_task(loop.run())
+        for _ in range(50):
+            await asyncio.sleep(0)
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+        loop._player.play.assert_not_called()
+
+    async def test_ptt_triggers_without_wake_word(self) -> None:
+        from jarvis_core.stt.base import Transcription
+
+        ptt_pressed = asyncio.Event()
+        ptt_pressed.set()  # simulate key held down
+
+        orch = _make_orchestrator()
+        n_silence = 25
+        chunks = [_silence_chunk()] + [_loud_chunk()] + [_silence_chunk()] * n_silence
+
+        wakeword = MagicMock()
+        wakeword.process_chunk = MagicMock(return_value=False)  # never fires
+        wakeword.reset = MagicMock()
+
+        loop = VoiceLoop(
+            wakeword=wakeword,
+            stt=MagicMock(
+                transcribe=AsyncMock(
+                    return_value=Transcription(
+                        text="hola",
+                        segments=[],
+                        language="es",
+                        duration=1.0,
+                    )
+                )
+            ),
+            tts=MagicMock(synthesize=AsyncMock(return_value=_make_wav())),
+            verifier=_make_verifier(enrolled=False),
+            orchestrator=orch,
+            capture=_make_capture(chunks),
+            player=MagicMock(play=AsyncMock()),
+            silence_threshold=0.01,
+            silence_seconds=0.08,
+            max_capture_seconds=2.0,
+            ptt_pressed=ptt_pressed,
+        )
+
+        task = asyncio.create_task(loop.run())
+        for _ in range(50):
+            await asyncio.sleep(0)
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+        orch.process_text.assert_called_once()
+
+    async def test_ptt_released_ends_capture_early(self) -> None:
+        """PTT release stops capture after the first chunk (hold-to-talk)."""
+        from jarvis_core.stt.base import Transcription
+
+        ptt_pressed = asyncio.Event()
+        ptt_pressed.set()
+        ptt_released = asyncio.Event()
+        ptt_released.set()  # already released — capture stops after 1st chunk
+
+        orch = _make_orchestrator()
+        # Many loud chunks; VAD would never fire (silence_seconds=5.0).
+        chunks = [_silence_chunk()] + [_loud_chunk()] * 100
+
+        wakeword = MagicMock()
+        wakeword.process_chunk = MagicMock(return_value=False)
+        wakeword.reset = MagicMock()
+
+        loop = VoiceLoop(
+            wakeword=wakeword,
+            stt=MagicMock(
+                transcribe=AsyncMock(
+                    return_value=Transcription(
+                        text="ok", segments=[], language="es", duration=1.0
+                    )
+                )
+            ),
+            tts=MagicMock(synthesize=AsyncMock(return_value=_make_wav())),
+            verifier=_make_verifier(enrolled=False),
+            orchestrator=orch,
+            capture=_make_capture(chunks),
+            player=MagicMock(play=AsyncMock()),
+            silence_threshold=0.01,
+            silence_seconds=5.0,
+            max_capture_seconds=100.0,
+            ptt_pressed=ptt_pressed,
+            ptt_released=ptt_released,
+        )
+
+        task = asyncio.create_task(loop.run())
+        for _ in range(100):
+            await asyncio.sleep(0)
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+        orch.process_text.assert_called_once()
+
+    async def test_max_capture_duration_ends_capture(self) -> None:
+        orch = _make_orchestrator()
+        # All loud — VAD never fires, must hit max_capture_seconds limit.
+        # max = 0.08 s → 1 chunk at 1280/16000 = 0.08 s per chunk
+        loud_chunks = [_loud_chunk()] * 50
+        chunks = [_silence_chunk()] + loud_chunks
+
+        loop = _make_loop(
+            chunks,
+            wake_fires_on=0,
+            orchestrator=orch,
+        )
+        loop._max_capture_seconds = 0.08  # 1 chunk
+        loop._silence_seconds = 100.0     # VAD disabled
+
+        task = asyncio.create_task(loop.run())
+        for _ in range(100):
+            await asyncio.sleep(0)
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+        orch.process_text.assert_called_once()
+
+    async def test_session_id_persisted_across_turns(self) -> None:
+        orch = _make_orchestrator()
+        orch.process_text.return_value.session_id = "session-xyz"
+
+        n_silence = 25
+        chunks = [_silence_chunk()] + [_loud_chunk()] + [_silence_chunk()] * n_silence
+        loop = _make_loop(chunks, wake_fires_on=0, orchestrator=orch)
+
+        assert loop._session_id is None
+
+        task = asyncio.create_task(loop.run())
+        for _ in range(50):
+            await asyncio.sleep(0)
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+        assert loop._session_id == "session-xyz"
