@@ -4,7 +4,7 @@
 >
 > Mayordomo personal con IA — un asistente soberano, multi-LLM y multi-dispositivo con memoria, voz, y capacidad de mejorarse a sí mismo.
 
-**Status:** Phase 0 complete (2026-04-28). Phase 1 (brain core) starting. Not functional yet.
+**Status:** Phase 1 (Brain core) and TUI are fully functional. Phase 2 (Voice Layer) is currently in progress (STT, TTS, and Wake Word integrations completed).
 
 - Design: [`docs/architecture.md`](docs/architecture.md)
 - Decisions (ADRs): [`docs/decisions/`](docs/decisions/)
@@ -23,9 +23,28 @@ Jarvis es un asistente personal de IA inspirado en el J.A.R.V.I.S. de Tony Stark
 
 Existing agent frameworks burn tokens, ignore privacy, and lock you into one provider. Jarvis is opinionated about: privacy by default (personal data prefers local models), cost-aware routing (cheap models for cheap tasks), modular providers (swap LLMs without touching business logic), and human-in-the-loop for any sensitive action.
 
-## Quick start
+## Quick start / Inicio rápido
 
-Not yet. Phase 1 will bootstrap a minimal CLI; Phase 2 brings voice. See `docs/architecture.md` and `docs/decisions/` first.
+The core orchestrator and the Terminal UI (TUI) are now functional.
+
+1. **Environment:** Copy `.env.example` to `.env` and set `JARVIS_MASTER_KEY` (run `python -c "import secrets; print(secrets.token_urlsafe(48))"` to generate one).
+2. **Install dependencies:**
+   ```bash
+   make install
+   ```
+3. **Run the backend (FastAPI orchestrator):**
+   ```bash
+   make dev
+   ```
+4. **Run the Terminal UI:**
+   In a new terminal window:
+   ```bash
+   cd apps/tui
+   uv sync --extra dev
+   uv run jarvis-tui
+   ```
+
+For detailed development instructions, offline usage without keys, or testing, see [`apps/core/README.md`](apps/core/README.md).
 
 ## Repo structure
 
