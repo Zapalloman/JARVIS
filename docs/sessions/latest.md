@@ -1,1 +1,1 @@
-2026-05-07-phase-2.3-wakeword.md
+2026-05-07-phase-2.4-speaker.md
