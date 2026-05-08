@@ -40,6 +40,7 @@ audio = [
     "faster-whisper>=1.0",
     "openwakeword>=0.6",
     "piper-tts>=0.0.4",
+    "speechbrain>=1.0",
 ]
 dev = [
     "pytest>=8.3",
@@ -103,6 +104,9 @@ module = [
     "pyarrow", "pyarrow.*",
     "faster_whisper", "faster_whisper.*",
     "openwakeword", "openwakeword.*",
+    "speechbrain", "speechbrain.*",
+    "torchaudio", "torchaudio.*",
+    "torch", "torch.*",
 ]
 ignore_missing_imports = true
 

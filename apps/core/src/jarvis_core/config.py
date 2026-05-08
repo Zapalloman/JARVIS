@@ -58,6 +58,23 @@ class Settings(BaseSettings):
         description="Directory for LanceDB. Defaults to data_dir/lancedb.",
     )
 
+    # ── Speaker verification ───────────────────────────────────────
+    speaker_model_dir: Path = Field(
+        default=REPO_ROOT / "models" / "speechbrain",
+        validation_alias="JARVIS_SPEAKER_MODEL_DIR",
+        description="Directory where SpeechBrain ECAPA-TDNN model is cached.",
+    )
+    speaker_threshold: float = Field(
+        default=0.75,
+        validation_alias="JARVIS_SPEAKER_THRESHOLD",
+        description="Cosine-similarity threshold for speaker acceptance (0.0-1.0).",
+    )
+    speaker_voiceprint_path: Path = Field(
+        default=REPO_ROOT / "data" / "voiceprint.enc",
+        validation_alias="JARVIS_SPEAKER_VOICEPRINT",
+        description="Path to the encrypted voiceprint file.",
+    )
+
     # ── Wake word ─────────────────────────────────────────────────
     wakeword_model: str = Field(
         default="hey_jarvis_v0.1",
