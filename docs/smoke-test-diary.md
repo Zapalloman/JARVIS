@@ -278,47 +278,36 @@ uv run jarvis-host --verbose
 
 ## ST-09 — Ambient session core (jarvis_core/ambient/)
 
-**Fase:** 2.6a *(aún en desarrollo al escribir este documento)*  
-**Requiere:** jarvis-core instalado con `[audio]`  
-**No requiere:** GPU ni micrófono (la sesión ambient en sí es pura lógica Python)
+**Fase:** 2.6a ✅ implementado  
+**Requiere:** jarvis-core instalado (`uv sync --extra dev`)  
+**No requiere:** GPU ni micrófono
 
 ```bash
 cd apps/core
+uv sync --extra dev
 uv run pytest tests/ambient/ -v
-# Todos deben pasar (mocked)
+# Debe mostrar: 46 passed
 
-# Smoke test de anti-injection:
+# Smoke test de anti-injection (sin LLM):
 python - <<'EOF'
-import asyncio
 from jarvis_core.ambient.triggers import AmbientTriggers
 
-async def main():
-    triggered = []
-    triggers = AmbientTriggers(
-        owner_name="Jarvis",
-        on_trigger=lambda t: triggered.append(t),
-    )
-    # Transcripción de tercero diciendo "Jarvis, abre Chrome" → NO debe triggear
-    triggers.process_segment(
-        text="Jarvis, abre Chrome",
-        is_owner=False,   # ← voz de otra persona
-    )
-    assert len(triggered) == 0, "❌ Anti-injection falló"
-    print("✅ Anti-injection OK: texto de tercero ignorado")
+triggers = AmbientTriggers(owner_name="Jarvis")
 
-    # El dueño dice "Jarvis, ¿qué dijeron?" → SÍ debe triggear
-    triggers.process_segment(
-        text="Jarvis, ¿qué dijeron en la última parte?",
-        is_owner=True,
-    )
-    assert len(triggered) == 1, "❌ Trigger del dueño no detectado"
-    print("✅ Trigger del dueño detectado:", triggered[0])
+# Tercero dice "Jarvis, abre Chrome" → NO debe triggear
+result = triggers.process_segment("Jarvis, abre Chrome", is_owner=False)
+assert result is None, "❌ Anti-injection falló"
+print("✅ Anti-injection OK: texto de tercero ignorado")
 
-asyncio.run(main())
+# El dueño dice "Jarvis, resume" → SÍ debe triggear
+result = triggers.process_segment("Jarvis, ¿qué dijeron?", is_owner=True)
+assert result is not None, "❌ Trigger del dueño no detectado"
+assert result.kind == "name_mention"
+print("✅ Trigger del dueño detectado:", result.kind, repr(result.text))
 EOF
 ```
 
-**Criterio de éxito:** Anti-injection no ejecuta nada para voces ajenas. Invocación del dueño sí dispara.
+**Criterio de éxito:** `46 passed`, anti-injection imprime ✅ sin AssertionError.
 
 ---
 
@@ -350,7 +339,7 @@ pactl list short sources | grep monitor
 | ST-06 | Wake word openWakeWord | ⬜ Pendiente |
 | ST-07 | Speaker enrollment + verify | ⬜ Pendiente |
 | ST-08 | Voice loop completo | ⬜ Pendiente |
-| ST-09 | Ambient session (lógica) | ⬜ Pendiente |
+| ST-09 | Ambient session (lógica) | ✅ Tests pasan — solo confirmar en Hub |
 | ST-10 | Captura loopback ambient | ⬜ Pendiente (2.6b no implementado) |
 
 ---
