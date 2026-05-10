@@ -266,10 +266,18 @@ The host PC's mic/speaker tied to the orchestrator. `apps/host-client/` (Python 
 
 Subdivides into roughly independent tracks. Each is a sub-phase or two. Order is negotiable; pick what's most useful.
 
-### 3a — OS control (M)
+### 3a — OS control (M) ✅ (done 2026-05-10)
 Sandboxed shell tool, file read/write within a configured workspace, app launch.
+`ShellRunTool`, `FileReadTool`, `FileWriteTool`, `AppLaunchTool`. 316 tests green.
 
 ### 3b — Browser automation (L)
+Split into two sub-phases:
+
+#### 3b.1 — Web fetch + search (M) ✅ (done 2026-05-10)
+`WebFetchTool` (httpx + trafilatura) and `WebSearchTool` (DuckDuckGo, no API key).
+All external content wrapped in `<untrusted>` (D11). 331 tests green.
+
+#### 3b.2 — Playwright automation (L)
 Playwright session, login flows, scraping, form filling. Tools: `browser.open`, `browser.click`, `browser.extract`, etc. **Critical for prompt-injection defenses (web pages are untrusted).**
 
 ### 3c — Code execution (M)

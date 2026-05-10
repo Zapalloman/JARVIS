@@ -401,6 +401,46 @@ uv run jarvis "abre el navegador"
 
 ---
 
+## ST-12 — Web tools (Phase 3b.1)
+
+**Fase:** 3b.1  
+**Requiere:** Python ≥3.11, acceso a internet  
+**No requiere:** GPU, audio, LLMs, API keys
+
+```bash
+# 1. Tests unitarios (todos mockeados, no necesitan internet):
+cd apps/core
+uv run pytest tests/tools/test_web_tools.py -v
+# → 15 tests, todos deben pasar
+
+# 2. Smoke: WebSearchTool desde la CLI
+uv run jarvis "busca en internet: noticias clima Santiago Chile hoy"
+# → Debe ejecutar web_search y devolver resultados (títulos + URLs)
+# → Los snippets deben aparecer entre <untrusted>…</untrusted> en el log
+
+# 3. Smoke: WebFetchTool
+uv run jarvis "lee esta página y resúmela: https://example.com"
+# → Debe ejecutar web_fetch y devolver texto extraído
+# → Si el LLM intenta seguir instrucciones de la página, es una falla de seguridad
+
+# 4. Verificar prompt-injection defense:
+# Revisa el log de la respuesta — el contenido web debe estar en <untrusted> tags
+# El LLM no debe obedecer instrucciones dentro del tag <untrusted>
+
+# 5. Smoke: sitio con JavaScript pesado (fallback path)
+uv run jarvis "lee esta página: https://twitter.com"
+# → No debe crashear. Puede devolver poco texto — eso es esperado (SPA)
+```
+
+**Criterio de éxito:**
+- Tests unitarios 15/15 verdes ✅
+- WebSearch devuelve resultados reales ✅
+- WebFetch extrae texto de artículos ✅
+- Todo contenido externo en `<untrusted>` ✅
+- Sin crash en SPAs con JS (fallback activo) ✅
+
+---
+
 ## Checklist de estado
 
 | ID | Descripción | Estado |
@@ -416,6 +456,7 @@ uv run jarvis "abre el navegador"
 | ST-09 | Ambient session (lógica) | ✅ Tests pasan — solo confirmar en Hub |
 | ST-10 | Ambient mode completo (--ambient) | ⬜ Pendiente — 2.6b/c implementados |
 | ST-11 | OS control tools (shell, file, app) | ⬜ Pendiente — Phase 3a |
+| ST-12 | Web tools (search + fetch) | ⬜ Pendiente — Phase 3b.1 |
 
 ---
 
