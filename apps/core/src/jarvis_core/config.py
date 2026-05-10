@@ -126,6 +126,18 @@ class Settings(BaseSettings):
         description="CTranslate2 compute type. Use int8 for CPU-only.",
     )
 
+    # ── OS tools ──────────────────────────────────────────────────
+    workspace: Path = Field(
+        default=REPO_ROOT / "workspace",
+        validation_alias="JARVIS_WORKSPACE",
+        description="Root directory for shell/file tools. All tool I/O is sandboxed here.",
+    )
+    allowed_apps: str = Field(
+        default="browser,terminal,files,calculator,editor",
+        validation_alias="JARVIS_ALLOWED_APPS",
+        description="Comma-separated app aliases AppLaunchTool may launch.",
+    )
+
     # ── Local providers ────────────────────────────────────────────
     ollama_base_url: str = Field(
         default="http://localhost:11434", validation_alias="OLLAMA_BASE_URL"
