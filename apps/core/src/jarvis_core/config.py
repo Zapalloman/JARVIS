@@ -138,6 +138,23 @@ class Settings(BaseSettings):
         description="Comma-separated app aliases AppLaunchTool may launch.",
     )
 
+    # ── Knowledge / ingest ────────────────────────────────────────────
+    embed_model: str = Field(
+        default="all-MiniLM-L6-v2",
+        validation_alias="JARVIS_EMBED_MODEL",
+        description="sentence-transformers model for knowledge embeddings.",
+    )
+    chunk_size: int = Field(
+        default=400,
+        validation_alias="JARVIS_CHUNK_SIZE",
+        description="Target characters per knowledge chunk.",
+    )
+    chunk_overlap: int = Field(
+        default=80,
+        validation_alias="JARVIS_CHUNK_OVERLAP",
+        description="Overlap characters between consecutive chunks.",
+    )
+
     # ── Local providers ────────────────────────────────────────────
     ollama_base_url: str = Field(
         default="http://localhost:11434", validation_alias="OLLAMA_BASE_URL"

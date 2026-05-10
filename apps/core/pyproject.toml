@@ -29,6 +29,8 @@ dependencies = [
     "spacy>=3.7",
     "trafilatura>=1.12",
     "duckduckgo-search>=6.3",
+    "pypdf>=4.0",
+    "sentence-transformers>=3.0",
 ]
 
 [project.scripts]
@@ -111,6 +113,8 @@ module = [
     "torch", "torch.*",
     "trafilatura", "trafilatura.*",
     "duckduckgo_search", "duckduckgo_search.*",
+    "sentence_transformers", "sentence_transformers.*",
+    "pypdf", "pypdf.*",
 ]
 ignore_missing_imports = true
 
