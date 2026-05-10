@@ -54,7 +54,14 @@ from jarvis_core.router.classifier import Classifier
 from jarvis_core.router.loader import load_router_config
 from jarvis_core.router.router import ConsentRequiredError, Router, RouterError
 from jarvis_core.tools.base import ConfirmationProvider, Tool, ToolContext
-from jarvis_core.tools.builtins import GetTimeTool, RecallTool
+from jarvis_core.tools.builtins import (
+    AppLaunchTool,
+    FileReadTool,
+    FileWriteTool,
+    GetTimeTool,
+    RecallTool,
+    ShellRunTool,
+)
 from jarvis_core.tools.dispatcher import ToolDispatcher
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
@@ -128,9 +135,16 @@ async def _build_memory(master_key: str) -> tuple[MemoryManager, Awaitable[None]
 
 
 def _build_dispatcher(confirm_provider: ConfirmationProvider | None) -> ToolDispatcher:
+    settings = get_settings()
+    allowed = {a.strip().lower() for a in settings.allowed_apps.split(",") if a.strip()}
+
     d = ToolDispatcher(confirmation_provider=confirm_provider)
     d.register(GetTimeTool())
     d.register(RecallTool())
+    d.register(ShellRunTool(workspace=settings.workspace))
+    d.register(FileReadTool(workspace=settings.workspace))
+    d.register(FileWriteTool(workspace=settings.workspace))
+    d.register(AppLaunchTool(allowed=allowed))
     return d
 
 

@@ -2,7 +2,17 @@
 
 from __future__ import annotations
 
+from jarvis_core.tools.builtins.app_launch import AppLaunchTool
+from jarvis_core.tools.builtins.file_ops import FileReadTool, FileWriteTool
 from jarvis_core.tools.builtins.get_time import GetTimeTool
 from jarvis_core.tools.builtins.recall import RecallTool
+from jarvis_core.tools.builtins.shell import ShellRunTool
 
-__all__ = ["GetTimeTool", "RecallTool"]
+__all__ = [
+    "AppLaunchTool",
+    "FileReadTool",
+    "FileWriteTool",
+    "GetTimeTool",
+    "RecallTool",
+    "ShellRunTool",
+]
