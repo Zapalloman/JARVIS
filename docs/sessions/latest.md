@@ -1,1 +1,1 @@
-2026-05-07-phase-2.4-speaker.md
+2026-05-10-phase-2.6b-ambient-host-client.md
