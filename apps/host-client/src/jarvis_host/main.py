@@ -20,10 +20,8 @@ from typing import Annotated, Any
 
 import typer
 from dotenv import dotenv_values
-from pydantic import BaseModel
-
 from jarvis_core.config import ENV_FILE, REPO_ROOT, get_settings
-from jarvis_core.llm.base import LLMProviderError
+from jarvis_core.llm.base import LLMProvider, LLMProviderError
 from jarvis_core.llm.registry import ProviderRegistry, load_registry
 from jarvis_core.memory.crypto import MemoryCipher
 from jarvis_core.memory.db import init_db, make_engine, make_sessionmaker
@@ -33,6 +31,7 @@ from jarvis_core.orchestrator import Orchestrator, make_memory_audit_sink
 from jarvis_core.redact.redactor import Redactor
 from jarvis_core.router.classifier import Classifier
 from jarvis_core.router.loader import load_router_config
+from jarvis_core.router.policy import RoutingMatrix
 from jarvis_core.router.router import Router
 from jarvis_core.speaker.speechbrain import SpeechBrainVerifier
 from jarvis_core.stt.whisper import WhisperSTTEngine
@@ -41,6 +40,7 @@ from jarvis_core.tools.builtins import GetTimeTool, RecallTool
 from jarvis_core.tools.dispatcher import ToolDispatcher
 from jarvis_core.tts.piper import PiperTTSEngine
 from jarvis_core.wakeword.openwakeword import OpenWakeWordDetector
+from pydantic import BaseModel
 
 from .capture import MicCapture
 from .config import get_host_config
@@ -50,6 +50,23 @@ from .player import AudioPlayer
 log = logging.getLogger(__name__)
 
 _host_app = typer.Typer(name="jarvis-host", add_completion=False, no_args_is_help=False)
+
+
+def _pick_ambient_provider(registry: ProviderRegistry, matrix: RoutingMatrix) -> LLMProvider:
+    """Return the first local provider from the trivial/personal-sensitive chain.
+
+    Ambient queries are cheap (summaries, quick answers) and always
+    personal-sensitive, so we prefer the local provider in that cell.
+    Falls back to the classifier provider, which is local by convention.
+    """
+    chain = matrix.rules.get(("trivial", "personal-sensitive"), ())
+    for name in chain:
+        meta = matrix.providers.get(name)
+        if meta and meta.is_local:
+            return registry.get(name)
+    return registry.get(matrix.classifier_provider)
+
+
 _enroll_app = typer.Typer(name="jarvis-enroll", add_completion=False, no_args_is_help=False)
 
 
@@ -164,6 +181,10 @@ def host_command(
         bool,
         typer.Option("--ptt/--no-ptt", help="Enable push-to-talk instead of wake word."),
     ] = False,
+    ambient: Annotated[
+        bool,
+        typer.Option("--ambient/--no-ambient", help="Enable ambient/meeting mode."),
+    ] = False,
     config_providers: Annotated[
         str | None, typer.Option("--config-providers", help="Path to providers.yaml.")
     ] = None,
@@ -182,6 +203,7 @@ def host_command(
     code = asyncio.run(
         _run_host(
             ptt=ptt,
+            ambient=ambient,
             config_providers=config_providers,
             config_router=config_router,
         )
@@ -192,6 +214,7 @@ def host_command(
 async def _run_host(
     *,
     ptt: bool,
+    ambient: bool,
     config_providers: str | None,
     config_router: str | None,
 ) -> int:
@@ -294,10 +317,58 @@ async def _run_host(
         session_id=host_cfg.session_id,
     )
 
-    print("Jarvis listo. Di 'hey Jarvis'…" if not ptt else "Jarvis listo. Mantén SPACE para hablar.")
+    # ── ambient mode setup ─────────────────────────────────────────────────────
+    ambient_runner = None
+    ambient_capture = None
+    if ambient:
+        from jarvis_core.ambient.session import AmbientSession
+        from jarvis_core.ambient.triggers import AmbientTriggers
+
+        from .ambient import AmbientCapture, AmbientRunner, Diarizer, TranscriptStream
+
+        ambient_provider = _pick_ambient_provider(registry, matrix)
+        ambient_session = AmbientSession(provider=ambient_provider)
+        ambient_capture = AmbientCapture(mic_device=host_cfg.mic_device)
+        diarizer = Diarizer(verifier=verifier)
+        stream = TranscriptStream(
+            capture=ambient_capture,
+            stt=stt,
+            diarizer=diarizer,
+            sample_rate=host_cfg.sample_rate,
+        )
+        ambient_triggers = AmbientTriggers()
+
+        async def _on_ambient_reply(text: str) -> None:
+            try:
+                wav = await tts.synthesize(text)
+                await player.play(wav)
+            except Exception:
+                log.exception("Ambient on_reply: TTS/playback failed")
+
+        ambient_runner = AmbientRunner(
+            stream=stream,
+            session=ambient_session,
+            triggers=ambient_triggers,
+            on_reply=_on_ambient_reply,
+        )
+
+    # ── startup message ────────────────────────────────────────────────────────
+    msg = "Jarvis listo. Di 'hey Jarvis'…" if not ptt else "Jarvis listo. Mantén SPACE para hablar."
+    if ambient:
+        msg += " [modo ambient — Ctrl+Shift+A para resumen]"
+    print(msg)
+
     try:
         async with capture:
-            await voice_loop.run()
+            if ambient_runner is not None and ambient_capture is not None:
+                async with ambient_capture:
+                    await ambient_runner.start()
+                    try:
+                        await voice_loop.run()
+                    finally:
+                        await ambient_runner.stop()
+            else:
+                await voice_loop.run()
     except (KeyboardInterrupt, asyncio.CancelledError):
         print("\nJarvis detenido.")
     finally:
