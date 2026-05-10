@@ -4,7 +4,7 @@
 >
 > Mayordomo personal con IA — un asistente soberano, multi-LLM y multi-dispositivo con memoria, voz, y capacidad de mejorarse a sí mismo.
 
-**Status:** Phase 1 (Brain core) and TUI are fully functional. Phase 2 (Voice Layer) is currently in progress (STT, TTS, and Wake Word integrations completed).
+**Status:** Phases 0–2 complete. Brain core (orchestrator + memory + router + TUI) and full voice layer (STT, TTS, wake word, speaker ID, voice loop, ambient/meeting mode) are fully functional. Phase 3 (Capabilities) is next.
 
 - Design: [`docs/architecture.md`](docs/architecture.md)
 - Decisions (ADRs): [`docs/decisions/`](docs/decisions/)
@@ -25,23 +25,29 @@ Existing agent frameworks burn tokens, ignore privacy, and lock you into one pro
 
 ## Quick start / Inicio rápido
 
-The core orchestrator and the Terminal UI (TUI) are now functional.
+The core orchestrator, Terminal UI (TUI), and voice loop are all functional.
 
 1. **Environment:** Copy `.env.example` to `.env` and set `JARVIS_MASTER_KEY` (run `python -c "import secrets; print(secrets.token_urlsafe(48))"` to generate one).
-2. **Install dependencies:**
+2. **Install core dependencies:**
    ```bash
-   make install
+   make install        # uses uv; alternatively: cd apps/core && pip install -e ".[dev]"
    ```
 3. **Run the backend (FastAPI orchestrator):**
    ```bash
    make dev
    ```
 4. **Run the Terminal UI:**
-   In a new terminal window:
    ```bash
    cd apps/tui
-   uv sync --extra dev
-   uv run jarvis-tui
+   uv sync --extra dev && uv run jarvis-tui
+   # or without uv: python3 -m venv .venv && .venv/bin/pip install -e ".[dev]" -e "../core" && .venv/bin/jarvis-tui
+   ```
+5. **Run the voice loop (Hub PC only — requires mic + GPU):**
+   ```bash
+   cd apps/host-client
+   jarvis-enroll           # first time: record your voiceprint
+   jarvis-host             # wake word ("hey Jarvis") loop
+   jarvis-host --ambient   # + ambient/meeting mode (Ctrl+Shift+A for quick summary)
    ```
 
 For detailed development instructions, offline usage without keys, or testing, see [`apps/core/README.md`](apps/core/README.md).

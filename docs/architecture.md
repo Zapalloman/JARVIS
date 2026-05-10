@@ -1,6 +1,6 @@
 # Jarvis — Architecture
 
-> **Status:** Draft v0.1 — frozen at end of Phase 0 (2026-04-28). Updates require a new ADR.
+> **Status:** Draft v0.2 — updated 2026-05-10. Phases 0–2 complete. Phase 3 (Capabilities) is next.
 
 This document is the single source of truth for *what* Jarvis is and *how* its parts fit together. Decisions are recorded as ADRs in `docs/decisions/`. If something here disagrees with an ADR, the ADR wins.
 
@@ -159,16 +159,16 @@ See `docs/decisions/0011-anti-prompt-injection.md`.
 
 ## 5. Phase plan
 
-| Phase | Goal | Deliverable |
-|-------|------|-------------|
-| 0 | Foundations | This doc, ADRs, repo scaffolding |
-| 1 | Brain core | Orchestrator + memory + router + minimal tools, CLI usable |
-| 2 | Voice layer | STT + TTS + wake word + speaker ID, voice loop on PC |
-| 3 | Capabilities | OS control, browser, code exec, calendar/mail, knowledge ingest |
-| 4 | Ecosystem | Server mode, tunnel, mobile PWA, Raspberry, USB-extender |
-| 5 | Self-improvement | Failure detector, PR generator, validation sandbox |
-| 6 | Hardening | Observability, backups, security audit, E2E tests |
-| 7 | Personalization | Proactive briefings, preference learning, multi-profile |
+| Phase | Status | Goal | Deliverable |
+|-------|--------|------|-------------|
+| 0 | ✅ done | Foundations | This doc, ADRs, repo scaffolding |
+| 1 | ✅ done | Brain core | Orchestrator + memory + router + minimal tools, CLI + TUI |
+| 2 | ✅ done | Voice layer | STT + TTS + wake word + speaker ID, voice loop + ambient mode |
+| 3 | 🔄 next | Capabilities | OS control, browser, code exec, calendar/mail, knowledge ingest |
+| 4 | ⬜ | Ecosystem | Server mode, tunnel, mobile PWA, Raspberry, USB-extender |
+| 5 | ⬜ | Self-improvement | Failure detector, PR generator, validation sandbox |
+| 6 | ⬜ | Hardening | Observability, backups, security audit, E2E tests |
+| 7 | ⬜ | Personalization | Proactive briefings, preference learning, multi-profile |
 
 Each phase is broken into sub-phases sized for a Claude Code session (≤2h active work + handoff doc). **Authoritative breakdown lives in [`docs/roadmap.md`](roadmap.md)** — that document is updated as scope evolves; this table is just an at-a-glance summary.
 

@@ -18,11 +18,11 @@ Done in a single session. Output: this document, `docs/architecture.md`, 11 ADRs
 
 ---
 
-## Phase 1 — Brain core (the orchestrator)
+## Phase 1 — Brain core (the orchestrator) ✅ (done ~2026-05-06)
 
 **Goal:** A working backend that takes text in, classifies it, routes to an LLM, executes a minimal tool, and writes to memory. No voice yet, no clients yet — just the brain reachable from a CLI.
 
-### 1.1 — Python project bootstrap (S)
+### 1.1 — Python project bootstrap ✅ (S)
 
 **Goal:** Make `apps/core/` a real Python project that lints, types, tests, and serves a `/healthz` endpoint.
 
@@ -44,7 +44,7 @@ Done in a single session. Output: this document, `docs/architecture.md`, 11 ADRs
 
 **Depends on:** Phase 0.
 
-### 1.2 — Memory store (M)
+### 1.2 — Memory store ✅ (M)
 
 **Goal:** Persistent memory infrastructure — structured (SQLite) and vector (LanceDB) — with at-rest encryption for sensitive fields.
 
@@ -65,7 +65,7 @@ Done in a single session. Output: this document, `docs/architecture.md`, 11 ADRs
 
 **Depends on:** 1.1.
 
-### 1.3 — LLM provider abstraction + first adapters (M)
+### 1.3 — LLM provider abstraction + first adapters ✅ (M)
 
 **Goal:** `LLMProvider` interface with two concrete adapters (Ollama local + one OpenAI-compatible cloud), driven by a YAML registry.
 
@@ -85,7 +85,7 @@ Done in a single session. Output: this document, `docs/architecture.md`, 11 ADRs
 
 **Depends on:** 1.1. Memory not strictly needed yet but useful for logging.
 
-### 1.4 — Classifier + router (M)
+### 1.4 — Classifier + router ✅ (M)
 
 > **Design intent — "conversational bridge" pattern.** The router should default to a small/fast local model (Ollama) for turn-by-turn dialogue, even when the request implies heavy work — that model acts as a low-latency front-end that talks to the user, decides when a heavier model is needed, and dispatches the heavy task to a larger local or cloud model in the background. The user keeps a fluid conversation while the slow path runs. The classifier surfaces the signal; the router enforces the pattern.
 
@@ -110,7 +110,7 @@ Done in a single session. Output: this document, `docs/architecture.md`, 11 ADRs
 - 1.4 is **synchronous-only**. The conversational-bridge async dispatch lands in **1.4.1**.
 - The **PII redactor** (ADR 0004 §2) is non-trivial; it lands in **1.4.2** and gates real cloud escalation. Until then, `personal-sensitive → cloud` paths surface a `requires_redaction=True` flag but no redactor runs.
 
-### 1.4.1 — Conversational-bridge async dispatch (M)
+### 1.4.1 — Conversational-bridge async dispatch ✅ (M)
 
 **Goal:** Implement the design intent from 1.4: the fast local model handles every turn synchronously and, when a heavy task is detected, dispatches the slow path to a bigger provider in the background. The user keeps a fluid conversation while the slow result streams back.
 
@@ -124,7 +124,7 @@ Done in a single session. Output: this document, `docs/architecture.md`, 11 ADRs
 
 **Depends on:** 1.4.
 
-### 1.4.2 — PII redactor for cloud escalation (M)
+### 1.4.2 — PII redactor for cloud escalation ✅ (M)
 
 **Goal:** Real implementation of ADR 0004 §2. When `personal-sensitive` content escalates to a cloud provider, names / emails / phones / addresses / IDs are replaced with stable placeholders before send and reversed on response. No cloud egress of personal data without redaction.
 
@@ -138,7 +138,7 @@ Done in a single session. Output: this document, `docs/architecture.md`, 11 ADRs
 
 **Depends on:** 1.4. **Blocks:** any cloud route for personal data once enforced.
 
-### 1.5 — Tool dispatcher skeleton (S)
+### 1.5 — Tool dispatcher skeleton ✅ (S)
 
 **Goal:** Tool interface, sensitivity classes, and confirmation flow stubbed. Two starter tools.
 
@@ -156,7 +156,7 @@ Done in a single session. Output: this document, `docs/architecture.md`, 11 ADRs
 
 **Forward note — meeting tools:** Phase 2.6 introduces an ambient transcript stream (system audio + mic + diarization). Tools that consume it — `meeting.summarize`, `meeting.answer`, `meeting.followups` — will register against this dispatcher when 2.6 lands. The `Tool` contract here should not bake assumptions about request-driven execution only; an ambient context source is a first-class input shape too.
 
-### 1.6 — CLI loop end-to-end (M)
+### 1.6 — CLI loop end-to-end ✅ (M)
 
 **Goal:** A `jarvis "<text>"` CLI that runs the full pipeline (no voice yet): classify → route → call LLM → maybe call tool → write memory → print.
 
@@ -173,7 +173,7 @@ Done in a single session. Output: this document, `docs/architecture.md`, 11 ADRs
 
 **Depends on:** 1.2, 1.3, 1.4, 1.5.
 
-### 1.7 — TUI shell (M)
+### 1.7 — TUI shell ✅ (M)
 
 **Goal:** A first-class terminal UI that becomes the primary local interface to Jarvis on the Hub. Polished, persona-aware, with light "alive-feeling" animations (idle pulse, thinking indicator, streaming token render). The TUI takes precedence over the web UI per design — this is where the user spends most local-PC time.
 
@@ -194,28 +194,30 @@ Done in a single session. Output: this document, `docs/architecture.md`, 11 ADRs
 
 **Phase 1 exit:** the brain is alive. The user talks to it by text in a polished TUI and it does the right thing.
 
+> ✅ Phase 1 complete. All sub-phases shipped. `apps/core/` + `apps/tui/` fully functional.
+
 ---
 
-## Phase 2 — Voice layer
+## Phase 2 — Voice layer ✅ (done 2026-05-10)
 
 **Goal:** Voice in, voice out, on the host PC. Wake word + speaker ID + STT + TTS.
 
-### 2.1 — STT integration (M)
+### 2.1 — STT integration ✅ (M)
 faster-whisper wrapped behind an `STTEngine` interface. Streaming + batched modes. Spanish + English tested. `apps/core` exposes `/v1/stt/stream` over WebSocket.
 
-### 2.2 — TTS integration (S)
+### 2.2 — TTS integration ✅ (S)
 Piper Spanish + English voices. `TTSEngine` interface. Streaming output to bytes. Picks voice based on response language.
 
-### 2.3 — Wake word (S)
+### 2.3 — Wake word ✅ (S)
 openWakeWord with the default "hey jarvis" model first; custom training as a follow-up. Runs on CPU, idle <2% CPU.
 
-### 2.4 — Speaker verification (M)
+### 2.4 — Speaker verification ✅ (M)
 SpeechBrain ECAPA-TDNN. Enrollment flow: user records 30s once, embedding stored encrypted. Verification on every voice request. Per ADR 0005.
 
-### 2.5 — Voice loop on host (M)
+### 2.5 — Voice loop on host ✅ (M)
 The host PC's mic/speaker tied to the orchestrator. `apps/host-client/` (Python + sounddevice) runs the wake-word loop, captures, sends to core, plays back. Push-to-talk fallback.
 
-### 2.6 — Ambient / meeting mode (L)
+### 2.6 — Ambient / meeting mode ✅ (L)
 
 > **Use case.** Jarvis listens passively to what the PC plays *and* what the user says, in the background, while a meeting / lecture / call is happening. He follows along, answers when asked, and offers help on demand — useful for online meetings, classes, watch-along sessions, and dictation. Distinct from 2.5 (active wake-word / push-to-talk): this is *always-listening with a closed mouth* until invoked.
 
@@ -254,6 +256,9 @@ The host PC's mic/speaker tied to the orchestrator. `apps/host-client/` (Python 
 - Cloud egress of ambient transcripts requires per-session explicit consent + redaction (1.4.2).
 
 **Phase 2 exit:** the user talks to Jarvis on his PC, Jarvis answers in voice, only obeys him — and can ride along passively in meetings.
+
+> ✅ Phase 2 complete (2026-05-10). `apps/host-client/` fully wired: voice loop + ambient runner.
+> Deferred (non-blocking): TUI ambient pane, encrypted transcript at rest, Hub PC smoke test (ST-10).
 
 ---
 
