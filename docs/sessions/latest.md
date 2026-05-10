@@ -1,1 +1,1 @@
-2026-05-10-phase-2.6b-ambient-host-client.md
+2026-05-10-phase-2.6c-ambient-wiring.md
