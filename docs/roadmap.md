@@ -286,8 +286,10 @@ Generate-then-run in a Docker sandbox with no network by default. Output capture
 ### 3d — Productivity (M)
 Calendar, mail, drive integrations using the existing MCP connectors. Per-tool consent UX.
 
-### 3e — Personal knowledge ingest (M)
-Ingest user's notes, PDFs, course materials into the LanceDB store. Periodic re-index.
+### 3e — Personal knowledge ingest (M) ✅ (done 2026-05-10)
+`jarvis ingest <path>`: walks .txt/.md/.pdf, chunks text, stores in `KnowledgeStore` (separate LanceDB table).
+`KnowledgeSearchTool` registered in dispatcher. `SentenceTransformerEmbedder` (lazy, falls back to `StubEmbedder` if torch absent).
+354 tests green. ST-13 deferred to Hub PC (needs PyTorch for semantic search).
 
 **Phase 3 exit:** Jarvis does the things — schedules, sends, reads, runs.
 

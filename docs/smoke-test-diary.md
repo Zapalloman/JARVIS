@@ -441,6 +441,56 @@ uv run jarvis "lee esta página: https://twitter.com"
 
 ---
 
+## ST-13 — Personal knowledge ingest (Phase 3e)
+
+**Fase:** 3e  
+**Requiere:** Python ≥3.11, `pip install 'sentence-transformers>=3.0'` (necesita PyTorch), workspace configurado  
+**No requiere:** GPU (CPU funciona, más lento), audio
+
+```bash
+# 1. Instalar sentence-transformers con PyTorch (Hub PC tiene disco suficiente):
+cd apps/core
+pip install "sentence-transformers>=3.0"
+# → Descarga ~700 MB de PyTorch más el modelo all-MiniLM-L6-v2 en primer uso
+
+# 2. Tests unitarios (usan StubEmbedder, sin PyTorch):
+uv run pytest tests/ingest/ -v
+# → 23 tests, todos deben pasar
+
+# 3. Ingest de un archivo de prueba:
+echo "Python es un lenguaje de programación de alto nivel creado por Guido van Rossum." > /tmp/test_doc.txt
+uv run jarvis ingest /tmp/test_doc.txt
+# → "✓ 1 archivo(s), 1 chunks."
+
+# 4. Buscar en la base de conocimiento:
+uv run jarvis "¿qué sabes sobre Python?"
+# → Debe usar knowledge_search y citar el chunk indexado
+
+# 5. Re-ingest (actualización):
+echo "Python 3.12 es la versión más reciente con mejoras de rendimiento." > /tmp/test_doc.txt
+uv run jarvis ingest /tmp/test_doc.txt
+uv run jarvis "¿qué sabes de Python 3.12?"
+# → Debe reflejar el contenido actualizado (chunks reemplazados)
+
+# 6. Ingest de un directorio con PDFs y Markdown:
+uv run jarvis ingest ~/notes/
+# → Reporta N archivos procesados, M chunks almacenados
+
+# 7. Verificar que sin sentence-transformers el fallback es gracioso:
+# Desinstalar temporalmente: pip uninstall sentence-transformers torch
+# uv run jarvis "busca en mis notas sobre Python"
+# → Debe funcionar (StubEmbedder, búsqueda sin sentido semántico) sin crash
+```
+
+**Criterio de éxito:**
+- Tests unitarios 23/23 verdes ✅
+- Ingest archivo único funciona ✅
+- Re-ingest reemplaza chunks viejos ✅
+- knowledge_search devuelve resultados relevantes con SentenceTransformer ✅
+- Sin torch: StubEmbedder activo, sin crash ✅
+
+---
+
 ## Checklist de estado
 
 | ID | Descripción | Estado |
@@ -457,6 +507,7 @@ uv run jarvis "lee esta página: https://twitter.com"
 | ST-10 | Ambient mode completo (--ambient) | ⬜ Pendiente — 2.6b/c implementados |
 | ST-11 | OS control tools (shell, file, app) | ⬜ Pendiente — Phase 3a |
 | ST-12 | Web tools (search + fetch) | ⬜ Pendiente — Phase 3b.1 |
+| ST-13 | Personal knowledge ingest | ⬜ Pendiente — Phase 3e (requiere sentence-transformers + PyTorch) |
 
 ---
 

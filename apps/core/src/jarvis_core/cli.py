@@ -41,11 +41,13 @@ import typer
 from dotenv import dotenv_values
 from pydantic import BaseModel
 
-from jarvis_core.config import ENV_FILE, REPO_ROOT, get_settings
+from jarvis_core.config import ENV_FILE, REPO_ROOT, Settings, get_settings
 from jarvis_core.llm.base import LLMProviderError
 from jarvis_core.llm.registry import ProviderRegistry, load_registry
 from jarvis_core.memory.crypto import MemoryCipher
 from jarvis_core.memory.db import init_db, make_engine, make_sessionmaker
+from jarvis_core.memory.embedder import make_embedder
+from jarvis_core.memory.knowledge import KnowledgeStore
 from jarvis_core.memory.manager import MemoryManager
 from jarvis_core.memory.vector import LanceVectorStore, StubEmbedder
 from jarvis_core.orchestrator import Orchestrator, make_memory_audit_sink
@@ -59,6 +61,7 @@ from jarvis_core.tools.builtins import (
     FileReadTool,
     FileWriteTool,
     GetTimeTool,
+    KnowledgeSearchTool,
     RecallTool,
     ShellRunTool,
     WebFetchTool,
@@ -136,9 +139,22 @@ async def _build_memory(master_key: str) -> tuple[MemoryManager, Awaitable[None]
     return manager, _close()
 
 
+def _build_knowledge_store(settings: Settings) -> KnowledgeStore:
+    from jarvis_core.memory.crypto import MemoryCipher
+
+    cipher = MemoryCipher(settings.master_key or "dev-only-insecure-key")
+    embedder = make_embedder(settings.embed_model)
+    return KnowledgeStore(
+        path=settings.resolved_lancedb_path(),
+        embedder=embedder,
+        cipher=cipher,
+    )
+
+
 def _build_dispatcher(confirm_provider: ConfirmationProvider | None) -> ToolDispatcher:
     settings = get_settings()
     allowed = {a.strip().lower() for a in settings.allowed_apps.split(",") if a.strip()}
+    knowledge_store = _build_knowledge_store(settings)
 
     d = ToolDispatcher(confirmation_provider=confirm_provider)
     d.register(GetTimeTool())
@@ -149,6 +165,7 @@ def _build_dispatcher(confirm_provider: ConfirmationProvider | None) -> ToolDisp
     d.register(AppLaunchTool(allowed=allowed))
     d.register(WebFetchTool())
     d.register(WebSearchTool())
+    d.register(KnowledgeSearchTool(store=knowledge_store))
     return d
 
 
@@ -317,6 +334,38 @@ async def _run(
     finally:
         await registry.aclose()
         await close_memory
+
+
+@app.command()
+def ingest(
+    path: Annotated[Path, typer.Argument(help="File or directory to ingest.")],
+    chunk_size: Annotated[int, typer.Option("--chunk-size", "-c", help="Chars per chunk.")] = 0,
+    overlap: Annotated[int, typer.Option("--overlap", "-o", help="Overlap chars.")] = 0,
+) -> None:
+    """Index a file or directory tree into the knowledge store."""
+
+    async def _run() -> int:
+        settings = get_settings()
+        cs = chunk_size or settings.chunk_size
+        ov = overlap or settings.chunk_overlap
+        store = _build_knowledge_store(settings)
+
+        from jarvis_core.ingest.pipeline import IngestPipeline
+
+        pipeline = IngestPipeline(store=store, chunk_size=cs, overlap=ov)
+        print(f"Indexando {path} …", file=sys.stderr)
+        result = await pipeline.run(path)
+        print(
+            f"✓ {result.files_processed} archivo(s), {result.chunks_stored} chunks.",
+            file=sys.stderr,
+        )
+        if result.files_skipped:
+            print(f"  Saltados (sin texto): {result.files_skipped}", file=sys.stderr)
+        for err in result.errors:
+            print(f"  [error] {err}", file=sys.stderr)
+        return 0 if not result.errors else 1
+
+    raise SystemExit(asyncio.run(_run()))
 
 
 def main() -> None:
