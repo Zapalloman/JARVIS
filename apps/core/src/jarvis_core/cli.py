@@ -61,6 +61,8 @@ from jarvis_core.tools.builtins import (
     GetTimeTool,
     RecallTool,
     ShellRunTool,
+    WebFetchTool,
+    WebSearchTool,
 )
 from jarvis_core.tools.dispatcher import ToolDispatcher
 
@@ -145,6 +147,8 @@ def _build_dispatcher(confirm_provider: ConfirmationProvider | None) -> ToolDisp
     d.register(FileReadTool(workspace=settings.workspace))
     d.register(FileWriteTool(workspace=settings.workspace))
     d.register(AppLaunchTool(allowed=allowed))
+    d.register(WebFetchTool())
+    d.register(WebSearchTool())
     return d
 
 
