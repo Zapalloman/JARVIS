@@ -27,6 +27,8 @@ dependencies = [
     "python-dotenv>=1.0",
     "python-multipart>=0.0.9",
     "spacy>=3.7",
+    "trafilatura>=1.12",
+    "duckduckgo-search>=6.3",
 ]
 
 [project.scripts]
@@ -107,6 +109,8 @@ module = [
     "speechbrain", "speechbrain.*",
     "torchaudio", "torchaudio.*",
     "torch", "torch.*",
+    "trafilatura", "trafilatura.*",
+    "duckduckgo_search", "duckduckgo_search.*",
 ]
 ignore_missing_imports = true
 
