@@ -282,6 +282,13 @@ All external content wrapped in `<untrusted>` (D11). 331 tests green.
 Process-level singleton session (`session.py`). Chromium headless via `playwright>=1.45`.
 25 tests green; real Chromium smoke: example.com title + extract verified on Hub PC.
 
+#### 3b.3 — Speed & cloud routing (M) ✅ (done 2026-05-12)
+`RuleBasedClassifier`: instant keyword routing, zero API call per turn (~3s saved).
+Lazy embedder: `importlib.util.find_spec` instead of eager torch import (3.19s → ~0ms).
+`config/providers.yaml` + `config/router.yaml`: OpenRouter gateway with DeepSeek V4 Flash
+(standard/trivial) and Kimi K2.6 (hard/coding). CLI `jarvis "texto"` without `chat` subcommand.
+Result: ~8s end-to-end (down from 17s with local Ollama). 379 tests green.
+
 ### 3c — Code execution (M)
 Generate-then-run in a Docker sandbox with no network by default. Output capture and pass back.
 
