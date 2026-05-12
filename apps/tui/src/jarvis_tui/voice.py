@@ -131,7 +131,16 @@ class VoiceController:
         except Exception as exc:
             log.warning("TTS no disponible (%s) — sin voz de respuesta", exc)
 
-        self._capture = MicCapture()
+        # Read audio device config from .env (JARVIS_MIC_DEVICE, etc.)
+        try:
+            from jarvis_host.config import get_host_config
+
+            host_cfg = get_host_config()
+            mic_device = host_cfg.mic_device
+        except Exception:
+            mic_device = None
+
+        self._capture = MicCapture(device=mic_device)
         self._player = AudioPlayer()
 
         async def _text_sink(text: str) -> None:
@@ -144,11 +153,13 @@ class VoiceController:
         self._loop_obj = VoiceLoop(
             wakeword=wakeword,
             stt=stt,
+            tts=self._tts,
             capture=self._capture,
             player=self._player,
             text_sink=_text_sink,
             ptt_pressed=self.ptt_pressed,
             ptt_released=self.ptt_released,
+            vad_trigger=True,
         )
 
         self._task = asyncio.ensure_future(self._run())
