@@ -162,6 +162,17 @@ class Router:
         """Expose provider lookup for streaming consumers."""
         return self._get_provider(choice.provider_name)
 
+    def get_provider_by_name(self, name: str) -> LLMProvider | None:
+        """Return the provider registered under ``name``, or None if not found.
+
+        Used by the orchestrator to apply model overrides requested by the
+        user without crashing the turn when the provider is unavailable.
+        """
+        try:
+            return self._get_provider(name)
+        except Exception:
+            return None
+
     async def route(
         self,
         messages: list[ChatMessage],
