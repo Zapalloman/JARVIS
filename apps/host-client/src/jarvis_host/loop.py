@@ -15,9 +15,9 @@ from __future__ import annotations
 import asyncio
 import enum
 import logging
+from collections.abc import Awaitable, Callable
 
 import numpy as np
-
 from jarvis_core.orchestrator import Orchestrator
 from jarvis_core.speaker.base import SpeakerVerifier
 from jarvis_core.stt.base import STTEngine
@@ -71,9 +71,9 @@ class VoiceLoop:
         *,
         wakeword: WakeWordDetector,
         stt: STTEngine,
-        tts: TTSEngine,
-        verifier: SpeakerVerifier,
-        orchestrator: Orchestrator,
+        tts: TTSEngine | None = None,
+        verifier: SpeakerVerifier | None = None,
+        orchestrator: Orchestrator | None = None,
         capture: MicCapture,
         player: AudioPlayer,
         silence_threshold: float = 0.01,
@@ -82,6 +82,7 @@ class VoiceLoop:
         ptt_pressed: asyncio.Event | None = None,
         ptt_released: asyncio.Event | None = None,
         session_id: str | None = None,
+        text_sink: Callable[[str], Awaitable[None]] | None = None,
     ) -> None:
         self._wakeword = wakeword
         self._stt = stt
@@ -96,6 +97,7 @@ class VoiceLoop:
         self._ptt_pressed = ptt_pressed
         self._ptt_released = ptt_released
         self._session_id = session_id
+        self._text_sink = text_sink
         self.state = LoopState.LISTENING
 
     # ── main loop ─────────────────────────────────────────────────────────────
@@ -167,8 +169,8 @@ class VoiceLoop:
     async def _handle_utterance(self, wav: bytes) -> None:
         """Speaker verification → STT → orchestrator → TTS → playback."""
 
-        # Speaker verification gate (only if enrolled).
-        if self._verifier.is_enrolled:
+        # Speaker verification gate (only if a verifier is configured and enrolled).
+        if self._verifier is not None and self._verifier.is_enrolled:
             try:
                 result = await self._verifier.verify(wav)
             except Exception:
@@ -198,11 +200,19 @@ class VoiceLoop:
             return
         log.info("Transcribed: %r", text)
 
+        # If a text_sink is registered (e.g. TUI), hand off the transcript and return.
+        # The caller handles orchestrator routing + TTS on its side.
+        if self._text_sink is not None:
+            await self._text_sink(text)
+            return
+
+        if self._orchestrator is None:
+            log.warning("No orchestrator and no text_sink — dropping utterance")
+            return
+
         # Orchestrator.
         try:
-            resp = await self._orchestrator.process_text(
-                text, session_id=self._session_id
-            )
+            resp = await self._orchestrator.process_text(text, session_id=self._session_id)
         except Exception:
             log.exception("Orchestrator failed — dropping utterance")
             return
@@ -211,6 +221,9 @@ class VoiceLoop:
         self._session_id = resp.session_id
         reply = resp.immediate.strip()
         if not reply:
+            return
+
+        if self._tts is None:
             return
 
         # TTS + playback.

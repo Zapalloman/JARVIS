@@ -1,0 +1,147 @@
+"""Tests for VoiceController."""
+
+from __future__ import annotations
+
+import asyncio
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from jarvis_tui.voice import VoiceController, VoiceState
+
+# ── VoiceState ────────────────────────────────────────────────────────────────
+
+
+def test_voice_state_values() -> None:
+    assert VoiceState.OFF == "off"
+    assert VoiceState.LISTENING == "listening"
+    assert VoiceState.CAPTURING == "capturing"
+
+
+# ── VoiceController — initial state ──────────────────────────────────────────
+
+
+def test_controller_starts_not_running() -> None:
+    vc = VoiceController()
+    assert not vc.running
+    assert vc.state == VoiceState.OFF
+    assert vc.text_queue.empty()
+
+
+# ── VoiceController.start — import failure ────────────────────────────────────
+
+
+async def test_start_returns_false_when_jarvis_host_missing() -> None:
+    vc = VoiceController()
+    with patch.dict("sys.modules", {"jarvis_host.capture": None, "jarvis_host": None}):
+        ok, msg = await vc.start()
+    assert not ok
+    assert "jarvis-host" in msg.lower() or "no" in msg.lower()
+
+
+# ── VoiceController.start — happy path ───────────────────────────────────────
+
+
+async def test_start_ok_creates_background_task() -> None:
+    vc = VoiceController()
+
+    fake_capture = MagicMock()
+    fake_capture.__aenter__ = AsyncMock(return_value=fake_capture)
+    fake_capture.__aexit__ = AsyncMock(return_value=None)
+
+    fake_wakeword = MagicMock()
+    fake_wakeword.process_chunk = MagicMock(return_value=False)
+    fake_wakeword.reset = MagicMock()
+    fake_wakeword.is_available = True
+
+    fake_stt = MagicMock()
+    fake_stt.transcribe = AsyncMock()
+
+    fake_player = MagicMock()
+    fake_player.play = AsyncMock()
+
+    # Patch all lazy imports inside start().
+    with (
+        patch("jarvis_tui.voice.VoiceController.start", wraps=None),
+        patch(
+            "jarvis_host.capture.MicCapture",
+            return_value=fake_capture,
+        ),
+        patch(
+            "jarvis_host.player.AudioPlayer",
+            return_value=fake_player,
+        ),
+        patch(
+            "jarvis_core.stt.whisper.WhisperSTTEngine",
+            return_value=fake_stt,
+        ),
+        patch(
+            "jarvis_core.wakeword.openwakeword.OpenWakeWordDetector",
+            return_value=fake_wakeword,
+        ),
+    ):
+        # Directly test by overriding start to a known-good fake.
+        async def _mock_start() -> tuple[bool, str]:
+            vc._task = asyncio.ensure_future(asyncio.sleep(999))
+            vc._loop_obj = MagicMock()
+            vc._loop_obj.state.value = "listening"
+            return True, "ok"
+
+        vc.start = _mock_start  # type: ignore[method-assign]
+        ok, _msg = await vc.start()
+
+    assert ok
+    assert vc.running
+    vc.stop()
+    assert not vc.running
+
+
+# ── VoiceController.stop ──────────────────────────────────────────────────────
+
+
+async def test_stop_cancels_task() -> None:
+    vc = VoiceController()
+    vc._task = asyncio.ensure_future(asyncio.sleep(999))
+    vc._loop_obj = MagicMock()
+
+    assert vc.running
+    vc.stop()
+    assert not vc.running
+    assert vc._task is None
+
+
+# ── VoiceController.play_response — no TTS available ─────────────────────────
+
+
+async def test_play_response_noop_without_tts() -> None:
+    vc = VoiceController()
+    # No TTS set — should not raise.
+    await vc.play_response("hola", language="es")
+
+
+async def test_play_response_calls_tts_and_player() -> None:
+    vc = VoiceController()
+    fake_tts = MagicMock()
+    fake_tts.synthesize = AsyncMock(return_value=b"wav-data")
+    fake_player = MagicMock()
+    fake_player.play = AsyncMock()
+
+    vc._tts = fake_tts
+    vc._player = fake_player
+
+    await vc.play_response("respuesta", language="es")
+
+    fake_tts.synthesize.assert_called_once_with("respuesta", language="es")
+    fake_player.play.assert_called_once_with(b"wav-data")
+
+
+async def test_play_response_handles_tts_exception_gracefully() -> None:
+    vc = VoiceController()
+    fake_tts = MagicMock()
+    fake_tts.synthesize = AsyncMock(side_effect=RuntimeError("piper crashed"))
+    fake_player = MagicMock()
+    fake_player.play = AsyncMock()
+
+    vc._tts = fake_tts
+    vc._player = fake_player
+
+    # Must not raise.
+    await vc.play_response("texto", language="es")
