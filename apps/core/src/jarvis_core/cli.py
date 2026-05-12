@@ -63,6 +63,7 @@ from jarvis_core.tools.builtins import (
     BrowserExtractTool,
     BrowserFillTool,
     BrowserOpenTool,
+    CodeRunTool,
     CodingAgentStatusTool,
     CodingAgentTool,
     FileReadTool,
@@ -174,6 +175,7 @@ def _build_dispatcher(confirm_provider: ConfirmationProvider | None) -> ToolDisp
     d.register(WebFetchTool())
     d.register(WebSearchTool())
     d.register(KnowledgeSearchTool(store=knowledge_store))
+    d.register(CodeRunTool())
     d.register(BrowserOpenTool())
     d.register(BrowserClickTool())
     d.register(BrowserExtractTool())
