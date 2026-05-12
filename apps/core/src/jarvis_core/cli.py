@@ -58,6 +58,11 @@ from jarvis_core.router.router import ConsentRequiredError, Router, RouterError
 from jarvis_core.tools.base import ConfirmationProvider, Tool, ToolContext
 from jarvis_core.tools.builtins import (
     AppLaunchTool,
+    BrowserClickTool,
+    BrowserCloseTool,
+    BrowserExtractTool,
+    BrowserFillTool,
+    BrowserOpenTool,
     FileReadTool,
     FileWriteTool,
     GetTimeTool,
@@ -166,6 +171,11 @@ def _build_dispatcher(confirm_provider: ConfirmationProvider | None) -> ToolDisp
     d.register(WebFetchTool())
     d.register(WebSearchTool())
     d.register(KnowledgeSearchTool(store=knowledge_store))
+    d.register(BrowserOpenTool())
+    d.register(BrowserClickTool())
+    d.register(BrowserExtractTool())
+    d.register(BrowserFillTool())
+    d.register(BrowserCloseTool())
     return d
 
 

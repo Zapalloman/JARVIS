@@ -7,7 +7,7 @@
 > en orden, y reporta los resultados a Claude Code. Claude los interpretará y,
 > si hay errores, los diagnosticará y corregirá.
 >
-> **Estado global:** 🔴 Pendiente de ejecución en Hub PC.
+> **Estado global:** 🟡 En progreso — ST-13 ✅ verificado 2026-05-12. Resto pendiente de hardware (audio, GPU, Docker).
 
 ---
 
@@ -32,8 +32,8 @@ cp .env.example .env  # si existe, o crear manualmente
 
 ## ST-01 — jarvis-core: healthz y CLI básico
 
-**Fase:** 1.1 + 1.6  
-**Requiere:** uv, Python ≥3.11  
+**Fase:** 1.1 + 1.6
+**Requiere:** uv, Python ≥3.11
 **No requiere:** GPU, audio, LLMs
 
 ```bash
@@ -52,8 +52,8 @@ curl http://localhost:8765/healthz     # debe retornar {"status":"ok"}
 
 ## ST-02 — jarvis CLI end-to-end (con LLM)
 
-**Fase:** 1.6  
-**Requiere:** Ollama corriendo con algún modelo (p.ej. `ollama pull qwen2.5:7b`)  
+**Fase:** 1.6
+**Requiere:** Ollama corriendo con algún modelo (p.ej. `ollama pull qwen2.5:7b`)
 **Configuración:** `config/providers.yaml` y `config/router.yaml` (copiar los `.example`)
 
 ```bash
@@ -72,7 +72,7 @@ uv run jarvis "qué hora es"
 
 ## ST-03 — TUI (interfaz de terminal)
 
-**Fase:** 1.7  
+**Fase:** 1.7
 **Requiere:** Ollama corriendo (o cualquier provider configurado)
 
 ```bash
@@ -90,7 +90,7 @@ uv run jarvis-tui
 
 ## ST-04 — STT (faster-whisper)
 
-**Fase:** 2.1  
+**Fase:** 2.1
 **Requiere:** GPU (GTX 1650 Super) o CPU con paciencia. Primer uso descarga el modelo.
 
 ```bash
@@ -122,7 +122,7 @@ EOF
 
 ## ST-05 — TTS (Piper)
 
-**Fase:** 2.2  
+**Fase:** 2.2
 **Requiere:** Modelos Piper descargados en `models/tts/`
 
 ```bash
@@ -163,7 +163,7 @@ EOF
 
 ## ST-06 — Wake word (openWakeWord)
 
-**Fase:** 2.3  
+**Fase:** 2.3
 **Requiere:** Micrófono conectado
 
 ```bash
@@ -202,7 +202,7 @@ EOF
 
 ## ST-07 — Speaker enrollment + verification (SpeechBrain)
 
-**Fase:** 2.4  
+**Fase:** 2.4
 **Requiere:** Micrófono, JARVIS_MASTER_KEY en .env, ~2 GB descarga (modelo SpeechBrain + PyTorch)
 
 ```bash
@@ -248,7 +248,7 @@ EOF
 
 ## ST-08 — Voice loop completo (jarvis-host)
 
-**Fase:** 2.5  
+**Fase:** 2.5
 **Requiere:** Todo lo anterior (ST-04 a ST-07) funcionando. Ollama o API key.
 
 ```bash
@@ -278,8 +278,8 @@ uv run jarvis-host --verbose
 
 ## ST-09 — Ambient session core (jarvis_core/ambient/)
 
-**Fase:** 2.6a ✅ implementado  
-**Requiere:** jarvis-core instalado (`uv sync --extra dev`)  
+**Fase:** 2.6a ✅ implementado
+**Requiere:** jarvis-core instalado (`uv sync --extra dev`)
 **No requiere:** GPU ni micrófono
 
 ```bash
@@ -313,7 +313,7 @@ EOF
 
 ## ST-10 — Ambient mode completo (jarvis-host --ambient)
 
-**Fase:** 2.6b + 2.6c ✅ implementado  
+**Fase:** 2.6b + 2.6c ✅ implementado
 **Requiere:** PipeWire + monitor source, micrófono, Ollama corriendo, ST-07 completado (voiceprint)
 
 ```bash
@@ -360,8 +360,8 @@ el stream — ver handoff 2.6c para el issue documentado.
 
 ## ST-11 — OS control tools (Phase 3a)
 
-**Fase:** 3a *(pendiente de implementación)*  
-**Requiere:** Python ≥3.11, workspace configurado (`JARVIS_WORKSPACE` en `.env`)  
+**Fase:** 3a *(pendiente de implementación)*
+**Requiere:** Python ≥3.11, workspace configurado (`JARVIS_WORKSPACE` en `.env`)
 **No requiere:** GPU, audio, LLMs
 
 ```bash
@@ -394,7 +394,7 @@ uv run jarvis "abre el navegador"
 
 **Criterio de éxito:**
 - Tests unitarios 100% verdes ✅
-- Shell en workspace funciona ✅  
+- Shell en workspace funciona ✅
 - Path-traversal bloqueado ✅
 - Confirmación requerida para writes ✅
 - AppLaunch con lista de apps permitidas ✅
@@ -403,8 +403,8 @@ uv run jarvis "abre el navegador"
 
 ## ST-12 — Web tools (Phase 3b.1)
 
-**Fase:** 3b.1  
-**Requiere:** Python ≥3.11, acceso a internet  
+**Fase:** 3b.1
+**Requiere:** Python ≥3.11, acceso a internet
 **No requiere:** GPU, audio, LLMs, API keys
 
 ```bash
@@ -443,8 +443,8 @@ uv run jarvis "lee esta página: https://twitter.com"
 
 ## ST-13 — Personal knowledge ingest (Phase 3e)
 
-**Fase:** 3e  
-**Requiere:** Python ≥3.11, `pip install 'sentence-transformers>=3.0'` (necesita PyTorch), workspace configurado  
+**Fase:** 3e
+**Requiere:** Python ≥3.11, `pip install 'sentence-transformers>=3.0'` (necesita PyTorch), workspace configurado
 **No requiere:** GPU (CPU funciona, más lento), audio
 
 ```bash
@@ -507,7 +507,8 @@ uv run jarvis ingest ~/notes/
 | ST-10 | Ambient mode completo (--ambient) | ⬜ Pendiente — 2.6b/c implementados |
 | ST-11 | OS control tools (shell, file, app) | ⬜ Pendiente — Phase 3a |
 | ST-12 | Web tools (search + fetch) | ⬜ Pendiente — Phase 3b.1 |
-| ST-13 | Personal knowledge ingest | ⬜ Pendiente — Phase 3e (requiere sentence-transformers + PyTorch) |
+| ST-13 | Personal knowledge ingest | ✅ Verificado Hub PC 2026-05-12 — sentence-transformers 5.4.1 + torch; ingest + re-ingest + semantic search OK |
+| ST-14 | Playwright browser tools | ✅ Verificado Hub PC 2026-05-12 — Chromium headless; browser_open+extract+close contra example.com OK |
 
 ---
 
