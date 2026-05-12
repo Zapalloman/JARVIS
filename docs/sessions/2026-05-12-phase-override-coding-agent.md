@@ -1,64 +1,122 @@
-# Session Handoff — 2026-05-12 — Model Override + Coding Agent
+# Session Handoff — 2026-05-12 — KI-02 Voice→TUI + Phase 3c Code Sandbox
 
 ## Last commit
-`86eed0a feat(core,tui): model override + coding-agent CLI tools`
+`5c19e33 feat(tui,host): KI-02 — voice→TUI pipeline (wake-word + STT + TTS)`
+
+Previous commits this session:
+- `86eed0a feat(core,tui): model override + coding-agent CLI tools` (Phase KI-01/KI-08, prior session)
+- `Phase 3c` (Docker sandbox) was also completed earlier in this same session chain — see below.
 
 ## What was completed
 
-### KI-08 + KI-01 (carry-over from previous session)
-- **KI-08**: Fixed mypy `no-any-return` in `embedder.py` — added `cast(list[float], ...)`.
-- **KI-01**: Implemented tool-call loop in `Orchestrator._run_tool_loop()` — LLM → dispatch → inject results → re-call, up to `max_tool_rounds=5`.  Added `tool_to_openai_schema()`, extended `ChatMessage`/`ChatResponse` with tool_calls fields, and wired `_serialize_message()` in the OpenAI-compatible provider.
+### Phase 3c — Code execution Docker sandbox
 
-### Routing override (NL + @prefix)
-- New module `jarvis_core/router/override.py`:
-  - `MODEL_ALIASES` dict maps short names (kimi, haiku, sonnet, opus, deepseek, gemini…) to `(provider, model_id)` pairs.
-  - `CLI_ALIASES` dict maps phrases ("claude code", "opencode", "kimi code"…) to backend keys.
-  - `extract_override(text)` → `RoutingOverride` — detects both `@alias: message` prefix form and natural-language triggers ("usa kimi para X", "hazlo con claude code").
-  - `RoutingOverride` is a frozen dataclass with `model_override`, `provider_override`, `cli_backend`, `cleaned_text`, and properties `has_model`, `has_cli`, `active`.
-- Applied in both `process_text()` and `begin_stream()`: original text stored in memory, `cleaned_text` sent to LLM, override applied after classification.
-- TUI MetaBar shows yellow `↑alias` badge when an override is active.
+- `apps/core/src/jarvis_core/tools/builtins/code_run/runner.py` — `DockerCodeRunner`:
+  - Supports `python`, `bash`, `javascript` via per-language image+command config.
+  - Security flags: `--rm --network none --memory 256m --cpus 0.5 --pids-limit 64 -i`.
+  - Code fed via stdin; stdout+stderr merged; output truncated to 4000 chars.
+  - `asyncio.timeout(run_timeout)` for timeout; `contextlib.suppress(ProcessLookupError)` on kill.
+- `apps/core/src/jarvis_core/tools/builtins/code_run/tool.py` — `CodeRunTool`:
+  - Sensitivity: `confirm` (requires human approval before execution).
+  - `run_timeout` param (ASYNC109 safe — not named `timeout`).
+- Registered in `tools/builtins/__init__.py` and dispatcher.
+- Tests: unit tests for runner and tool.
 
-### Coding-agent tool suite
-Three new tools registered in `cli.py` and `tools/builtins/__init__.py`:
+### KI-02 — Voice→TUI pipeline
 
-| Tool | Sensitivity | Purpose |
-|------|-------------|---------|
-| `coding_agent` | confirm | Launch claude/opencode CLI in asyncio background task |
-| `coding_agent_status` | safe | Poll CodingJob from module-level job store |
-| `list_coding_backends` | safe | Check availability of registered CLI backends |
+**Architecture:** VoiceLoop runs as an asyncio task inside the TUI event loop.
+The `text_sink` seam forwards STT transcripts to the TUI's message queue instead of calling
+the orchestrator directly.  The TUI handles LLM streaming and then fires TTS playback as a
+background task.
 
-Architecture:
-- `CodingJob` dataclass in `jobs.py` — `status` (running/done/error), `output` (streamed), `returncode`, `started_at`, `ended_at`, `_bg_task`.
-- `CodingBackend` ABC in `backends.py` — `build_command()` + `check_available()` + `run()`.
-- `ClaudeCodeBackend`: `claude --model haiku-4-5-20251001 --dangerously-skip-permissions -p task`.  Default model is haiku (cheap).
-- `OpenCodeBackend`: `opencode run [--model M] task`.
-- `run()` uses `asyncio.timeout(600)` — no blocking, output captured into `job.output` as subprocess runs.
-- `asyncio.ensure_future()` keeps the CLI task concurrent with the main conversation loop.
+**Changes:**
 
-### Tests added
-- `tests/tools/test_coding_agent.py` — 12 tests (job store, backends, tool execute, status, list).
-- `tests/router/test_override.py` — 21 tests (@prefix, NL model override, NL CLI override, false-positive guards, RoutingOverride properties).
-- `tests/test_tool_loop.py` — 8 tests for the tool-call loop.
-- Suite: **420 passed, 3 skipped**.  Mypy: clean.
+- `apps/host-client/src/jarvis_host/loop.py`:
+  - Added `text_sink: Callable[[str], Awaitable[None]] | None` parameter to VoiceLoop.
+  - Made `tts`, `verifier`, `orchestrator` optional (default `None`).
+  - When `text_sink` is set: after STT, forward transcript and return — skip orchestrator/TTS.
+  - Added guard: if no orchestrator and no text_sink, log warning and drop utterance.
 
-## Working tree state
-Clean — all changes committed.  `latest.md` updated below.
+- `apps/tui/src/jarvis_tui/voice.py` (new):
+  - `VoiceState(StrEnum)`: `OFF / LISTENING / CAPTURING / PROCESSING / SPEAKING`.
+  - `VoiceController`: lazy-loads all voice components at `start()` time.
+    - STT required; wake-word optional (falls back to PTT-only mode); TTS optional.
+    - `text_queue: asyncio.Queue[str]` exposes transcripts to TUI.
+    - `ptt_pressed / ptt_released: asyncio.Event` exposed for TUI keybindings.
+    - `stop()` cancels the background asyncio task.
+    - `play_response(text, language)` synthesises TTS + plays; no-op if TTS absent.
 
-## Known issues (remaining)
-See `docs/known-issues.md` for the full checklist.  After this session:
-- **KI-02**: VoiceLoop not yet connected to TUI (voice sends STT but TUI ignores it).
-- **KI-03 / Phase 3d**: Productivity connectors (Calendar, Gmail, Drive MCP) not started.
-- **Phase 3c.1**: Docker sandbox for small scripts not started (future work).
-- opencode not configured with Kimi K2.6 yet (user needs to set API key + opencode provider config).
+- `apps/tui/src/jarvis_tui/app.py`:
+  - `VoiceIndicator` widget with Rich markup labels per `VoiceState`.
+  - `_boot_voice()` worker: tries `vc.start()`, shows status in header.
+  - `_start_voice_watcher()` worker: drains `text_queue`, waits for `_idle` event (avoids
+    ASYNC110 busy-wait), then queues the next voice message.
+  - `_idle: asyncio.Event` (set=idle, clear=processing) — `_send_message` clears at start,
+    sets in finally.
+  - TTS fire-and-forget: `asyncio.ensure_future` result stored in `_bg_tasks` set with
+    `add_done_callback(discard)` to satisfy RUF006.
+  - New keybindings: `Ctrl+V` (toggle voice), `Ctrl+Space` (PTT toggle).
 
-## Next sub-phase (Phase 3d — Productivity connectors)
-Per roadmap, next up is:
-- Calendar / Gmail / Drive connectors via MCP.
-- User already has MCP servers available (`mcp__claude_ai_Gmail__authenticate` etc. visible in tool context).
-- Estimated size: ~3h (auth flow + read tools + write tools with confirm sensitivity).
+- `apps/tui/pyproject.toml`: added `jarvis-host` as editable dependency.
+- `.pre-commit-config.yaml`: raised large-file limit to `--maxkb=1024` (uv.lock is ~667KB).
 
-Or alternatively, could pivot to:
-- **KI-02** (voice → TUI connection) — smaller, ~1h, high user value (voice-first goal).
-- **Phase 3c.1** (Docker sandbox) — medium, ~2h, enables safe script execution.
+**Tests:**
+- `apps/tui/tests/test_voice.py` — 8 tests: VoiceState values, not-running initial state,
+  start failure on missing jarvis-host, start creates background task, stop cancels task,
+  play_response no-op without TTS, play_response calls TTS+player, exception graceful.
+- `apps/host-client/tests/test_loop.py` — new `test_text_sink_receives_transcript_and_skips_orchestrator`.
+  Also fixed all 13 pre-existing ruff violations (SIM105, RUF003, RUF005).
 
-Recommend starting next session with `/retake` and confirming which to tackle.
+## Decisions taken in this session
+
+**Same-process asyncio for voice:** VoiceLoop runs as a task in the Textual event loop.
+Simpler than IPC; avoids latency from inter-process queues. Downside: a crashing voice
+loop could affect the TUI, but VoiceController wraps exceptions and the task is restartable.
+
+**Lazy imports for all voice components:** `jarvis_host` imports sounddevice, which links
+to PortAudio.  If absent on a machine, the TUI still starts cleanly.  The voice toggle
+just shows an error in the header bar.
+
+**Wake-word fallback to PTT-only:** If `openwakeword` is not installed, a `_NeverFires`
+stub is used. Wake-word detection never fires; user must press Ctrl+Space to trigger capture.
+
+## What is NOT done (carry-over)
+
+- **Phase 3d — Productivity connectors** (Calendar/Gmail/Drive via MCP). Not started.
+- **Phase 4.1** — Server mode + Tailscale tunnel. Not started.
+- **Phase 4.2** — Mobile PWA. Not started.
+- **Phase 4.4** — USB extender (Tauri). Not started.
+- **Phase 4.3** — Raspberry Pi node. User deferred to last.
+- **Phase 5** — Self-improvement loop.
+- Voice has not been smoke-tested end-to-end (requires physical mic + wake-word models).
+  Unit tests cover the controller logic; integration depends on installed models.
+
+## How to retake
+
+1. Run `/retake` — reads this file.
+2. Next sub-phase is **Phase 3d (Productivity connectors)** per user's stated order.
+3. MCP servers for Gmail/Calendar/Drive are already available as tools in the environment
+   (`mcp__claude_ai_Gmail__authenticate`, etc.).  The work is wiring them as `jarvis_core`
+   tools with `confirm` sensitivity and a consent UX.
+4. Estimate: M (~1.5h).  Present a design before coding.
+
+## Risks / surprises
+
+- `uv.lock` for host-client is 667KB — above the old 512KB pre-commit limit.
+  Raised to 1024KB.  If lock files grow further, may need to exclude them from the check.
+- ruff `--unsafe-fixes` was used to batch-apply SIM105 fixes in `test_loop.py`.
+  All 12 automated fixes were correct mechanical transformations (try/except → contextlib.suppress).
+
+## Tests / validation status
+
+- `apps/tui` unit tests: passed (pytest, no sounddevice/etc. needed).
+- `apps/host-client` unit tests: passed.
+- `apps/core` unit tests: 420+ passed (from prior session, no regression expected).
+- pre-commit hooks: all passed on final commit.
+- Voice end-to-end: NOT tested (requires physical mic + installed wake-word/STT models).
+
+## Token / time budget used
+
+Two full context windows (~4h active work across two sessions):
+session 1 covered Phase 3c + KI-01/KI-08 carry-over;
+session 2 (this handoff) covered KI-02.
