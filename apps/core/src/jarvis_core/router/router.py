@@ -229,6 +229,40 @@ class Router:
             f"/{decision.classification.sensitivity}: {last_error}"
         ) from last_error
 
+    async def classify_and_get_provider(
+        self,
+        messages: list[ChatMessage],
+        *,
+        consent_granted: bool = False,
+    ) -> tuple[RoutingDecision, LLMProvider, str | None]:
+        """Classify + decide + emit attempt event, then return the provider.
+
+        Returns `(decision, provider, model)`. Intended for callers that need
+        to call the provider themselves (e.g. with tool schemas) while still
+        going through the audit path.
+
+        The caller is responsible for emitting the `succeeded` / `failed`
+        events via the audit sink (passed through `decision`). We emit
+        `classified`, `decided`, and `attempt` here.
+        """
+        decision, choice = await self.classify_and_route(messages, consent_granted=consent_granted)
+        await self._emit(
+            "attempt",
+            provider=choice.provider_name,
+            requires_redaction=choice.requires_redaction,
+        )
+        return decision, self._get_provider(choice.provider_name), choice.model
+
+    async def emit_succeeded(self, response: ChatResponse, decision: RoutingDecision) -> None:
+        """Emit the `succeeded` audit event for a completed tool-loop call."""
+        await self._emit(
+            "succeeded",
+            provider=response.provider,
+            model=response.model,
+            prompt_tokens=response.usage.prompt_tokens,
+            completion_tokens=response.usage.completion_tokens,
+        )
+
     async def route_with_bridge(
         self,
         messages: list[ChatMessage],

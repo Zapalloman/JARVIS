@@ -1,0 +1,349 @@
+"""Tests for the orchestrator tool-call loop (KI-01).
+
+Verifies:
+- No tool calls → response returned as-is.
+- Tool call → dispatched, result injected, second LLM call produces final answer.
+- Tool errors are caught and returned as an error string (LLM can reason about it).
+- Loop exhaustion (max_tool_rounds) → final plain call without tools.
+- `tool_to_openai_schema` produces the correct OpenAI function-calling shape.
+"""
+
+from __future__ import annotations
+
+import json
+import secrets
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+import pytest_asyncio
+from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from jarvis_core.llm.base import (
+    ChatMessage,
+    ChatResponse,
+    LLMProvider,
+    ProviderHealth,
+    ToolCallRequest,
+    Usage,
+)
+from jarvis_core.memory.crypto import MemoryCipher
+from jarvis_core.memory.db import init_db, make_engine, make_sessionmaker
+from jarvis_core.memory.manager import MemoryManager
+from jarvis_core.memory.vector import LanceVectorStore, StubEmbedder
+from jarvis_core.orchestrator import Orchestrator
+from jarvis_core.router.classifier import Classification, Classifier
+from jarvis_core.router.policy import Budget, ProviderMeta, RoutingMatrix
+from jarvis_core.router.router import Router
+from jarvis_core.tools.base import Tool, ToolContext, ToolError
+from jarvis_core.tools.dispatcher import ToolDispatcher
+from jarvis_core.tools.schema import tool_to_openai_schema
+
+# ── Fixtures ──────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def master_key() -> str:
+    return secrets.token_urlsafe(48)
+
+
+@pytest.fixture
+def cipher(master_key: str) -> MemoryCipher:
+    return MemoryCipher(master_key)
+
+
+@pytest.fixture
+def db_path(tmp_path: Path) -> Path:
+    return tmp_path / "tool-loop-test.db"
+
+
+@pytest.fixture
+def lancedb_path(tmp_path: Path) -> Path:
+    return tmp_path / "lancedb"
+
+
+@pytest_asyncio.fixture
+async def sessionmaker(
+    db_path: Path,
+) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+    engine = make_engine(f"sqlite+aiosqlite:///{db_path.as_posix()}")
+    await init_db(engine)
+    sm = make_sessionmaker(engine)
+    try:
+        yield sm
+    finally:
+        await engine.dispose()
+
+
+@pytest.fixture
+def memory(
+    sessionmaker: async_sessionmaker[AsyncSession],
+    lancedb_path: Path,
+    cipher: MemoryCipher,
+) -> MemoryManager:
+    vec = LanceVectorStore(lancedb_path, StubEmbedder(), cipher)
+    return MemoryManager(sessionmaker, vec, cipher)
+
+
+# ── Fakes ─────────────────────────────────────────────────────────────
+
+
+class _ScriptedProvider(LLMProvider):
+    """Returns pre-configured responses in sequence.
+
+    If `tool_call_on_first=True`, the first call returns a response with
+    one tool call; the second call returns a plain text response.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        *,
+        responses: list[ChatResponse],
+    ) -> None:
+        super().__init__(name=name, default_model=f"{name}-model")
+        self._responses = list(responses)
+        self._idx = 0
+        self.calls: list[tuple[list[ChatMessage], list[dict[str, Any]] | None]] = []
+
+    async def chat(
+        self,
+        messages: list[ChatMessage],
+        *,
+        model: str | None = None,
+        max_tokens: int | None = None,
+        temperature: float | None = None,
+        tools: list[dict[str, Any]] | None = None,
+    ) -> ChatResponse:
+        self.calls.append((list(messages), tools))
+        resp = self._responses[self._idx % len(self._responses)]
+        self._idx += 1
+        return resp
+
+    async def health(self) -> ProviderHealth:
+        return ProviderHealth(ok=True)
+
+    async def aclose(self) -> None:
+        return
+
+
+class _EchoArgs(BaseModel):
+    message: str
+
+
+class _EchoTool(Tool[_EchoArgs, str]):
+    name = "echo"
+    description = "Returns the message back"
+    args_schema = _EchoArgs
+    sensitivity = "safe"
+
+    async def execute(self, args: _EchoArgs, ctx: ToolContext) -> str:
+        return f"echoed: {args.message}"
+
+
+class _ErrorArgs(BaseModel):
+    pass
+
+
+class _AlwaysErrorTool(Tool[_ErrorArgs, str]):
+    name = "always_error"
+    description = "Always raises a ToolError"
+    args_schema = _ErrorArgs
+    sensitivity = "safe"
+
+    async def execute(self, args: _ErrorArgs, ctx: ToolContext) -> str:
+        raise ToolError("simulated failure")
+
+
+def _make_classifier() -> Classifier:
+    class _Fixed(Classifier):
+        def __init__(self) -> None:
+            pass
+
+        async def classify(self, text: str) -> Classification:
+            del text
+            return Classification(
+                difficulty="trivial", sensitivity="technical-public", rationale="test"
+            )
+
+    return _Fixed()
+
+
+def _make_matrix() -> RoutingMatrix:
+    combos = [
+        ("trivial", "technical-public"),
+        ("standard", "technical-public"),
+        ("hard", "technical-public"),
+        ("trivial", "personal-sensitive"),
+        ("standard", "personal-sensitive"),
+        ("hard", "personal-sensitive"),
+        ("trivial", "biometric"),
+        ("standard", "biometric"),
+        ("hard", "biometric"),
+    ]
+    return RoutingMatrix(
+        rules={k: ("local",) for k in combos},
+        providers={"local": ProviderMeta(name="local", is_local=True, zero_retention=True)},
+        classifier_provider="local",
+        default_budget=Budget(daily_token_cap=None),
+    )
+
+
+def _plain_response(text: str) -> ChatResponse:
+    return ChatResponse(
+        content=text,
+        model="local-model",
+        provider="local",
+        usage=Usage(prompt_tokens=5, completion_tokens=3),
+    )
+
+
+def _tool_call_response(
+    tool_name: str, args: dict[str, Any], call_id: str = "call_1"
+) -> ChatResponse:
+    return ChatResponse(
+        content="",
+        model="local-model",
+        provider="local",
+        finish_reason="tool_calls",
+        usage=Usage(prompt_tokens=5, completion_tokens=3),
+        tool_calls=[
+            ToolCallRequest(
+                id=call_id,
+                name=tool_name,
+                arguments=json.dumps(args),
+            )
+        ],
+    )
+
+
+def _make_orch(
+    provider: LLMProvider,
+    memory: MemoryManager,
+    *,
+    tools: list[Tool[Any, Any]] | None = None,
+    max_tool_rounds: int = 5,
+) -> Orchestrator:
+    router = Router(
+        get_provider={"local": provider}.__getitem__,
+        classifier=_make_classifier(),
+        matrix=_make_matrix(),
+    )
+    dispatcher = ToolDispatcher()
+    for t in tools or []:
+        dispatcher.register(t)
+    return Orchestrator(
+        memory=memory,
+        router=router,
+        dispatcher=dispatcher,
+        max_tool_rounds=max_tool_rounds,
+    )
+
+
+# ── Tests ─────────────────────────────────────────────────────────────
+
+
+async def test_no_tool_calls_returns_response(memory: MemoryManager) -> None:
+    provider = _ScriptedProvider("local", responses=[_plain_response("hola")])
+    orch = _make_orch(provider, memory)
+    out = await orch.process_text("prueba")
+    assert out.immediate == "hola"
+    assert len(provider.calls) == 1
+
+
+async def test_tool_call_dispatched_and_result_injected(memory: MemoryManager) -> None:
+    provider = _ScriptedProvider(
+        "local",
+        responses=[
+            _tool_call_response("echo", {"message": "mundo"}),
+            _plain_response("eco recibido"),
+        ],
+    )
+    orch = _make_orch(provider, memory, tools=[_EchoTool()])
+    out = await orch.process_text("test tools")
+
+    assert out.immediate == "eco recibido"
+    # Two LLM calls: one with tool call, one with the result
+    assert len(provider.calls) == 2
+    # Second call messages include a "tool" role message with the echo result
+    second_messages = provider.calls[1][0]
+    tool_msgs = [m for m in second_messages if m.role == "tool"]
+    assert len(tool_msgs) == 1
+    assert "echoed: mundo" in tool_msgs[0].content
+
+
+async def test_tool_schemas_passed_on_first_call(memory: MemoryManager) -> None:
+    provider = _ScriptedProvider("local", responses=[_plain_response("ok")])
+    orch = _make_orch(provider, memory, tools=[_EchoTool()])
+    await orch.process_text("test schema")
+    _, tools_arg = provider.calls[0]
+    assert tools_arg is not None
+    names = [t["function"]["name"] for t in tools_arg]
+    assert "echo" in names
+
+
+async def test_tool_error_caught_returned_as_string(memory: MemoryManager) -> None:
+    provider = _ScriptedProvider(
+        "local",
+        responses=[
+            _tool_call_response("always_error", {}),
+            _plain_response("entendido, hubo un error"),
+        ],
+    )
+    orch = _make_orch(provider, memory, tools=[_AlwaysErrorTool()])
+    out = await orch.process_text("fallo")
+
+    assert out.immediate == "entendido, hubo un error"
+    second_messages = provider.calls[1][0]
+    tool_msgs = [m for m in second_messages if m.role == "tool"]
+    assert "error" in tool_msgs[0].content.lower()
+
+
+async def test_loop_exhaustion_forces_plain_reply(memory: MemoryManager) -> None:
+    # Provider always returns a tool call → loop must exhaust and do a final plain call
+    always_tool = _tool_call_response("echo", {"message": "loop"})
+    final_plain = _plain_response("forzado")
+    # 2 rounds of tool calls + 1 final plain call = 3 responses
+    provider = _ScriptedProvider(
+        "local",
+        responses=[always_tool, always_tool, final_plain],
+    )
+    orch = _make_orch(provider, memory, tools=[_EchoTool()], max_tool_rounds=2)
+    out = await orch.process_text("bucle")
+
+    assert out.immediate == "forzado"
+    # 2 tool-call rounds + 1 final = 3 calls
+    assert len(provider.calls) == 3
+
+
+async def test_tool_call_id_wired_in_result_message(memory: MemoryManager) -> None:
+    provider = _ScriptedProvider(
+        "local",
+        responses=[
+            _tool_call_response("echo", {"message": "id_test"}, call_id="call_xyz"),
+            _plain_response("bien"),
+        ],
+    )
+    orch = _make_orch(provider, memory, tools=[_EchoTool()])
+    await orch.process_text("id test")
+    second_messages = provider.calls[1][0]
+    tool_msgs = [m for m in second_messages if m.role == "tool"]
+    assert tool_msgs[0].tool_call_id == "call_xyz"
+
+
+# ── tool_to_openai_schema ─────────────────────────────────────────────
+
+
+def test_tool_to_openai_schema_shape() -> None:
+    schema = tool_to_openai_schema(_EchoTool())
+    assert schema["type"] == "function"
+    fn = schema["function"]
+    assert fn["name"] == "echo"
+    assert "message" in fn["parameters"]["properties"]
+
+
+def test_tool_to_openai_schema_description() -> None:
+    schema = tool_to_openai_schema(_EchoTool())
+    assert schema["function"]["description"] == "Returns the message back"

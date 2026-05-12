@@ -27,18 +27,24 @@ break the user's turn.
 
 from __future__ import annotations
 
+import json
+import logging
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from jarvis_core.llm.base import ChatMessage, ChatResponse, Usage
+from jarvis_core.llm.base import ChatMessage, ChatResponse, LLMProvider, ToolCallRequest, Usage
 from jarvis_core.memory.manager import MemoryManager
 from jarvis_core.persona import PersonaContext, assemble_system_prompt
 from jarvis_core.router.bridge import BridgeHandle
 from jarvis_core.router.policy import RoutingDecision
 from jarvis_core.router.router import Router, RouterEvent
+from jarvis_core.tools.base import ToolContext
 from jarvis_core.tools.dispatcher import ToolDispatcher
+from jarvis_core.tools.schema import tool_to_openai_schema
+
+_log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -112,12 +118,14 @@ class Orchestrator:
         dispatcher: ToolDispatcher,
         timezone: str | None = None,
         max_context_turns: int = 20,
+        max_tool_rounds: int = 5,
     ) -> None:
         self._memory = memory
         self._router = router
         self._dispatcher = dispatcher
         self._timezone = timezone
         self._max_context_turns = max_context_turns
+        self._max_tool_rounds = max_tool_rounds
 
     async def ensure_session(self, session_id: str | None = None) -> str:
         """Return a session id, creating one if not provided."""
@@ -182,12 +190,20 @@ class Orchestrator:
             heavy = reply.handle
             extras = dict(reply.extras)
         else:
-            immediate_response, decision = await self._router.route(
-                messages,
-                consent_granted=consent_granted,
+            decision, provider, model = await self._router.classify_and_get_provider(
+                messages, consent_granted=consent_granted
+            )
+            tool_schemas = [tool_to_openai_schema(t) for t in self._dispatcher.list_tools()]
+            immediate_response = await self._run_tool_loop(
+                messages=messages,
+                provider=provider,
+                model=model,
+                tool_schemas=tool_schemas,
+                session_id=sid,
                 max_tokens=max_tokens,
                 temperature=temperature,
             )
+            await self._router.emit_succeeded(immediate_response, decision)
             heavy = None
             extras = {}
 
@@ -271,6 +287,98 @@ class Orchestrator:
             role="assistant",
             content=handle.collected,
         )
+
+    async def _run_tool_loop(
+        self,
+        *,
+        messages: list[ChatMessage],
+        provider: LLMProvider,
+        model: str | None,
+        tool_schemas: list[dict[str, Any]],
+        session_id: str,
+        max_tokens: int | None,
+        temperature: float | None,
+    ) -> ChatResponse:
+        """Call the LLM and execute any requested tool calls, up to max_tool_rounds.
+
+        Each round:
+          1. Call provider.chat() with the tool schemas.
+          2. If the response has no tool_calls → done, return the response.
+          3. For each tool call: dispatch, capture result (or error string).
+          4. Append the assistant tool-call message + all tool-result messages
+             to the conversation and repeat.
+
+        If the loop exhausts max_tool_rounds without a plain-text response,
+        calls the LLM one final time without tools to force a text reply.
+        """
+        working = list(messages)
+        tool_ctx = ToolContext(session_id=session_id, memory=self._memory)
+
+        for round_num in range(self._max_tool_rounds):
+            response = await provider.chat(
+                working,
+                model=model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                tools=tool_schemas if tool_schemas else None,
+            )
+            if not response.tool_calls:
+                return response
+
+            _log.debug(
+                "tool-call round %d: %d call(s): %s",
+                round_num + 1,
+                len(response.tool_calls),
+                [tc.name for tc in response.tool_calls],
+            )
+
+            # Append assistant's tool-call request to the working conversation.
+            working.append(
+                ChatMessage(
+                    role="assistant",
+                    content=response.content,
+                    tool_calls=list(response.tool_calls),
+                )
+            )
+
+            # Execute each tool and append its result.
+            for tc in response.tool_calls:
+                result_content = await self._execute_tool_call(tc, tool_ctx)
+                working.append(
+                    ChatMessage(
+                        role="tool",
+                        content=result_content,
+                        tool_call_id=tc.id,
+                    )
+                )
+
+        # Exhausted rounds — call once more without tools for a plain answer.
+        _log.warning(
+            "tool-call loop exhausted %d rounds; forcing plain reply", self._max_tool_rounds
+        )
+        return await provider.chat(
+            working,
+            model=model,
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
+
+    async def _execute_tool_call(self, tc: ToolCallRequest, ctx: ToolContext) -> str:
+        """Dispatch one tool call and return a JSON-serializable result string.
+
+        Errors are caught and returned as an error description so the LLM can
+        reason about what went wrong rather than the whole turn failing.
+        """
+        try:
+            args = json.loads(tc.arguments)
+        except json.JSONDecodeError as e:
+            return f"error: could not parse tool arguments: {e}"
+        try:
+            result = await self._dispatcher.dispatch(tc.name, args, ctx)
+            return json.dumps(result, default=str, ensure_ascii=False)
+        except Exception as e:
+            _log.debug("tool %r raised: %s", tc.name, e)
+            return f"error: {e}"
 
     async def persist_heavy_response(self, session_id: str, response: ChatResponse) -> None:
         """Persist the heavy-chain response when the bridge was used.
