@@ -277,8 +277,10 @@ Split into two sub-phases:
 `WebFetchTool` (httpx + trafilatura) and `WebSearchTool` (DuckDuckGo, no API key).
 All external content wrapped in `<untrusted>` (D11). 331 tests green.
 
-#### 3b.2 — Playwright automation (L)
-Playwright session, login flows, scraping, form filling. Tools: `browser.open`, `browser.click`, `browser.extract`, etc. **Critical for prompt-injection defenses (web pages are untrusted).**
+#### 3b.2 — Playwright automation (L) ✅ (done 2026-05-12)
+5 tools: `BrowserOpenTool` (confirm), `BrowserClickTool` (confirm), `BrowserExtractTool` (safe, `<untrusted>` wrap), `BrowserFillTool` (confirm), `BrowserCloseTool` (safe).
+Process-level singleton session (`session.py`). Chromium headless via `playwright>=1.45`.
+25 tests green; real Chromium smoke: example.com title + extract verified on Hub PC.
 
 ### 3c — Code execution (M)
 Generate-then-run in a Docker sandbox with no network by default. Output capture and pass back.
