@@ -115,13 +115,20 @@ class OpenAICompatibleProvider(LLMProvider):
         model: str | None = None,
         max_tokens: int | None = None,
         temperature: float | None = None,
+        usage_sink: list[Usage] | None = None,
     ) -> AsyncGenerator[str, None]:
-        """Stream text chunks via the OpenAI-compatible streaming API."""
+        """Stream text chunks via the OpenAI-compatible streaming API.
+
+        Requests usage data from the provider (stream_options) so that the
+        final chunk carries token counts. When `usage_sink` is given, appends
+        one `Usage` object after all text chunks are exhausted.
+        """
         chosen_model = model or self.default_model
         kwargs: dict[str, Any] = {
             "model": chosen_model,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
             "stream": True,
+            "stream_options": {"include_usage": True},
         }
         if max_tokens is not None:
             kwargs["max_tokens"] = max_tokens
@@ -133,11 +140,19 @@ class OpenAICompatibleProvider(LLMProvider):
         try:
             stream = await self._client.chat.completions.create(**kwargs)
             async for chunk in stream:
-                if not chunk.choices:
-                    continue
-                delta = chunk.choices[0].delta.content
-                if delta:
-                    yield delta
+                if chunk.choices:
+                    delta = chunk.choices[0].delta.content
+                    if delta:
+                        yield delta
+                elif chunk.usage is not None and usage_sink is not None:
+                    u = chunk.usage
+                    usage_sink.append(
+                        Usage(
+                            prompt_tokens=getattr(u, "prompt_tokens", None),
+                            completion_tokens=getattr(u, "completion_tokens", None),
+                            total_tokens=getattr(u, "total_tokens", None),
+                        )
+                    )
         except APIError as e:
             raise LLMProviderError(f"{self.name} stream failed: {e}") from e
 

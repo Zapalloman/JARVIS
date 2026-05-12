@@ -103,11 +103,15 @@ class LLMProvider(ABC):
         model: str | None = None,
         max_tokens: int | None = None,
         temperature: float | None = None,
+        usage_sink: list[Usage] | None = None,
     ) -> AsyncGenerator[str, None]:
         """Streaming version of chat(). Yields text chunks as they arrive.
 
         Default implementation calls chat() and yields the full response as a
         single chunk. Providers that support native streaming should override.
+
+        `usage_sink`, if given, receives one `Usage` object after the stream
+        ends — populated by providers that report token counts.
         """
         response = await self.chat(
             messages,
@@ -115,6 +119,8 @@ class LLMProvider(ABC):
             max_tokens=max_tokens,
             temperature=temperature,
         )
+        if usage_sink is not None:
+            usage_sink.append(response.usage)
         yield response.content
 
     @abstractmethod
