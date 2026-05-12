@@ -27,6 +27,7 @@ break the user's turn.
 
 from __future__ import annotations
 
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -56,6 +57,42 @@ class OrchestratorResponse:
     response: ChatResponse
     heavy_handle: BridgeHandle | None = None
     extras: dict[str, str] = field(default_factory=dict)
+
+
+class StreamHandle:
+    """Returned by `Orchestrator.begin_stream()`.
+
+    `session_id` and `decision` are resolved before any LLM tokens arrive.
+    Iterating the handle yields text chunks as they stream. After the async
+    for loop completes, `collected` holds the full response text.
+
+    Pass the handle to `Orchestrator.persist_stream()` to write the assistant
+    turn to memory.
+    """
+
+    def __init__(
+        self,
+        *,
+        session_id: str,
+        decision: RoutingDecision,
+        _chunks: AsyncGenerator[str, None],
+    ) -> None:
+        self.session_id = session_id
+        self.decision = decision
+        self._chunks = _chunks
+        self._buffer: list[str] = []
+
+    def __aiter__(self) -> StreamHandle:
+        return self
+
+    async def __anext__(self) -> str:
+        chunk = await self._chunks.__anext__()
+        self._buffer.append(chunk)
+        return chunk
+
+    @property
+    def collected(self) -> str:
+        return "".join(self._buffer)
 
 
 class Orchestrator:
@@ -162,6 +199,67 @@ class Orchestrator:
             response=immediate_response,
             heavy_handle=heavy,
             extras=extras,
+        )
+
+    async def begin_stream(
+        self,
+        text: str,
+        *,
+        session_id: str | None = None,
+        consent_granted: bool = False,
+        max_tokens: int | None = None,
+        temperature: float | None = None,
+    ) -> StreamHandle:
+        """Set up a streaming turn.
+
+        All heavy work (session resolution, context loading, classification,
+        routing) happens *before* the first token arrives. Returns a
+        `StreamHandle` whose `session_id` and `decision` are immediately
+        available and whose async iteration yields text chunks as they stream.
+
+        Call `persist_stream(handle)` after iteration completes to write the
+        assistant turn to memory.
+        """
+        sid = await self.ensure_session(session_id)
+        prior = await self._memory.get_context_slice(sid, max_turns=self._max_context_turns)
+        await self._memory.add_turn(session_id=sid, role="user", content=text)
+
+        persona_ctx = PersonaContext(
+            now_utc=datetime.now(UTC),
+            timezone=self._timezone,
+            tools=self._dispatcher.list_tools(),
+            recent_turns=[(turn.role, plain) for turn, plain in prior],
+        )
+        system_prompt = assemble_system_prompt(persona_ctx)
+
+        messages: list[ChatMessage] = [ChatMessage(role="system", content=system_prompt)]
+        for turn, plain in prior:
+            messages.append(ChatMessage(role=turn.role, content=plain))  # type: ignore[arg-type]
+        messages.append(ChatMessage(role="user", content=text))
+
+        decision, choice = await self._router.classify_and_route(
+            messages,
+            consent_granted=consent_granted,
+        )
+        provider = self._router.get_provider_for_choice(choice)
+        chunks: AsyncGenerator[str, None] = provider.chat_stream(
+            messages,
+            model=choice.model,
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
+        return StreamHandle(session_id=sid, decision=decision, _chunks=chunks)
+
+    async def persist_stream(self, handle: StreamHandle) -> None:
+        """Persist a completed streaming turn to memory.
+
+        Call after exhausting the handle's async iterator so `handle.collected`
+        contains the full response text.
+        """
+        await self._memory.add_turn(
+            session_id=handle.session_id,
+            role="assistant",
+            content=handle.collected,
         )
 
     async def persist_heavy_response(self, session_id: str, response: ChatResponse) -> None:

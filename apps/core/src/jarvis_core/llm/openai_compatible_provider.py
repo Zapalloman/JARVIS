@@ -15,6 +15,7 @@ without polluting `content`.
 
 from __future__ import annotations
 
+from collections.abc import AsyncGenerator
 from typing import Any
 
 from openai import APIError, AsyncOpenAI
@@ -106,6 +107,39 @@ class OpenAICompatibleProvider(LLMProvider):
             reasoning=reasoning,
             raw=completion.model_dump() if hasattr(completion, "model_dump") else None,
         )
+
+    async def chat_stream(
+        self,
+        messages: list[ChatMessage],
+        *,
+        model: str | None = None,
+        max_tokens: int | None = None,
+        temperature: float | None = None,
+    ) -> AsyncGenerator[str, None]:
+        """Stream text chunks via the OpenAI-compatible streaming API."""
+        chosen_model = model or self.default_model
+        kwargs: dict[str, Any] = {
+            "model": chosen_model,
+            "messages": [{"role": m.role, "content": m.content} for m in messages],
+            "stream": True,
+        }
+        if max_tokens is not None:
+            kwargs["max_tokens"] = max_tokens
+        if temperature is not None:
+            kwargs["temperature"] = temperature
+        if self._extra_body:
+            kwargs["extra_body"] = self._extra_body
+
+        try:
+            stream = await self._client.chat.completions.create(**kwargs)
+            async for chunk in stream:
+                if not chunk.choices:
+                    continue
+                delta = chunk.choices[0].delta.content
+                if delta:
+                    yield delta
+        except APIError as e:
+            raise LLMProviderError(f"{self.name} stream failed: {e}") from e
 
     async def health(self) -> ProviderHealth:
         # `models.list` is the canonical OpenAI-compatible liveness probe; it
