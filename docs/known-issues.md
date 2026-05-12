@@ -7,11 +7,9 @@
 
 ## Críticos (bloquean funcionalidad real)
 
-### KI-01 — Tool-call loop no implementado
-**Impacto:** El LLM conoce las herramientas (system prompt) pero no puede invocarlas realmente.
-`WebSearchTool`, `ShellRunTool`, `BrowserOpenTool`, `KnowledgeSearchTool`, etc. están registradas en el dispatcher pero el orquestador no parsea tool calls de la respuesta del LLM ni hace el re-llamado.
-**Archivo:** `apps/core/src/jarvis_core/orchestrator.py` — falta el loop `while response.has_tool_calls`.
-**Prioridad:** Alta — sin esto el asistente solo puede conversar, no actuar.
+### ~~KI-01 — Tool-call loop no implementado~~ ✅ RESUELTO
+Implementado en `orchestrator._run_tool_loop()`. El LLM ahora puede invocar herramientas realmente.
+Ver `tests/test_tool_loop.py` (8 tests). Commit: feat(core): KI-01 — tool-call loop.
 
 ### KI-02 — Voz no conectada al TUI
 **Impacto:** El asistente es texto puro. La infraestructura existe (Whisper STT, Piper TTS, speaker ID, wake word, VoiceLoop en `host-client/`) pero no hay conexión con el TUI.
@@ -48,11 +46,8 @@
 **Archivo:** `apps/core/src/jarvis_core/tools/builtins/browser/session.py`
 **Prioridad:** Baja — se necesita cuando el usuario quiera automatizar flujos con login.
 
-### KI-08 — mypy error pre-existente en embedder.py
-**Detalle:** `embedder.py:57` — `vec.tolist()` retorna `Any` (numpy stubs sin tipo de elemento). No es funcional pero rompe mypy --strict.
-**Archivo:** `apps/core/src/jarvis_core/memory/embedder.py:57`
-**Fix:** `return cast(list[float], vec.tolist())`
-**Prioridad:** Baja (cosmético).
+### ~~KI-08 — mypy error pre-existente en embedder.py~~ ✅ RESUELTO
+`cast(list[float], vec.tolist())` aplicado en `embedder.py:57`.
 
 ---
 

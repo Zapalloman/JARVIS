@@ -26,6 +26,7 @@ from jarvis_core.llm.base import (
     LLMProvider,
     LLMProviderError,
     ProviderHealth,
+    ToolCallRequest,
     Usage,
 )
 
@@ -62,18 +63,20 @@ class OpenAICompatibleProvider(LLMProvider):
         temperature: float | None = None,
         tools: list[dict[str, Any]] | None = None,
     ) -> ChatResponse:
-        del tools  # forward-compat slot; not wired until Phase 1.5
         chosen_model = model or self.default_model
 
         kwargs: dict[str, Any] = {
             "model": chosen_model,
-            "messages": [{"role": m.role, "content": m.content} for m in messages],
+            "messages": [_serialize_message(m) for m in messages],
             "stream": False,
         }
         if max_tokens is not None:
             kwargs["max_tokens"] = max_tokens
         if temperature is not None:
             kwargs["temperature"] = temperature
+        if tools:
+            kwargs["tools"] = tools
+            kwargs["tool_choice"] = "auto"
         if self._extra_body:
             kwargs["extra_body"] = self._extra_body
 
@@ -92,6 +95,17 @@ class OpenAICompatibleProvider(LLMProvider):
         extra = getattr(msg, "model_extra", None) or {}
         reasoning = extra.get("reasoning_content") or extra.get("reasoning")
 
+        # Parse tool_calls from the assistant message when present.
+        raw_tool_calls = getattr(msg, "tool_calls", None) or []
+        tool_calls = [
+            ToolCallRequest(
+                id=tc.id,
+                name=tc.function.name,
+                arguments=tc.function.arguments,
+            )
+            for tc in raw_tool_calls
+        ]
+
         usage_obj = completion.usage
         usage = Usage(
             prompt_tokens=getattr(usage_obj, "prompt_tokens", None),
@@ -106,6 +120,7 @@ class OpenAICompatibleProvider(LLMProvider):
             usage=usage,
             reasoning=reasoning,
             raw=completion.model_dump() if hasattr(completion, "model_dump") else None,
+            tool_calls=tool_calls,
         )
 
     async def chat_stream(
@@ -170,3 +185,29 @@ class OpenAICompatibleProvider(LLMProvider):
     async def aclose(self) -> None:
         if self._owns_client:
             await self._client.close()
+
+
+def _serialize_message(msg: ChatMessage) -> dict[str, Any]:
+    """Convert a ChatMessage to the dict the OpenAI wire format expects.
+
+    Handles three cases:
+    - Normal user/system/assistant messages: {role, content}.
+    - Assistant tool-call request: {role, content, tool_calls: [...]}.
+    - Tool result: {role, tool_call_id, content}.
+    """
+    if msg.role == "tool":
+        return {"role": "tool", "tool_call_id": msg.tool_call_id or "", "content": msg.content}
+    if msg.tool_calls:
+        return {
+            "role": msg.role,
+            "content": msg.content or None,
+            "tool_calls": [
+                {
+                    "id": tc.id,
+                    "type": "function",
+                    "function": {"name": tc.name, "arguments": tc.arguments},
+                }
+                for tc in msg.tool_calls
+            ],
+        }
+    return {"role": msg.role, "content": msg.content}

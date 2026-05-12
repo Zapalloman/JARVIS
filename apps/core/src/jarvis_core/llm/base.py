@@ -26,11 +26,32 @@ class LLMProviderError(RuntimeError):
 
 
 @dataclass(frozen=True)
+class ToolCallRequest:
+    """A single tool call requested by the LLM (OpenAI tool_calls format).
+
+    `arguments` is a JSON string as the provider sends it — callers must
+    `json.loads(arguments)` before passing to the dispatcher.
+    """
+
+    id: str
+    name: str
+    arguments: str
+
+
+@dataclass(frozen=True)
 class ChatMessage:
-    """One message in a chat exchange. Mirrors the OpenAI shape closely."""
+    """One message in a chat exchange. Mirrors the OpenAI shape closely.
+
+    For a normal turn: set `role` and `content`.
+    For an assistant tool-call request: set `role="assistant"`, `content=""`
+      (or any preamble), and `tool_calls`.
+    For a tool result: set `role="tool"`, `content=<result>`, `tool_call_id`.
+    """
 
     role: Role
-    content: str
+    content: str = ""
+    tool_calls: list[ToolCallRequest] | None = None
+    tool_call_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -50,6 +71,9 @@ class ChatResponse:
     it (e.g. NIM with `chat_template_kwargs.thinking=True`, DeepSeek-R1's
     `reasoning_content`). `None` when not present — callers should not depend
     on it.
+
+    `tool_calls` is populated when the LLM wants to invoke tools
+    (`finish_reason == "tool_calls"`). Empty list means a plain text response.
     """
 
     content: str
@@ -59,6 +83,7 @@ class ChatResponse:
     usage: Usage = field(default_factory=Usage)
     reasoning: str | None = None
     raw: dict[str, Any] | None = None
+    tool_calls: list[ToolCallRequest] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

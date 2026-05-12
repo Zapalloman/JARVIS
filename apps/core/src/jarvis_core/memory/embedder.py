@@ -13,7 +13,7 @@ Usage:
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 from jarvis_core.memory.vector import Embedder, StubEmbedder
 
@@ -54,7 +54,7 @@ class SentenceTransformerEmbedder:
     def embed(self, text: str) -> list[float]:
         model = self._load()
         vec = model.encode(text, normalize_embeddings=True)
-        return vec.tolist()
+        return cast(list[float], vec.tolist())
 
 
 def make_embedder(model: str | None = None) -> Embedder:
