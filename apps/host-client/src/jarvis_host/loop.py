@@ -83,6 +83,8 @@ class VoiceLoop:
         ptt_released: asyncio.Event | None = None,
         session_id: str | None = None,
         text_sink: Callable[[str], Awaitable[None]] | None = None,
+        vad_trigger: bool = False,
+        vad_threshold: float = 0.02,
     ) -> None:
         self._wakeword = wakeword
         self._stt = stt
@@ -98,29 +100,57 @@ class VoiceLoop:
         self._ptt_released = ptt_released
         self._session_id = session_id
         self._text_sink = text_sink
+        self._vad_trigger = vad_trigger
+        self._vad_threshold = vad_threshold
         self.state = LoopState.LISTENING
+        self._wakeword_broken = False
 
     # ── main loop ─────────────────────────────────────────────────────────────
 
     async def run(self) -> None:
         """Run the voice loop until the task is cancelled."""
-        log.info("Voice loop started")
+        log.info("Voice loop started (vad_trigger=%s)", self._vad_trigger)
         while True:
             await self._drain_and_listen()
 
     async def _drain_and_listen(self) -> None:
         """Drain stale audio, then listen until triggered."""
+        log.info("Voice loop cycle start — draining stale audio")
         await self._capture.drain()
         self.state = LoopState.LISTENING
+        log.info("Listening for speech…")
 
-        # Inner loop: feed chunks to wake word until triggered.
+        # Inner loop: feed chunks to wake word / VAD until triggered.
+        trigger_chunks: list[bytes] = []
+        vad_streak = 0
+        vad_confirm = 3  # Require N consecutive loud chunks to avoid noise spikes.
         while True:
             chunk = await self._capture.read_chunk()
-            wake = self._wakeword.process_chunk(chunk)
+
+            wake = False
+            if not self._wakeword_broken:
+                try:
+                    wake = self._wakeword.process_chunk(chunk)
+                except Exception:
+                    log.exception("Wake-word detector failed — falling back to PTT/VAD")
+                    self._wakeword_broken = True
+
             ptt = self._ptt_pressed is not None and self._ptt_pressed.is_set()
 
-            if wake or ptt:
-                log.info("Triggered (wake=%s ptt=%s)", wake, ptt)
+            # VAD trigger: require N consecutive chunks above threshold.
+            vad = False
+            if self._vad_trigger:
+                if _rms(chunk) >= self._vad_threshold:
+                    vad_streak += 1
+                    trigger_chunks.append(chunk)
+                    if vad_streak >= vad_confirm:
+                        vad = True
+                else:
+                    vad_streak = 0
+                    trigger_chunks.clear()
+
+            if wake or ptt or vad:
+                log.info("Triggered (wake=%s ptt=%s vad=%s)", wake, ptt, vad)
                 self._wakeword.reset()
                 if self._ptt_pressed is not None:
                     self._ptt_pressed.clear()
@@ -128,16 +158,34 @@ class VoiceLoop:
 
         # Capture, process, speak — then the outer loop drains and repeats.
         self.state = LoopState.CAPTURING
-        audio = await self._capture_utterance()
+        log.info("Capturing utterance…")
+        audio = await self._capture_utterance(
+            prefix_chunks=trigger_chunks if trigger_chunks else None,
+        )
 
         self.state = LoopState.PROCESSING
+        log.info("Processing utterance (%d bytes)…", len(audio))
+
+        # Quick energy check: if the captured audio is mostly silence, skip STT.
+        import numpy as np
+
+        raw_pcm = audio[44:]  # skip WAV header
+        if raw_pcm:
+            arr = np.frombuffer(raw_pcm, dtype=np.int16).astype(np.float32) / 32_768.0
+            energy = float(np.sqrt(np.mean(arr**2)))
+            if energy < self._silence_threshold:
+                log.info("Captured audio is silence (energy=%.4f) — skipping STT", energy)
+                return
+
         await self._handle_utterance(audio)
+        log.info("Utterance handled — cycling back")
 
     # ── capture ───────────────────────────────────────────────────────────────
 
-    async def _capture_utterance(self) -> bytes:
+    async def _capture_utterance(self, *, prefix_chunks: list[bytes] | None = None) -> bytes:
         """Accumulate audio until VAD silence, PTT release, or max duration."""
-        chunks: list[bytes] = []
+        chunks: list[bytes] = list(prefix_chunks) if prefix_chunks else []
+
         chunk_dur = self._capture.chunk_samples / self._capture.sample_rate
         silence_needed = int(self._silence_seconds / chunk_dur)
         max_chunks = int(self._max_capture_seconds / chunk_dur)

@@ -124,7 +124,7 @@ class StatusBar(Static):
         "[dim]ctrl+l[/dim] limpiar  "
         "[dim]ctrl+r[/dim] log  "
         "[dim]ctrl+y[/dim] copiar  "
-        "[dim]ctrl+v[/dim] mic  "
+        "[dim]f5[/dim] voz  "
         "[dim]ctrl+space[/dim] PTT"
     )
 
@@ -237,7 +237,7 @@ class JarvisApp(App[None]):
         ("ctrl+l", "clear_context", "Limpiar"),
         ("ctrl+r", "toggle_log", "Log"),
         ("ctrl+y", "copy_last", "Copiar"),
-        ("ctrl+v", "toggle_voice", "Mic"),
+        ("f5", "toggle_voice", "Voz"),
         ("ctrl+space", "ptt_toggle", "PTT"),
     ]
 
@@ -408,14 +408,23 @@ class JarvisApp(App[None]):
             self.query_one("#voice-indicator", VoiceIndicator).set_voice_state(state)
 
     @work(exclusive=False, thread=False)
-    async def _boot_voice(self) -> None:
+    async def _boot_voice(self, auto_ptt: bool = False) -> None:
         log_w = self.query_one("#log-drawer", LogDrawer)
         log_w.push("iniciando modo voz…")
         self._voice = VoiceController()
         ok, msg = await self._voice.start()
         if ok:
-            log_w.push("modo voz activo — wake word o ctrl+space para hablar", highlight=True)
+            log_w.push(
+                "modo voz activo — habla naturalmente, Jarvis te escucha",
+                highlight=True,
+            )
             self._start_voice_watcher()
+            if auto_ptt:
+                # Small delay for the loop to start listening.
+                await asyncio.sleep(0.2)
+                self._ptt_active = True
+                self._voice.ptt_pressed.set()
+                log_w.push("🎙 grabando — habla y presiona ctrl+space para enviar")
         else:
             log_w.push(f"voz no disponible: {msg}")
             self._voice = None
@@ -424,17 +433,34 @@ class JarvisApp(App[None]):
     async def _start_voice_watcher(self) -> None:
         """Read transcripts from voice queue and process them as user messages."""
         assert self._voice is not None
+        import logging as _logging
+
+        _log = _logging.getLogger("jarvis_tui.voice_watcher")
         try:
             while True:
+                _log.debug("Waiting for transcript...")
                 text = await self._voice.text_queue.get()
-                # Wait for any in-progress text message to finish first.
-                await self._idle.wait()
+                _log.info("Got transcript: %r", text[:60])
+                # Wait for any in-progress message to finish (with timeout).
+                try:
+                    await asyncio.wait_for(self._idle.wait(), timeout=60.0)
+                except TimeoutError:
+                    _log.warning("Idle wait timed out — forcing continue")
+                    self._processing = False
+                    self._idle.set()
                 self._send_message(text, _play_tts=True)
-                # Give the worker a moment to clear the idle event.
-                await asyncio.sleep(0.05)
-                await self._idle.wait()
+                # Wait for _send_message to finish.
+                await asyncio.sleep(0.1)
+                try:
+                    await asyncio.wait_for(self._idle.wait(), timeout=120.0)
+                except TimeoutError:
+                    _log.warning("Send message timed out — forcing continue")
+                    self._processing = False
+                    self._idle.set()
         except asyncio.CancelledError:
             pass
+        except Exception:
+            _log.exception("Voice watcher crashed")
 
     # ── Message sending ────────────────────────────────────────────
 
@@ -550,22 +576,30 @@ class JarvisApp(App[None]):
             self.query_one("#log-drawer", LogDrawer).push("respuesta copiada al portapapeles")
 
     async def action_toggle_voice(self) -> None:
-        """Start or stop voice mode."""
+        """Toggle hands-free voice conversation mode."""
         if self._voice is not None and self._voice.running:
             self._voice.stop()
             self._voice = None
+            self._ptt_active = False
             self.query_one("#log-drawer", LogDrawer).push("modo voz desactivado")
         else:
             self._boot_voice()
 
     async def action_ptt_toggle(self) -> None:
-        """Push-to-talk: first press starts recording, second press stops."""
+        """Push-to-talk: press once to start, press again to stop."""
         if self._voice is None:
-            self._boot_voice()
+            # Boot voice and auto-trigger PTT once ready.
+            self._boot_voice(auto_ptt=True)
+            return
+        if not self._voice.running:
             return
         if not self._ptt_active:
             self._ptt_active = True
             self._voice.ptt_pressed.set()
+            self.query_one("#log-drawer", LogDrawer).push(
+                "🎙 grabando — habla y presiona ctrl+space para enviar"
+            )
         else:
             self._ptt_active = False
             self._voice.ptt_released.set()
+            self.query_one("#log-drawer", LogDrawer).push("procesando audio…")

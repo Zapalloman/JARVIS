@@ -46,10 +46,17 @@ class OpenWakeWordDetector(WakeWordDetector):
                 self._model_name,
                 self._inference_framework,
             )
-            self._model = Model(
-                wakeword_models=[self._model_name],
-                inference_framework=self._inference_framework,
-            )
+            # v0.4+ renamed `wakeword_models` → `wakeword_model_paths`.
+            try:
+                self._model = Model(
+                    wakeword_model_paths=[self._model_name],
+                    inference_framework=self._inference_framework,
+                )
+            except TypeError:
+                self._model = Model(
+                    wakeword_models=[self._model_name],
+                    inference_framework=self._inference_framework,
+                )
         return self._model
 
     # ── WakeWordDetector interface ────────────────────────────────────────────
