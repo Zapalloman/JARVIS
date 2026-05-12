@@ -10,6 +10,7 @@ from jarvis_core.tools.builtins.browser import (
     BrowserFillTool,
     BrowserOpenTool,
 )
+from jarvis_core.tools.builtins.code_run import CodeRunTool
 from jarvis_core.tools.builtins.coding_agent import (
     CodingAgentStatusTool,
     CodingAgentTool,
@@ -25,6 +26,7 @@ from jarvis_core.tools.builtins.web_search import WebSearchTool
 
 __all__ = [
     "AppLaunchTool",
+    "CodeRunTool",
     "BrowserClickTool",
     "BrowserCloseTool",
     "BrowserExtractTool",
