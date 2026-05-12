@@ -104,6 +104,126 @@ class Classifier:
         return _parse(resp.content)
 
 
+# ── Rule-based fast classifier ──────────────────────────────────────────
+
+_HARD_KEYWORDS: Final[frozenset[str]] = frozenset(
+    [
+        # English
+        "code",
+        "debug",
+        "refactor",
+        "implement",
+        "algorithm",
+        "function",
+        "class",
+        "module",
+        "architecture",
+        "design",
+        "performance",
+        "optimize",
+        "regex",
+        "sql",
+        "query",
+        "api",
+        "endpoint",
+        "database",
+        "script",
+        "bash",
+        "python",
+        "javascript",
+        "typescript",
+        "rust",
+        "go",
+        "dockerfile",
+        "kubernetes",
+        "terraform",
+        "ci/cd",
+        # Spanish
+        "código",
+        "función",
+        "algoritmo",
+        "implementa",
+        "refactoriza",
+        "depura",
+        "arquitectura",
+        "diseña",
+        "optimiza",
+        "rendimiento",
+        "consulta",
+        "base de datos",
+        "script",
+        "programa",
+    ]
+)
+
+_PERSONAL_KEYWORDS: Final[frozenset[str]] = frozenset(
+    [
+        # English
+        "my email",
+        "my calendar",
+        "my password",
+        "my account",
+        "my file",
+        "my document",
+        "my notes",
+        "my meeting",
+        # Spanish
+        "mi correo",
+        "mi email",
+        "mi calendario",
+        "mi contraseña",
+        "mi cuenta",
+        "mis archivos",
+        "mis documentos",
+        "mis notas",
+        "mi reunión",
+        "mi agenda",
+        "mis contactos",
+    ]
+)
+
+
+class RuleBasedClassifier:
+    """Instant keyword-based classifier — zero latency, zero API calls.
+
+    Uses simple heuristics:
+    - Coding / technical keywords → hard + technical-public
+    - Personal data keywords → standard + personal-sensitive
+    - Everything else → standard + technical-public (routes to fast cloud model)
+
+    Accuracy is intentionally conservative: when in doubt it routes to the
+    fast default (deepseek-flash), which handles the vast majority of
+    conversational use cases fine.
+    """
+
+    async def classify(self, text: str) -> Classification:
+        lower = text.lower()
+
+        # Multi-word personal patterns checked first (higher precision)
+        for phrase in _PERSONAL_KEYWORDS:
+            if phrase in lower:
+                return Classification(
+                    difficulty="standard",
+                    sensitivity="personal-sensitive",
+                    rationale="rule: personal keyword detected",
+                )
+
+        # Single-word technical/hard patterns
+        words = set(re.findall(r"\b\w+\b", lower))
+        if words & _HARD_KEYWORDS:
+            return Classification(
+                difficulty="hard",
+                sensitivity="technical-public",
+                rationale="rule: technical/coding keyword detected",
+            )
+
+        return Classification(
+            difficulty="standard",
+            sensitivity="technical-public",
+            rationale="rule: default",
+        )
+
+
 def _parse(content: str) -> Classification:
     match = _JSON_BLOCK_RE.search(content)
     if match is None:

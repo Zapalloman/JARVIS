@@ -33,7 +33,7 @@ from jarvis_core.router.bridge import (
     BridgeHandle,
     BridgeReply,
 )
-from jarvis_core.router.classifier import Classification, Classifier
+from jarvis_core.router.classifier import Classification, Classifier, RuleBasedClassifier
 from jarvis_core.router.policy import (
     Budget,
     ProviderChoice,
@@ -100,7 +100,7 @@ class Router:
         self,
         *,
         get_provider: ProviderLookup,
-        classifier: Classifier,
+        classifier: Classifier | RuleBasedClassifier,
         matrix: RoutingMatrix,
         budget: Budget | None = None,
         strict_local_for_personal: bool = True,
