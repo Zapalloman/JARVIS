@@ -14,10 +14,12 @@ dependencies = [
     "textual>=0.80",
     "typer>=0.12",
     "jarvis-core",
+    "jarvis-host",
 ]
 
 [tool.uv.sources]
 jarvis-core = { path = "../core", editable = true }
+jarvis-host = { path = "../host-client", editable = true }
 
 [project.scripts]
 jarvis-tui = "jarvis_tui.main:main"

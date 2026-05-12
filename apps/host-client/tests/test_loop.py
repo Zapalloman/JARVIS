@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import io
 import struct
 import wave
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from jarvis_host.loop import LoopState, VoiceLoop, _rms
-
 
 # ── helpers ────────────────────────────────────────────────────────────────────
 
@@ -175,10 +175,8 @@ class TestVoiceLoopStateTransitions:
         for _ in range(50):
             await asyncio.sleep(0)
         task.cancel()
-        try:
+        with contextlib.suppress(asyncio.CancelledError):
             await task
-        except asyncio.CancelledError:
-            pass
 
         loop._wakeword.reset.assert_called_once()
         orch.process_text.assert_called_once()
@@ -188,7 +186,7 @@ class TestVoiceLoopStateTransitions:
         # Build chunk sequence:
         # [0] wake fires
         # [1] loud (voice)
-        # [2..] silence × N to trigger VAD
+        # [2..] silence x N to trigger VAD
         n_silence = 25  # > silence_seconds / chunk_dur
         chunks = [_silence_chunk()] + [_loud_chunk()] + [_silence_chunk()] * n_silence
 
@@ -200,10 +198,8 @@ class TestVoiceLoopStateTransitions:
         for _ in range(50):
             await asyncio.sleep(0)
         task.cancel()
-        try:
+        with contextlib.suppress(asyncio.CancelledError):
             await task
-        except asyncio.CancelledError:
-            pass
 
         orchestrator.process_text.assert_called_once()
         loop._tts.synthesize.assert_called_once()
@@ -222,10 +218,8 @@ class TestVoiceLoopStateTransitions:
         for _ in range(50):
             await asyncio.sleep(0)
         task.cancel()
-        try:
+        with contextlib.suppress(asyncio.CancelledError):
             await task
-        except asyncio.CancelledError:
-            pass
 
         orch.process_text.assert_not_called()
 
@@ -242,10 +236,8 @@ class TestVoiceLoopStateTransitions:
         for _ in range(50):
             await asyncio.sleep(0)
         task.cancel()
-        try:
+        with contextlib.suppress(asyncio.CancelledError):
             await task
-        except asyncio.CancelledError:
-            pass
 
         orch.process_text.assert_not_called()
 
@@ -260,10 +252,8 @@ class TestVoiceLoopStateTransitions:
         for _ in range(50):
             await asyncio.sleep(0)
         task.cancel()
-        try:
+        with contextlib.suppress(asyncio.CancelledError):
             await task
-        except asyncio.CancelledError:
-            pass
 
         verifier.verify.assert_not_called()
         orch.process_text.assert_called_once()
@@ -279,10 +269,8 @@ class TestVoiceLoopStateTransitions:
         for _ in range(50):
             await asyncio.sleep(0)
         task.cancel()
-        try:
+        with contextlib.suppress(asyncio.CancelledError):
             await task
-        except asyncio.CancelledError:
-            pass
 
         orch.process_text.assert_not_called()
 
@@ -297,10 +285,8 @@ class TestVoiceLoopStateTransitions:
         for _ in range(50):
             await asyncio.sleep(0)
         task.cancel()
-        try:
+        with contextlib.suppress(asyncio.CancelledError):
             await task
-        except asyncio.CancelledError:
-            pass
 
         loop._player.play.assert_not_called()
 
@@ -345,10 +331,8 @@ class TestVoiceLoopStateTransitions:
         for _ in range(50):
             await asyncio.sleep(0)
         task.cancel()
-        try:
+        with contextlib.suppress(asyncio.CancelledError):
             await task
-        except asyncio.CancelledError:
-            pass
 
         orch.process_text.assert_called_once()
 
@@ -373,9 +357,7 @@ class TestVoiceLoopStateTransitions:
             wakeword=wakeword,
             stt=MagicMock(
                 transcribe=AsyncMock(
-                    return_value=Transcription(
-                        text="ok", segments=[], language="es", duration=1.0
-                    )
+                    return_value=Transcription(text="ok", segments=[], language="es", duration=1.0)
                 )
             ),
             tts=MagicMock(synthesize=AsyncMock(return_value=_make_wav())),
@@ -394,10 +376,8 @@ class TestVoiceLoopStateTransitions:
         for _ in range(100):
             await asyncio.sleep(0)
         task.cancel()
-        try:
+        with contextlib.suppress(asyncio.CancelledError):
             await task
-        except asyncio.CancelledError:
-            pass
 
         orch.process_text.assert_called_once()
 
@@ -406,7 +386,7 @@ class TestVoiceLoopStateTransitions:
         # All loud — VAD never fires, must hit max_capture_seconds limit.
         # max = 0.08 s → 1 chunk at 1280/16000 = 0.08 s per chunk
         loud_chunks = [_loud_chunk()] * 50
-        chunks = [_silence_chunk()] + loud_chunks
+        chunks = [_silence_chunk(), *loud_chunks]
 
         loop = _make_loop(
             chunks,
@@ -414,16 +394,14 @@ class TestVoiceLoopStateTransitions:
             orchestrator=orch,
         )
         loop._max_capture_seconds = 0.08  # 1 chunk
-        loop._silence_seconds = 100.0     # VAD disabled
+        loop._silence_seconds = 100.0  # VAD disabled
 
         task = asyncio.create_task(loop.run())
         for _ in range(100):
             await asyncio.sleep(0)
         task.cancel()
-        try:
+        with contextlib.suppress(asyncio.CancelledError):
             await task
-        except asyncio.CancelledError:
-            pass
 
         orch.process_text.assert_called_once()
 
@@ -441,9 +419,71 @@ class TestVoiceLoopStateTransitions:
         for _ in range(50):
             await asyncio.sleep(0)
         task.cancel()
-        try:
+        with contextlib.suppress(asyncio.CancelledError):
             await task
-        except asyncio.CancelledError:
-            pass
 
         assert loop._session_id == "session-xyz"
+
+
+# ── text_sink mode ────────────────────────────────────────────────────────────
+
+
+async def test_text_sink_receives_transcript_and_skips_orchestrator() -> None:
+    """When text_sink is set, transcription is forwarded there; orchestrator is not called."""
+    received: list[str] = []
+
+    async def _sink(text: str) -> None:
+        received.append(text)
+
+    orch = _make_orchestrator()
+    n_silence = 25
+    chunks = [_silence_chunk()] + [_loud_chunk()] + [_silence_chunk()] * n_silence
+
+    wakeword = MagicMock()
+    call_count = [0]
+
+    def _process_chunk(chunk: bytes) -> bool:
+        result = call_count[0] == 0
+        call_count[0] += 1
+        return result
+
+    wakeword.process_chunk = _process_chunk
+    wakeword.reset = MagicMock()
+
+    from jarvis_core.stt.base import Transcription, TranscriptionSegment
+
+    stt = MagicMock()
+    stt.transcribe = AsyncMock(
+        return_value=Transcription(
+            text="prueba de texto",
+            segments=[
+                TranscriptionSegment(text="prueba de texto", start=0.0, end=1.0, language="es")
+            ],
+            language="es",
+            duration=1.0,
+        )
+    )
+    player = MagicMock()
+    player.play = AsyncMock()
+    capture = _make_capture(chunks)
+
+    loop = VoiceLoop(
+        wakeword=wakeword,
+        stt=stt,
+        capture=capture,
+        player=player,
+        text_sink=_sink,
+        silence_threshold=0.01,
+        silence_seconds=0.08,
+        max_capture_seconds=2.0,
+    )
+
+    task = asyncio.create_task(loop.run())
+    for _ in range(100):
+        await asyncio.sleep(0)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert received == ["prueba de texto"]
+    orch.process_text.assert_not_called()

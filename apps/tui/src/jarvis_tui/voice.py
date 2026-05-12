@@ -1,0 +1,187 @@
+"""VoiceController — manages the voice pipeline for the TUI.
+
+Bridges the existing VoiceLoop (wake-word → STT pipeline) to the TUI via an
+asyncio Queue.  The TUI reads transcribed text from ``text_queue``, runs the
+LLM streaming path, and then calls ``play_response`` for TTS output.
+
+All voice components (sounddevice, faster-whisper, piper, openwakeword) are
+lazy-loaded at ``start()`` time so the TUI still imports cleanly when they are
+absent.  If a component is unavailable, ``start()`` returns ``(False, reason)``
+and the TUI can show the error without crashing.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from enum import StrEnum
+from typing import Any
+
+log = logging.getLogger(__name__)
+
+
+class VoiceState(StrEnum):
+    OFF = "off"
+    LISTENING = "listening"
+    CAPTURING = "capturing"
+    PROCESSING = "processing"
+    SPEAKING = "speaking"
+
+
+class VoiceController:
+    """Thin wrapper around VoiceLoop for TUI use.
+
+    Lifecycle:
+        1. Call ``await start()`` — loads all components, returns (ok, msg).
+        2. Read transcripts from ``text_queue`` (asyncio.Queue[str]).
+        3. After displaying the LLM response, call ``await play_response(text, lang)``.
+        4. Call ``stop()`` to cancel the loop and release the microphone.
+
+    The ``state`` property proxies VoiceLoop.state so the TUI can show a live
+    indicator without touching the loop internals.
+    """
+
+    def __init__(self) -> None:
+        self._queue: asyncio.Queue[str] = asyncio.Queue()
+        self._task: asyncio.Task[None] | None = None
+        self._loop_obj: Any = None
+        self._capture: Any = None
+        self._player: Any = None
+        self._tts: Any = None
+
+    # ── public API ────────────────────────────────────────────────────────────
+
+    @property
+    def running(self) -> bool:
+        return self._task is not None and not self._task.done()
+
+    @property
+    def state(self) -> VoiceState:
+        if not self.running or self._loop_obj is None:
+            return VoiceState.OFF
+        loop_state = str(self._loop_obj.state.value)
+        try:
+            return VoiceState(loop_state)
+        except ValueError:
+            return VoiceState.LISTENING
+
+    @property
+    def text_queue(self) -> asyncio.Queue[str]:
+        return self._queue
+
+    async def start(self) -> tuple[bool, str]:
+        """Initialise all voice components and start the loop.
+
+        Returns (True, version_info) on success or (False, error_message) on failure.
+        Components that are optional (TTS, wake-word) degrade gracefully — the loop
+        still starts in push-to-talk-only mode if wake-word fails to load.
+        """
+        # Import host-client components (require sounddevice).
+        try:
+            from jarvis_host.capture import MicCapture
+            from jarvis_host.loop import VoiceLoop
+            from jarvis_host.player import AudioPlayer
+        except ImportError as exc:
+            return False, (
+                f"jarvis-host no disponible ({exc}).  "
+                "Instala con: cd apps/host-client && uv pip install -e ."
+            )
+
+        # Import STT (required).
+        try:
+            from jarvis_core.stt.whisper import WhisperSTTEngine
+
+            stt: Any = WhisperSTTEngine(model_size="small", device="cpu", compute_type="int8")
+        except Exception as exc:
+            return False, f"STT no disponible: {exc}"
+
+        # Import wake-word detector (optional — falls back to PTT-only).
+        try:
+            from jarvis_core.wakeword.openwakeword import OpenWakeWordDetector
+
+            wakeword: Any = OpenWakeWordDetector()
+        except Exception as exc:
+            log.warning("Wake-word no disponible (%s) — modo PTT-only", exc)
+            from jarvis_core.wakeword.base import WakeWordDetector
+
+            class _NeverFires(WakeWordDetector):
+                def process_chunk(self, _: bytes) -> bool:
+                    return False
+
+                def reset(self) -> None:
+                    pass
+
+                @property
+                def is_available(self) -> bool:
+                    return False
+
+            wakeword = _NeverFires()
+
+        # Import TTS (optional — voice input still works without it).
+        try:
+            from jarvis_core.config import get_settings
+            from jarvis_core.tts.piper import PiperTTSEngine
+
+            settings = get_settings()
+            tts_dir = settings.data_dir / "tts_models"
+            if tts_dir.exists():
+                self._tts = PiperTTSEngine(models_dir=tts_dir)
+            else:
+                log.warning("TTS models dir %s not found — voice output disabled", tts_dir)
+        except Exception as exc:
+            log.warning("TTS no disponible (%s) — sin voz de respuesta", exc)
+
+        self._capture = MicCapture()
+        self._player = AudioPlayer()
+
+        async def _text_sink(text: str) -> None:
+            await self._queue.put(text)
+
+        # PTT events exposed so the TUI can wire a keybinding later.
+        self.ptt_pressed: asyncio.Event = asyncio.Event()
+        self.ptt_released: asyncio.Event = asyncio.Event()
+
+        self._loop_obj = VoiceLoop(
+            wakeword=wakeword,
+            stt=stt,
+            capture=self._capture,
+            player=self._player,
+            text_sink=_text_sink,
+            ptt_pressed=self.ptt_pressed,
+            ptt_released=self.ptt_released,
+        )
+
+        self._task = asyncio.ensure_future(self._run())
+        return True, "ok"
+
+    def stop(self) -> None:
+        """Cancel the voice loop and release the microphone."""
+        if self._task is not None:
+            self._task.cancel()
+            self._task = None
+        self._loop_obj = None
+
+    async def play_response(self, text: str, language: str = "es") -> None:
+        """Synthesise *text* via TTS and play it through the speaker.
+
+        No-op if TTS is not available (models not installed).
+        """
+        if self._tts is None or self._player is None:
+            return
+        try:
+            wav = await self._tts.synthesize(text, language=language)
+            await self._player.play(wav)
+        except Exception:
+            log.exception("TTS/playback failed")
+
+    # ── internals ─────────────────────────────────────────────────────────────
+
+    async def _run(self) -> None:
+        """Enter the mic context manager and run the loop."""
+        try:
+            async with self._capture:
+                await self._loop_obj.run()
+        except asyncio.CancelledError:
+            pass
+        except Exception:
+            log.exception("Voice loop crashed")

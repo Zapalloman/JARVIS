@@ -1,7 +1,7 @@
 """JarvisApp — full-screen Textual TUI for the Jarvis assistant.
 
 Layout (top to bottom, docked):
-  [header]          — model, version, live clock
+  [header]          — model, version, live clock, voice indicator
   [conversation]    — scrollable message history (1fr height)
   [thinking]        — animated dots while processing (hidden when idle)
   [log-drawer]      — collapsible audit / router metadata pane
@@ -13,6 +13,8 @@ Keybindings:
   ctrl+l            clear conversation context
   ctrl+r            toggle log drawer
   ctrl+y            copy last assistant response to clipboard
+  ctrl+v            toggle voice mode (wake word + STT + TTS)
+  ctrl+space        push-to-talk (hold while speaking, release to send)
   enter             send message
 """
 
@@ -30,6 +32,7 @@ from textual.binding import BindingType
 from textual.reactive import reactive
 from textual.widgets import Input, Label, Static
 
+from jarvis_tui.voice import VoiceController, VoiceState
 from jarvis_tui.widgets import ConversationPane, LogDrawer
 
 # Lazy imports from jarvis_core so the TUI can import fast at startup.
@@ -120,7 +123,9 @@ class StatusBar(Static):
         "[dim]ctrl+c[/dim] salir  "
         "[dim]ctrl+l[/dim] limpiar  "
         "[dim]ctrl+r[/dim] log  "
-        "[dim]ctrl+y[/dim] copiar"
+        "[dim]ctrl+y[/dim] copiar  "
+        "[dim]ctrl+v[/dim] mic  "
+        "[dim]ctrl+space[/dim] PTT"
     )
 
     def __init__(self, **kwargs: Any) -> None:
@@ -153,6 +158,29 @@ class MetaBar(Static):
         tok_str = f"  ·  {tokens}tok" if tokens else ""
         ov_str = f"  [bold yellow]↑{override_label}[/bold yellow]" if override_label else ""
         self.update(f"[dim]último: {provider}  ·  {classification}{tok_str}[/dim]{ov_str}")
+
+
+class VoiceIndicator(Static):
+    """Live microphone/voice state shown in the header bar."""
+
+    DEFAULT_CSS = """
+    VoiceIndicator {
+        width: auto;
+        content-align: right middle;
+        padding: 0 1;
+    }
+    """
+
+    _LABELS: ClassVar[dict[str, str]] = {
+        VoiceState.OFF: "",
+        VoiceState.LISTENING: "[green dim]◎ mic[/green dim]",
+        VoiceState.CAPTURING: "[yellow bold]● grabando[/yellow bold]",
+        VoiceState.PROCESSING: "[cyan dim]◌ mic[/cyan dim]",
+        VoiceState.SPEAKING: "[blue bold]♪ hablando[/blue bold]",
+    }
+
+    def set_voice_state(self, state: VoiceState) -> None:
+        self.update(self._LABELS.get(state, ""))
 
 
 class JarvisApp(App[None]):
@@ -209,6 +237,8 @@ class JarvisApp(App[None]):
         ("ctrl+l", "clear_context", "Limpiar"),
         ("ctrl+r", "toggle_log", "Log"),
         ("ctrl+y", "copy_last", "Copiar"),
+        ("ctrl+v", "toggle_voice", "Mic"),
+        ("ctrl+space", "ptt_toggle", "PTT"),
     ]
 
     def __init__(
@@ -226,6 +256,11 @@ class JarvisApp(App[None]):
         self._session_id: str | None = None
         self._last_reply: str = ""
         self._processing = False
+        self._idle: asyncio.Event = asyncio.Event()
+        self._idle.set()  # not processing at startup
+        self._bg_tasks: set[asyncio.Task[Any]] = set()
+        self._voice: VoiceController | None = None
+        self._ptt_active: bool = False
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
@@ -233,6 +268,7 @@ class JarvisApp(App[None]):
         # Header bar
         with Static(id="header-bar"):
             yield Label("◈  JARVIS", id="header-title")
+            yield VoiceIndicator(id="voice-indicator")
             yield ClockWidget(id="header-clock")
         # Main conversation area
         yield ConversationPane(id="conversation")
@@ -247,6 +283,7 @@ class JarvisApp(App[None]):
     async def on_mount(self) -> None:
         self.query_one("#input", Input).focus()
         self._init_orchestrator()
+        self.set_interval(0.4, self._refresh_voice_indicator)
 
     # ── Orchestrator bootstrap ─────────────────────────────────────
 
@@ -363,6 +400,42 @@ class JarvisApp(App[None]):
             conv.add_error(f"error al iniciar: {exc}")
             log.push(f"boot error: {exc}")
 
+    # ── Voice helpers ──────────────────────────────────────────────
+
+    def _refresh_voice_indicator(self) -> None:
+        state = self._voice.state if self._voice is not None else VoiceState.OFF
+        with contextlib.suppress(Exception):
+            self.query_one("#voice-indicator", VoiceIndicator).set_voice_state(state)
+
+    @work(exclusive=False, thread=False)
+    async def _boot_voice(self) -> None:
+        log_w = self.query_one("#log-drawer", LogDrawer)
+        log_w.push("iniciando modo voz…")
+        self._voice = VoiceController()
+        ok, msg = await self._voice.start()
+        if ok:
+            log_w.push("modo voz activo — wake word o ctrl+space para hablar", highlight=True)
+            self._start_voice_watcher()
+        else:
+            log_w.push(f"voz no disponible: {msg}")
+            self._voice = None
+
+    @work(thread=False)
+    async def _start_voice_watcher(self) -> None:
+        """Read transcripts from voice queue and process them as user messages."""
+        assert self._voice is not None
+        try:
+            while True:
+                text = await self._voice.text_queue.get()
+                # Wait for any in-progress text message to finish first.
+                await self._idle.wait()
+                self._send_message(text, _play_tts=True)
+                # Give the worker a moment to clear the idle event.
+                await asyncio.sleep(0.05)
+                await self._idle.wait()
+        except asyncio.CancelledError:
+            pass
+
     # ── Message sending ────────────────────────────────────────────
 
     @on(Input.Submitted)
@@ -374,7 +447,7 @@ class JarvisApp(App[None]):
         self._send_message(text)
 
     @work(exclusive=True, thread=False)
-    async def _send_message(self, text: str) -> None:
+    async def _send_message(self, text: str, _play_tts: bool = False) -> None:
         if self._orch is None:
             self.query_one("#conversation", ConversationPane).add_error(
                 "Jarvis aún está iniciando…"
@@ -382,6 +455,7 @@ class JarvisApp(App[None]):
             return
 
         self._processing = True
+        self._idle.clear()
         conv = self.query_one("#conversation", ConversationPane)
         thinking = self.query_one("#thinking", ThinkingWidget)
         log = self.query_one("#log-drawer", LogDrawer)
@@ -442,12 +516,19 @@ class JarvisApp(App[None]):
                 highlight=True,
             )
             log.push(f"classification: {cls}")
+
+            # TTS playback when triggered from voice mode.
+            if _play_tts and self._voice is not None and self._last_reply:
+                tts_task = asyncio.ensure_future(self._voice.play_response(self._last_reply))
+                self._bg_tasks.add(tts_task)
+                tts_task.add_done_callback(self._bg_tasks.discard)
         except Exception as exc:
             thinking.hide()
             conv.add_error(str(exc))
             log.push(f"error: {exc}")
         finally:
             self._processing = False
+            self._idle.set()
 
     # ── Actions ────────────────────────────────────────────────────
 
@@ -467,3 +548,24 @@ class JarvisApp(App[None]):
         if self._last_reply:
             self.copy_to_clipboard(self._last_reply)
             self.query_one("#log-drawer", LogDrawer).push("respuesta copiada al portapapeles")
+
+    async def action_toggle_voice(self) -> None:
+        """Start or stop voice mode."""
+        if self._voice is not None and self._voice.running:
+            self._voice.stop()
+            self._voice = None
+            self.query_one("#log-drawer", LogDrawer).push("modo voz desactivado")
+        else:
+            self._boot_voice()
+
+    async def action_ptt_toggle(self) -> None:
+        """Push-to-talk: first press starts recording, second press stops."""
+        if self._voice is None:
+            self._boot_voice()
+            return
+        if not self._ptt_active:
+            self._ptt_active = True
+            self._voice.ptt_pressed.set()
+        else:
+            self._ptt_active = False
+            self._voice.ptt_released.set()
