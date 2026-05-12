@@ -26,19 +26,12 @@ _DEFAULT_DIM = 384  # all-MiniLM-L6-v2 output dimension
 class SentenceTransformerEmbedder:
     """Semantic embedder backed by a sentence-transformers model.
 
-    Lazy-loads model on first call so startup is not blocked by model
-    download/load when the tool is merely registered but not yet used.
+    Fully lazy: neither sentence-transformers nor torch is imported at
+    instantiation time — only on the first `embed()` call. This keeps CLI
+    startup fast even when the knowledge-search tool is registered but not used.
     """
 
     def __init__(self, model: str = _DEFAULT_MODEL) -> None:
-        try:
-            import sentence_transformers as _st  # noqa: F401
-        except ImportError as exc:
-            raise ImportError(
-                "sentence-transformers is not installed or torch is missing. "
-                "Run: pip install 'sentence-transformers>=3.0' (requires PyTorch). "
-                "See docs/smoke-test-diary.md ST-13 for Hub PC setup."
-            ) from exc
         self._model_name = model
         self._model: Any | None = None
 
@@ -48,8 +41,13 @@ class SentenceTransformerEmbedder:
 
     def _load(self) -> Any:
         if self._model is None:
-            from sentence_transformers import SentenceTransformer
-
+            try:
+                from sentence_transformers import SentenceTransformer
+            except ImportError as exc:
+                raise ImportError(
+                    "sentence-transformers is not installed. "
+                    "Run: uv add sentence-transformers (requires PyTorch)."
+                ) from exc
             self._model = SentenceTransformer(self._model_name)
         return self._model
 
@@ -62,18 +60,19 @@ class SentenceTransformerEmbedder:
 def make_embedder(model: str | None = None) -> Embedder:
     """Return the best available embedder for the given model name.
 
-    Falls back to StubEmbedder if sentence-transformers / torch is missing,
-    logging a warning so the operator knows semantic search is degraded.
+    Uses importlib.util.find_spec to check availability without actually
+    importing sentence_transformers (which pulls in torch and costs ~3s).
+    Falls back to StubEmbedder if the package is not installed.
     """
+    import importlib.util
     import logging
 
     log = logging.getLogger(__name__)
-    try:
-        emb: Embedder = SentenceTransformerEmbedder(model or _DEFAULT_MODEL)
-        log.debug("SentenceTransformerEmbedder loaded (model=%s)", model or _DEFAULT_MODEL)
-        return emb
-    except ImportError as exc:
-        log.warning(
-            "Falling back to StubEmbedder — semantic search will NOT work: %s", exc
-        )
-        return StubEmbedder()  # dim=32 — real search requires sentence-transformers
+    if importlib.util.find_spec("sentence_transformers") is not None:
+        log.debug("sentence_transformers found — using SentenceTransformerEmbedder")
+        return SentenceTransformerEmbedder(model or _DEFAULT_MODEL)
+    log.warning(
+        "sentence_transformers not installed — falling back to StubEmbedder; "
+        "semantic search will not work. Run: uv add sentence-transformers"
+    )
+    return StubEmbedder()

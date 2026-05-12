@@ -66,7 +66,10 @@ class _RouterFile(BaseModel):
                             f"matrix[{diff!r}][{sens!r}] references unknown "
                             f"provider {name!r}; known: {sorted(self.providers)}"
                         )
-        if self.classifier.provider not in self.providers:
+        if (
+            self.classifier.provider != "rule_based"
+            and self.classifier.provider not in self.providers
+        ):
             raise ValueError(
                 f"classifier.provider {self.classifier.provider!r} not in providers; "
                 f"known: {sorted(self.providers)}"

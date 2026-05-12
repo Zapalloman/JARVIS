@@ -52,7 +52,7 @@ from jarvis_core.memory.manager import MemoryManager
 from jarvis_core.memory.vector import LanceVectorStore, StubEmbedder
 from jarvis_core.orchestrator import Orchestrator, make_memory_audit_sink
 from jarvis_core.redact.redactor import Redactor
-from jarvis_core.router.classifier import Classifier
+from jarvis_core.router.classifier import Classifier, RuleBasedClassifier
 from jarvis_core.router.loader import load_router_config
 from jarvis_core.router.router import ConsentRequiredError, Router, RouterError
 from jarvis_core.tools.base import ConfirmationProvider, Tool, ToolContext
@@ -278,8 +278,13 @@ async def _run(
         print(f"[error] config inválida: {e}", file=sys.stderr)
         return 2
 
-    classifier_provider = registry.get(matrix.classifier_provider)
-    classifier = Classifier(classifier_provider, model=matrix.classifier_model)
+    if matrix.classifier_provider == "rule_based":
+        classifier: Classifier | RuleBasedClassifier = RuleBasedClassifier()
+    else:
+        classifier = Classifier(
+            registry.get(matrix.classifier_provider),
+            model=matrix.classifier_model,
+        )
 
     memory, close_memory = await _build_memory(settings.master_key)
     audit_sink = make_memory_audit_sink(memory)
@@ -379,7 +384,17 @@ def ingest(
 
 
 def main() -> None:
-    """Entry point for the `jarvis` script defined in pyproject."""
+    """Entry point for the `jarvis` script defined in pyproject.
+
+    Allows `jarvis "texto"` as shorthand for `jarvis chat "texto"`.
+    Any first argument that is not a known subcommand and not --help is
+    treated as a chat message (or a chat option flag).
+    """
+    import sys
+
+    _subcmds = {"chat", "ingest"}
+    if len(sys.argv) > 1 and sys.argv[1] not in _subcmds and sys.argv[1] not in {"--help", "-h"}:
+        sys.argv.insert(1, "chat")
     app()
 
 
