@@ -1,1 +1,1 @@
-2026-05-10-phase-3e-knowledge-ingest.md
+2026-05-12-phase-override-coding-agent.md
