@@ -130,6 +130,24 @@ class StatusBar(Static):
         self.update(self.HINTS)
 
 
+class MetaBar(Static):
+    """Always-visible 1-line bar showing last turn's routing metadata."""
+
+    DEFAULT_CSS = """
+    MetaBar {
+        height: 1;
+        background: #0d1117;
+        color: #37474f;
+        padding: 0 2;
+        dock: bottom;
+    }
+    """
+
+    def set_turn(self, provider: str, classification: str, tokens: int | None) -> None:
+        tok_str = f"  ·  {tokens}tok" if tokens else ""
+        self.update(f"[dim]último: {provider}  ·  {classification}{tok_str}[/dim]")
+
+
 class JarvisApp(App[None]):
     """Full-screen terminal UI for Jarvis."""
 
@@ -213,6 +231,7 @@ class JarvisApp(App[None]):
         yield ConversationPane(id="conversation")
         yield ThinkingWidget(id="thinking")
         yield LogDrawer(id="log-drawer")
+        yield MetaBar(id="meta-bar")
         yield StatusBar(id="status-bar")
         # Input bar (docked bottom)
         with Static(id="input-bar"):
@@ -383,15 +402,19 @@ class JarvisApp(App[None]):
 
             await self._orch.persist_stream(handle)
 
-            log.push(
-                f"session={handle.session_id[:8]}  "
-                f"provider={handle.decision.primary.provider_name}",
-                highlight=True,
-            )
-            log.push(
-                f"classification: {handle.decision.classification.difficulty}/"
+            provider = handle.decision.primary.provider_name
+            cls = (
+                f"{handle.decision.classification.difficulty}/"
                 f"{handle.decision.classification.sensitivity}"
             )
+            tokens = handle.completion_tokens
+
+            self.query_one("#meta-bar", MetaBar).set_turn(provider, cls, tokens)
+            log.push(
+                f"session={handle.session_id[:8]}  provider={provider}  " f"tokens={tokens or '?'}",
+                highlight=True,
+            )
+            log.push(f"classification: {cls}")
         except Exception as exc:
             thinking.hide()
             conv.add_error(str(exc))

@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from jarvis_core.llm.base import ChatMessage, ChatResponse
+from jarvis_core.llm.base import ChatMessage, ChatResponse, Usage
 from jarvis_core.memory.manager import MemoryManager
 from jarvis_core.persona import PersonaContext, assemble_system_prompt
 from jarvis_core.router.bridge import BridgeHandle
@@ -76,11 +76,13 @@ class StreamHandle:
         session_id: str,
         decision: RoutingDecision,
         _chunks: AsyncGenerator[str, None],
+        _usage_sink: list[Usage] | None = None,
     ) -> None:
         self.session_id = session_id
         self.decision = decision
         self._chunks = _chunks
         self._buffer: list[str] = []
+        self._usage_sink: list[Usage] = _usage_sink if _usage_sink is not None else []
 
     def __aiter__(self) -> StreamHandle:
         return self
@@ -93,6 +95,10 @@ class StreamHandle:
     @property
     def collected(self) -> str:
         return "".join(self._buffer)
+
+    @property
+    def completion_tokens(self) -> int | None:
+        return self._usage_sink[0].completion_tokens if self._usage_sink else None
 
 
 class Orchestrator:
@@ -242,13 +248,17 @@ class Orchestrator:
             consent_granted=consent_granted,
         )
         provider = self._router.get_provider_for_choice(choice)
+        usage_sink: list[Usage] = []
         chunks: AsyncGenerator[str, None] = provider.chat_stream(
             messages,
             model=choice.model,
             max_tokens=max_tokens,
             temperature=temperature,
+            usage_sink=usage_sink,
         )
-        return StreamHandle(session_id=sid, decision=decision, _chunks=chunks)
+        return StreamHandle(
+            session_id=sid, decision=decision, _chunks=chunks, _usage_sink=usage_sink
+        )
 
     async def persist_stream(self, handle: StreamHandle) -> None:
         """Persist a completed streaming turn to memory.
