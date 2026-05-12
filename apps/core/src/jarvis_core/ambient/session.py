@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import re
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from jarvis_core.llm.base import ChatMessage, LLMProvider
 
@@ -181,7 +181,5 @@ _NUMBERED_RE = re.compile(r"^\s*\d+[.)]\s+")
 def _parse_numbered_list(text: str) -> list[str]:
     """Extract items from a numbered list in LLM output."""
     return [
-        _NUMBERED_RE.sub("", line).strip()
-        for line in text.splitlines()
-        if _NUMBERED_RE.match(line)
+        _NUMBERED_RE.sub("", line).strip() for line in text.splitlines() if _NUMBERED_RE.match(line)
     ]

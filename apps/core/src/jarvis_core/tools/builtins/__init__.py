@@ -10,6 +10,11 @@ from jarvis_core.tools.builtins.browser import (
     BrowserFillTool,
     BrowserOpenTool,
 )
+from jarvis_core.tools.builtins.coding_agent import (
+    CodingAgentStatusTool,
+    CodingAgentTool,
+    ListCodingBackendsTool,
+)
 from jarvis_core.tools.builtins.file_ops import FileReadTool, FileWriteTool
 from jarvis_core.tools.builtins.get_time import GetTimeTool
 from jarvis_core.tools.builtins.knowledge_search import KnowledgeSearchTool
@@ -25,10 +30,13 @@ __all__ = [
     "BrowserExtractTool",
     "BrowserFillTool",
     "BrowserOpenTool",
+    "CodingAgentStatusTool",
+    "CodingAgentTool",
     "FileReadTool",
     "FileWriteTool",
     "GetTimeTool",
     "KnowledgeSearchTool",
+    "ListCodingBackendsTool",
     "RecallTool",
     "ShellRunTool",
     "WebFetchTool",

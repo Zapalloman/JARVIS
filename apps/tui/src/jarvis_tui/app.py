@@ -143,9 +143,16 @@ class MetaBar(Static):
     }
     """
 
-    def set_turn(self, provider: str, classification: str, tokens: int | None) -> None:
+    def set_turn(
+        self,
+        provider: str,
+        classification: str,
+        tokens: int | None,
+        override_label: str | None = None,
+    ) -> None:
         tok_str = f"  ·  {tokens}tok" if tokens else ""
-        self.update(f"[dim]último: {provider}  ·  {classification}{tok_str}[/dim]")
+        ov_str = f"  [bold yellow]↑{override_label}[/bold yellow]" if override_label else ""
+        self.update(f"[dim]último: {provider}  ·  {classification}{tok_str}[/dim]{ov_str}")
 
 
 class JarvisApp(App[None]):
@@ -379,7 +386,18 @@ class JarvisApp(App[None]):
         thinking = self.query_one("#thinking", ThinkingWidget)
         log = self.query_one("#log-drawer", LogDrawer)
 
-        conv.add_user_message(text)
+        # Show override hint inline if @alias: prefix detected.
+        display_text = text
+        override_hint: str | None = None
+        if text.startswith("@") and ":" in text:
+            alias_end = text.index(":")
+            alias = text[1:alias_end].strip()
+            display_text = text[alias_end + 1 :].strip() or text
+            override_hint = alias
+
+        conv.add_user_message(display_text)
+        if override_hint:
+            log.push(f"override activo: @{override_hint}", highlight=True)
         thinking.show()
 
         try:
@@ -409,9 +427,18 @@ class JarvisApp(App[None]):
             )
             tokens = handle.completion_tokens
 
-            self.query_one("#meta-bar", MetaBar).set_turn(provider, cls, tokens)
+            # Determine override label for MetaBar display.
+            meta_override: str | None = None
+            if handle.override and handle.override.model_override:
+                meta_override = handle.override.model_override.split("/")[-1]
+
+            self.query_one("#meta-bar", MetaBar).set_turn(
+                provider, cls, tokens, override_label=meta_override
+            )
             log.push(
-                f"session={handle.session_id[:8]}  provider={provider}  " f"tokens={tokens or '?'}",
+                f"session={handle.session_id[:8]}  provider={provider}  "
+                f"tokens={tokens or '?'}"
+                + (f"  override={meta_override}" if meta_override else ""),
                 highlight=True,
             )
             log.push(f"classification: {cls}")

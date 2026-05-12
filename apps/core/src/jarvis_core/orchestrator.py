@@ -38,6 +38,7 @@ from jarvis_core.llm.base import ChatMessage, ChatResponse, LLMProvider, ToolCal
 from jarvis_core.memory.manager import MemoryManager
 from jarvis_core.persona import PersonaContext, assemble_system_prompt
 from jarvis_core.router.bridge import BridgeHandle
+from jarvis_core.router.override import RoutingOverride, extract_override
 from jarvis_core.router.policy import RoutingDecision
 from jarvis_core.router.router import Router, RouterEvent
 from jarvis_core.tools.base import ToolContext
@@ -63,6 +64,7 @@ class OrchestratorResponse:
     response: ChatResponse
     heavy_handle: BridgeHandle | None = None
     extras: dict[str, str] = field(default_factory=dict)
+    override: RoutingOverride | None = None
 
 
 class StreamHandle:
@@ -83,9 +85,11 @@ class StreamHandle:
         decision: RoutingDecision,
         _chunks: AsyncGenerator[str, None],
         _usage_sink: list[Usage] | None = None,
+        override: RoutingOverride | None = None,
     ) -> None:
         self.session_id = session_id
         self.decision = decision
+        self.override = override
         self._chunks = _chunks
         self._buffer: list[str] = []
         self._usage_sink: list[Usage] = _usage_sink if _usage_sink is not None else []
@@ -159,8 +163,11 @@ class Orchestrator:
         does not lose the user's input. The assistant turn is persisted
         after the immediate response is in hand.
         """
+        override = extract_override(text)
+
         sid = await self.ensure_session(session_id)
         prior = await self._memory.get_context_slice(sid, max_turns=self._max_context_turns)
+        # Store original text in memory so history is accurate.
         await self._memory.add_turn(session_id=sid, role="user", content=text)
 
         persona_ctx = PersonaContext(
@@ -176,7 +183,8 @@ class Orchestrator:
             # Memory roles are already constrained to user/assistant by the
             # write path. Tool turns will arrive when LLM tool-calling lands.
             messages.append(ChatMessage(role=turn.role, content=plain))  # type: ignore[arg-type]
-        messages.append(ChatMessage(role="user", content=text))
+        # Send cleaned text to LLM (strips @prefix: directive if present).
+        messages.append(ChatMessage(role="user", content=override.cleaned_text))
 
         if use_bridge:
             reply = await self._router.route_with_bridge(
@@ -193,6 +201,23 @@ class Orchestrator:
             decision, provider, model = await self._router.classify_and_get_provider(
                 messages, consent_granted=consent_granted
             )
+            # Apply model/provider override requested explicitly by the user.
+            if override.has_model:
+                _log.debug(
+                    "model override: %s → %s/%s",
+                    decision.primary.provider_name,
+                    override.provider_override,
+                    override.model_override,
+                )
+                override_prov = self._router.get_provider_by_name(override.provider_override or "")
+                if override_prov is not None:
+                    provider = override_prov
+                    model = override.model_override
+                else:
+                    _log.warning(
+                        "override provider %r not in registry; using normal routing",
+                        override.provider_override,
+                    )
             tool_schemas = [tool_to_openai_schema(t) for t in self._dispatcher.list_tools()]
             immediate_response = await self._run_tool_loop(
                 messages=messages,
@@ -221,6 +246,7 @@ class Orchestrator:
             response=immediate_response,
             heavy_handle=heavy,
             extras=extras,
+            override=override if override.active else None,
         )
 
     async def begin_stream(
@@ -242,6 +268,8 @@ class Orchestrator:
         Call `persist_stream(handle)` after iteration completes to write the
         assistant turn to memory.
         """
+        override = extract_override(text)
+
         sid = await self.ensure_session(session_id)
         prior = await self._memory.get_context_slice(sid, max_turns=self._max_context_turns)
         await self._memory.add_turn(session_id=sid, role="user", content=text)
@@ -257,23 +285,44 @@ class Orchestrator:
         messages: list[ChatMessage] = [ChatMessage(role="system", content=system_prompt)]
         for turn, plain in prior:
             messages.append(ChatMessage(role=turn.role, content=plain))  # type: ignore[arg-type]
-        messages.append(ChatMessage(role="user", content=text))
+        messages.append(ChatMessage(role="user", content=override.cleaned_text))
 
         decision, choice = await self._router.classify_and_route(
             messages,
             consent_granted=consent_granted,
         )
         provider = self._router.get_provider_for_choice(choice)
+        stream_model = choice.model
+
+        # Apply model/provider override in streaming path.
+        if override.has_model:
+            _log.debug(
+                "stream override: %s/%s", override.provider_override, override.model_override
+            )
+            override_prov = self._router.get_provider_by_name(override.provider_override or "")
+            if override_prov is not None:
+                provider = override_prov
+                stream_model = override.model_override
+            else:
+                _log.warning(
+                    "override provider %r not in registry; using normal routing",
+                    override.provider_override,
+                )
+
         usage_sink: list[Usage] = []
         chunks: AsyncGenerator[str, None] = provider.chat_stream(
             messages,
-            model=choice.model,
+            model=stream_model,
             max_tokens=max_tokens,
             temperature=temperature,
             usage_sink=usage_sink,
         )
         return StreamHandle(
-            session_id=sid, decision=decision, _chunks=chunks, _usage_sink=usage_sink
+            session_id=sid,
+            decision=decision,
+            _chunks=chunks,
+            _usage_sink=usage_sink,
+            override=override if override.active else None,
         )
 
     async def persist_stream(self, handle: StreamHandle) -> None:

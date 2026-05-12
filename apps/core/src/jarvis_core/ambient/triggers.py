@@ -16,7 +16,7 @@ This is the single enforcement point for the anti-injection rule in ambient mode
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Literal
 
 
