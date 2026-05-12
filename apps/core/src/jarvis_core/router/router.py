@@ -124,6 +124,44 @@ class Router:
         self._bridge_timeout = bridge_timeout
         self._redactor = redactor
 
+    async def classify_and_route(
+        self,
+        messages: list[ChatMessage],
+        *,
+        consent_granted: bool = False,
+    ) -> tuple[RoutingDecision, ProviderChoice]:
+        """Classify + decide without calling the provider.
+
+        Returns `(decision, primary_choice)`. Use with `get_provider_for_choice()`
+        to build a streaming pipeline without going through `route()`.
+        Raises `ConsentRequiredError` when the primary needs consent.
+        """
+        last_user = _last_user_text(messages)
+        classification = await self._classifier.classify(last_user)
+        await self._emit("classified", classification=_classification_dict(classification))
+
+        decision = decide(
+            classification,
+            self._matrix,
+            budget=self._budget,
+            strict_local_for_personal=self._strict_local,
+        )
+        await self._emit("decided", decision=_decision_dict(decision))
+
+        if decision.primary.requires_consent and not consent_granted:
+            await self._emit(
+                "consent_required",
+                provider=decision.primary.provider_name,
+                sensitivity=classification.sensitivity,
+            )
+            raise ConsentRequiredError(decision)
+
+        return decision, decision.primary
+
+    def get_provider_for_choice(self, choice: ProviderChoice) -> LLMProvider:
+        """Expose provider lookup for streaming consumers."""
+        return self._get_provider(choice.provider_name)
+
     async def route(
         self,
         messages: list[ChatMessage],

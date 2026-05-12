@@ -30,7 +30,6 @@ from textual.binding import BindingType
 from textual.reactive import reactive
 from textual.widgets import Input, Label, Static
 
-from jarvis_tui.render import chunked_render
 from jarvis_tui.widgets import ConversationPane, LogDrawer
 
 # Lazy imports from jarvis_core so the TUI can import fast at startup.
@@ -296,8 +295,15 @@ class JarvisApp(App[None]):
             memory = MemoryManager(sm, vec, cipher)
             audit_sink = make_memory_audit_sink(memory)
 
-            classifier_provider = registry.get(matrix.classifier_provider)
-            classifier = Classifier(classifier_provider, model=matrix.classifier_model)
+            if matrix.classifier_provider == "rule_based":
+                from jarvis_core.router.classifier import RuleBasedClassifier
+
+                classifier: Any = RuleBasedClassifier()
+            else:
+                classifier = Classifier(
+                    registry.get(matrix.classifier_provider),
+                    model=matrix.classifier_model,
+                )
             router = Router(
                 get_provider=registry.get,
                 classifier=classifier,
@@ -317,9 +323,14 @@ class JarvisApp(App[None]):
             )
             self._session_id = None
             log.push("sistema iniciado", highlight=True)
+            provider_hint = (
+                "rule_based"
+                if matrix.classifier_provider == "rule_based"
+                else (matrix.classifier_model or matrix.classifier_provider)
+            )
             with contextlib.suppress(Exception):
                 self.query_one("#header-title", Label).update(
-                    f"◈  JARVIS   [dim]{matrix.classifier_model}[/dim]"
+                    f"◈  JARVIS   [dim]{provider_hint}[/dim]"
                 )
         except Exception as exc:
             conv = self.query_one("#conversation", ConversationPane)
@@ -353,32 +364,33 @@ class JarvisApp(App[None]):
         thinking.show()
 
         try:
-            out = await self._orch.process_text(
+            # begin_stream() resolves session + routes before first token.
+            handle = await self._orch.begin_stream(
                 text,
                 session_id=self._session_id,
-                use_bridge=False,
                 consent_granted=False,
             )
-            self._session_id = out.session_id
-            self._last_reply = out.immediate
+            self._session_id = handle.session_id
 
             thinking.hide()
             conv.begin_assistant_message()
-            async for chunk in chunked_render(out.immediate):
-                conv.append_chunk(chunk)
-            conv.finish_assistant_message()
 
-            # Log metadata.
+            async for chunk in handle:
+                conv.append_chunk(chunk)
+
+            conv.finish_assistant_message()
+            self._last_reply = handle.collected
+
+            await self._orch.persist_stream(handle)
+
             log.push(
-                f"session={out.session_id[:8]}  "
-                f"provider={out.response.provider}  "
-                f"model={out.response.model}  "
-                f"tokens={out.response.usage.completion_tokens}",
+                f"session={handle.session_id[:8]}  "
+                f"provider={handle.decision.primary.provider_name}",
                 highlight=True,
             )
             log.push(
-                f"classification: {out.decision.classification.difficulty}/"
-                f"{out.decision.classification.sensitivity}"
+                f"classification: {handle.decision.classification.difficulty}/"
+                f"{handle.decision.classification.sensitivity}"
             )
         except Exception as exc:
             thinking.hide()

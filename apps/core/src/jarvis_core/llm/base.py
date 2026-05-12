@@ -12,6 +12,7 @@ shapes that may not survive contact with the real router.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -94,6 +95,27 @@ class LLMProvider(ABC):
         it until Phase 1.5 (tool execution). `model` falls back to
         `self.default_model` when not given.
         """
+
+    async def chat_stream(
+        self,
+        messages: list[ChatMessage],
+        *,
+        model: str | None = None,
+        max_tokens: int | None = None,
+        temperature: float | None = None,
+    ) -> AsyncGenerator[str, None]:
+        """Streaming version of chat(). Yields text chunks as they arrive.
+
+        Default implementation calls chat() and yields the full response as a
+        single chunk. Providers that support native streaming should override.
+        """
+        response = await self.chat(
+            messages,
+            model=model,
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
+        yield response.content
 
     @abstractmethod
     async def health(self) -> ProviderHealth:
