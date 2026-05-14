@@ -41,16 +41,24 @@ def _make_capture(chunks: list[bytes]) -> MagicMock:
     """MicCapture that yields chunks on-demand (no pre-loaded queue).
 
     drain() is a no-op so it does not consume the chunk sequence.
+    pop_buffered() returns whatever is in ``_queue`` at that moment.
     Once all chunks are exhausted, read_chunk() suspends indefinitely
     (the test task will be cancelled before that matters).
     """
     cap = MagicMock()
     cap.sample_rate = 16_000
     cap.chunk_samples = 1_280
+    cap._queue: asyncio.Queue[bytes] = asyncio.Queue()
 
     it = iter(chunks)
 
     async def _read() -> bytes:
+        # Prefer pre-loaded queue entries (used by test_ptt_pressed_during_processing).
+        if not cap._queue.empty():
+            try:
+                return cap._queue.get_nowait()
+            except asyncio.QueueEmpty:
+                pass
         try:
             return next(it)
         except StopIteration:
@@ -60,8 +68,18 @@ def _make_capture(chunks: list[bytes]) -> MagicMock:
     async def _drain() -> None:
         pass  # intentional no-op in tests
 
+    def _pop_buffered() -> list[bytes]:
+        result = []
+        while not cap._queue.empty():
+            try:
+                result.append(cap._queue.get_nowait())
+            except asyncio.QueueEmpty:
+                break
+        return result
+
     cap.read_chunk = _read
     cap.drain = _drain
+    cap.pop_buffered = _pop_buffered
     return cap
 
 
@@ -91,8 +109,7 @@ def _make_loop(
     wake_fires_on: int = 0,
     verifier: MagicMock | None = None,
     orchestrator: MagicMock | None = None,
-    ptt_pressed: asyncio.Event | None = None,
-    ptt_released: asyncio.Event | None = None,
+    ptt_events: asyncio.Queue[str] | None = None,
     tts_wav: bytes | None = None,
 ) -> VoiceLoop:
     """Build a VoiceLoop with the given chunks pre-loaded in a fake capture."""
@@ -137,8 +154,7 @@ def _make_loop(
         silence_threshold=0.01,
         silence_seconds=0.08,  # 0.08 s / (1280/16000 = 0.08 s per chunk) = 1 chunk
         max_capture_seconds=2.0,
-        ptt_pressed=ptt_pressed,
-        ptt_released=ptt_released,
+        ptt_events=ptt_events,
     )
 
 
@@ -293,8 +309,8 @@ class TestVoiceLoopStateTransitions:
     async def test_ptt_triggers_without_wake_word(self) -> None:
         from jarvis_core.stt.base import Transcription
 
-        ptt_pressed = asyncio.Event()
-        ptt_pressed.set()  # simulate key held down
+        ptt_events: asyncio.Queue[str] = asyncio.Queue()
+        ptt_events.put_nowait("press")  # simulate key already held
 
         orch = _make_orchestrator()
         n_silence = 25
@@ -324,7 +340,7 @@ class TestVoiceLoopStateTransitions:
             silence_threshold=0.01,
             silence_seconds=0.08,
             max_capture_seconds=2.0,
-            ptt_pressed=ptt_pressed,
+            ptt_events=ptt_events,
         )
 
         task = asyncio.create_task(loop.run())
@@ -341,10 +357,9 @@ class TestVoiceLoopStateTransitions:
         (hold-to-talk: user pressed + released before loop detected the press)."""
         from jarvis_core.stt.base import Transcription
 
-        ptt_pressed = asyncio.Event()
-        ptt_pressed.set()
-        ptt_released = asyncio.Event()
-        ptt_released.set()  # already released — capture stops after 1st chunk
+        ptt_events: asyncio.Queue[str] = asyncio.Queue()
+        ptt_events.put_nowait("press")
+        ptt_events.put_nowait("release")  # already released — capture stops after 1st chunk
 
         orch = _make_orchestrator()
         chunks = [_silence_chunk()] + [_loud_chunk()] * 100
@@ -368,8 +383,7 @@ class TestVoiceLoopStateTransitions:
             silence_threshold=0.01,
             silence_seconds=5.0,
             max_capture_seconds=100.0,
-            ptt_pressed=ptt_pressed,
-            ptt_released=ptt_released,
+            ptt_events=ptt_events,
         )
 
         task = asyncio.create_task(loop.run())
@@ -382,14 +396,12 @@ class TestVoiceLoopStateTransitions:
         orch.process_text.assert_called_once()
 
     async def test_ptt_hold_to_talk_transcribes(self) -> None:
-        """Normal hold-to-talk: ptt_pressed fires while ptt_released is clear.
-        Capture ends via max_capture_seconds and the utterance is transcribed."""
+        """Normal hold-to-talk: press in queue, no release → ends via max_capture_seconds."""
         from jarvis_core.stt.base import Transcription
 
-        ptt_pressed = asyncio.Event()
-        ptt_pressed.set()
-        ptt_released = asyncio.Event()
-        # ptt_released is clear — stale-skip must NOT trigger.
+        ptt_events: asyncio.Queue[str] = asyncio.Queue()
+        ptt_events.put_nowait("press")
+        # no "release" queued — capture ends via max_capture_seconds
 
         orch = _make_orchestrator()
         # silence chunk for drain/listen, then loud chunks for capture.
@@ -415,8 +427,7 @@ class TestVoiceLoopStateTransitions:
             silence_threshold=0.01,
             silence_seconds=5.0,
             max_capture_seconds=0.08,  # 1 chunk → ends via duration limit
-            ptt_pressed=ptt_pressed,
-            ptt_released=ptt_released,
+            ptt_events=ptt_events,
         )
 
         task = asyncio.create_task(loop.run())
@@ -450,6 +461,60 @@ class TestVoiceLoopStateTransitions:
         with contextlib.suppress(asyncio.CancelledError):
             await task
 
+        orch.process_text.assert_called_once()
+
+    async def test_ptt_pressed_during_processing_captured(self) -> None:
+        """PTT pressed while previous utterance is processing must not be lost.
+
+        The VoiceLoop should detect the queued 'press' before draining and
+        include the buffered audio as prefix — not return silence.
+        """
+        from jarvis_core.stt.base import Transcription
+
+        ptt_events: asyncio.Queue[str] = asyncio.Queue()
+        # Simulate: press queued (user pressed while loop was processing).
+        ptt_events.put_nowait("press")
+        ptt_events.put_nowait("release")  # also released (quick tap)
+
+        orch = _make_orchestrator()
+
+        # Build a capture whose _queue already contains loud chunks
+        # (audio accumulated while processing was happening).
+        cap = _make_capture([])  # no new chunks after the buffer
+        # Pre-load the internal buffer with loud audio.
+        for _ in range(5):
+            cap._queue.put_nowait(_loud_chunk())
+
+        wakeword = MagicMock()
+        wakeword.process_chunk = MagicMock(return_value=False)
+        wakeword.reset = MagicMock()
+
+        loop = VoiceLoop(
+            wakeword=wakeword,
+            stt=MagicMock(
+                transcribe=AsyncMock(
+                    return_value=Transcription(text="hola", segments=[], language="es", duration=1.0)
+                )
+            ),
+            tts=MagicMock(synthesize=AsyncMock(return_value=_make_wav())),
+            verifier=_make_verifier(enrolled=False),
+            orchestrator=orch,
+            capture=cap,
+            player=MagicMock(play=AsyncMock()),
+            silence_threshold=0.01,
+            silence_seconds=5.0,
+            max_capture_seconds=10.0,
+            ptt_events=ptt_events,
+        )
+
+        task = asyncio.create_task(loop.run())
+        for _ in range(100):
+            await asyncio.sleep(0)
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+        # Should have transcribed (not skipped due to silence).
         orch.process_text.assert_called_once()
 
     async def test_session_id_persisted_across_turns(self) -> None:

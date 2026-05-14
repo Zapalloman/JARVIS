@@ -61,8 +61,7 @@ class VoiceLoop:
         silence_threshold: RMS below which a chunk counts as silent.
         silence_seconds:   Sustained silence seconds to end an utterance.
         max_capture_seconds: Hard cap on utterance length.
-        ptt_pressed:       Optional asyncio.Event set when PTT key is held.
-        ptt_released:      Optional asyncio.Event set when PTT key is released.
+        ptt_events:        Queue[str] carrying "press"/"release" tokens for PTT.
         session_id:        Resume a prior memory session; None = create new.
     """
 
@@ -79,8 +78,7 @@ class VoiceLoop:
         silence_threshold: float = 0.01,
         silence_seconds: float = 1.5,
         max_capture_seconds: float = 30.0,
-        ptt_pressed: asyncio.Event | None = None,
-        ptt_released: asyncio.Event | None = None,
+        ptt_events: asyncio.Queue[str] | None = None,
         session_id: str | None = None,
         text_sink: Callable[[str], Awaitable[None]] | None = None,
         vad_trigger: bool = False,
@@ -97,8 +95,7 @@ class VoiceLoop:
         self._silence_threshold = silence_threshold
         self._silence_seconds = silence_seconds
         self._max_capture_seconds = max_capture_seconds
-        self._ptt_pressed = ptt_pressed
-        self._ptt_released = ptt_released
+        self._ptt_events = ptt_events
         self._session_id = session_id
         self._text_sink = text_sink
         self._vad_trigger = vad_trigger
@@ -117,52 +114,101 @@ class VoiceLoop:
 
     async def _drain_and_listen(self) -> None:
         """Drain stale audio, then listen until triggered."""
-        log.info("Voice loop cycle start — draining stale audio")
-        await self._capture.drain()
-        self.state = LoopState.LISTENING
-        log.info("Listening for speech…")
-
-        # Inner loop: feed chunks to wake word / VAD until triggered.
-        trigger_chunks: list[bytes] = []
-        vad_streak = 0
-        vad_confirm = 3  # Require N consecutive loud chunks to avoid noise spikes.
-        while True:
-            chunk = await self._capture.read_chunk()
-
-            wake = False
-            if not self._wakeword_broken:
+        # Before draining, check whether PTT was pressed while we were processing
+        # the previous utterance and the capture buffer also has audio.  If so,
+        # skip the drain and fast-track to CAPTURING with the buffered audio.
+        # We drain the event queue into a list to inspect it without reordering.
+        fast_track = False
+        prefix_from_buffer: list[bytes] = []
+        if self._ptt_events is not None:
+            pending: list[str] = []
+            while True:
                 try:
-                    wake = self._wakeword.process_chunk(chunk)
-                except Exception:
-                    log.exception("Wake-word detector failed — falling back to PTT/VAD")
-                    self._wakeword_broken = True
+                    pending.append(self._ptt_events.get_nowait())
+                except asyncio.QueueEmpty:
+                    break
 
-            ptt = self._ptt_pressed is not None and self._ptt_pressed.is_set()
-
-            # VAD trigger: require N consecutive chunks above threshold.
-            vad = False
-            if self._vad_trigger:
-                if _rms(chunk) >= self._vad_threshold:
-                    vad_streak += 1
-                    trigger_chunks.append(chunk)
-                    if vad_streak >= vad_confirm:
-                        vad = True
+            if pending and pending[0] == "press":
+                audio_buf = self._capture.pop_buffered()
+                if audio_buf:
+                    # Press + audio in buffer: fast-track.  Keep remaining events
+                    # (e.g. a "release") in the queue for _capture_utterance.
+                    fast_track = True
+                    prefix_from_buffer = audio_buf
+                    for e in pending[1:]:
+                        self._ptt_events.put_nowait(e)
+                    log.info(
+                        "PTT pressed during processing — fast-tracking to CAPTURING (%d buffered chunks)",
+                        len(prefix_from_buffer),
+                    )
                 else:
-                    vad_streak = 0
-                    trigger_chunks.clear()
+                    # Press found but no buffered audio yet — put everything back.
+                    for e in pending:
+                        self._ptt_events.put_nowait(e)
+            else:
+                # No press (or other token): put everything back.
+                for e in pending:
+                    self._ptt_events.put_nowait(e)
 
-            if wake or ptt or vad:
-                # Suppress trigger while TTS is playing to avoid acoustic feedback.
-                if self._inhibit_listening is not None and self._inhibit_listening.is_set():
-                    log.debug("Trigger suppressed (inhibit active — TTS playing)")
-                    vad_streak = 0
-                    trigger_chunks.clear()
-                    continue
-                log.info("Triggered (wake=%s ptt=%s vad=%s)", wake, ptt, vad)
-                self._wakeword.reset()
-                if self._ptt_pressed is not None:
-                    self._ptt_pressed.clear()
-                break
+        if not fast_track:
+            log.info("Voice loop cycle start — draining stale audio")
+            await self._capture.drain()
+
+        self.state = LoopState.LISTENING
+
+        if fast_track:
+            # User pressed and spoke during the last processing cycle.
+            trigger_chunks = prefix_from_buffer
+            self._wakeword.reset()
+        else:
+            log.info("Listening for speech…")
+            # Inner loop: feed chunks to wake word / VAD until triggered.
+            trigger_chunks = []
+            vad_streak = 0
+            vad_confirm = 3  # Require N consecutive loud chunks to avoid noise spikes.
+            while True:
+                chunk = await self._capture.read_chunk()
+
+                wake = False
+                if not self._wakeword_broken:
+                    try:
+                        wake = self._wakeword.process_chunk(chunk)
+                    except Exception:
+                        log.exception("Wake-word detector failed — falling back to PTT/VAD")
+                        self._wakeword_broken = True
+
+                ptt = False
+                if self._ptt_events is not None:
+                    try:
+                        evt = self._ptt_events.get_nowait()
+                        if evt == "press":
+                            ptt = True
+                        # discard "release" tokens that arrive while LISTENING
+                    except asyncio.QueueEmpty:
+                        pass
+
+                # VAD trigger: require N consecutive chunks above threshold.
+                vad = False
+                if self._vad_trigger:
+                    if _rms(chunk) >= self._vad_threshold:
+                        vad_streak += 1
+                        trigger_chunks.append(chunk)
+                        if vad_streak >= vad_confirm:
+                            vad = True
+                    else:
+                        vad_streak = 0
+                        trigger_chunks.clear()
+
+                if wake or ptt or vad:
+                    # Suppress trigger while TTS is playing to avoid acoustic feedback.
+                    if self._inhibit_listening is not None and self._inhibit_listening.is_set():
+                        log.debug("Trigger suppressed (inhibit active — TTS playing)")
+                        vad_streak = 0
+                        trigger_chunks.clear()
+                        continue
+                    log.info("Triggered (wake=%s ptt=%s vad=%s)", wake, ptt, vad)
+                    self._wakeword.reset()
+                    break
 
         # Capture, process, speak — then the outer loop drains and repeats.
         self.state = LoopState.CAPTURING
@@ -175,8 +221,6 @@ class VoiceLoop:
         log.info("Processing utterance (%d bytes)…", len(audio))
 
         # Quick energy check: if the captured audio is mostly silence, skip STT.
-        import numpy as np
-
         raw_pcm = audio[44:]  # skip WAV header
         if raw_pcm:
             arr = np.frombuffer(raw_pcm, dtype=np.int16).astype(np.float32) / 32_768.0
@@ -200,14 +244,32 @@ class VoiceLoop:
         silent_streak = 0
 
         while len(chunks) < max_chunks:
+            # PTT-release: check before blocking read so a pre-queued release
+            # (user already released while processing) doesn't stall on read.
+            # Guard: require at least 1 chunk so we always capture something.
+            if self._ptt_events is not None and chunks:
+                try:
+                    evt = self._ptt_events.get_nowait()
+                    if evt == "release":
+                        log.debug("PTT released (pre-read) — ending capture")
+                        break
+                    # discard stale "press" tokens that arrive during CAPTURING
+                except asyncio.QueueEmpty:
+                    pass
+
             chunk = await self._capture.read_chunk()
             chunks.append(chunk)
 
-            # PTT-release: minimum 1 chunk captured before honouring release.
-            if self._ptt_released is not None and self._ptt_released.is_set():
-                self._ptt_released.clear()
-                log.debug("PTT released — ending capture")
-                break
+            # PTT-release: also check after reading (handles release during read).
+            if self._ptt_events is not None:
+                try:
+                    evt = self._ptt_events.get_nowait()
+                    if evt == "release":
+                        log.debug("PTT released — ending capture")
+                        break
+                    # discard stale "press" tokens that arrive during CAPTURING
+                except asyncio.QueueEmpty:
+                    pass
 
             if _rms(chunk) < self._silence_threshold:
                 silent_streak += 1

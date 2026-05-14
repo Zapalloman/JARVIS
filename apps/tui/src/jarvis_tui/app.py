@@ -423,7 +423,7 @@ class JarvisApp(App[None]):
                 # Small delay for the loop to start listening.
                 await asyncio.sleep(0.2)
                 self._ptt_active = True
-                self._voice.ptt_pressed.set()
+                self._voice.ptt_events.put_nowait("press")
                 log_w.push("🎙 grabando — habla y presiona ctrl+space para enviar")
         else:
             log_w.push(f"voz no disponible: {msg}")
@@ -595,11 +595,11 @@ class JarvisApp(App[None]):
             return
         if not self._ptt_active:
             self._ptt_active = True
-            self._voice.ptt_pressed.set()
+            self._voice.ptt_events.put_nowait("press")
             self.query_one("#log-drawer", LogDrawer).push(
                 "🎙 grabando — habla y presiona ctrl+space para enviar"
             )
         else:
             self._ptt_active = False
-            self._voice.ptt_released.set()
+            self._voice.ptt_events.put_nowait("release")
             self.query_one("#log-drawer", LogDrawer).push("procesando audio…")

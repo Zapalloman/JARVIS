@@ -88,11 +88,24 @@ class VoiceController:
                 "Instala con: cd apps/host-client && uv pip install -e ."
             )
 
-        # Import STT (required).
+        # Import STT — prefer Groq (cloud, ~300ms) when configured, else local Whisper.
+        stt: Any
+        _stt_is_local = False
         try:
-            from jarvis_core.stt.whisper import WhisperSTTEngine
+            from jarvis_core.config import get_settings as _get_settings
 
-            stt: Any = WhisperSTTEngine(model_size="small", device="cpu", compute_type="int8")
+            _cfg = _get_settings()
+            if _cfg.stt_backend == "groq" and _cfg.groq_api_key:
+                from jarvis_core.stt.groq_engine import GroqSTTEngine
+
+                stt = GroqSTTEngine(api_key=_cfg.groq_api_key)
+                log.info("STT: Groq whisper-large-v3-turbo")
+            else:
+                from jarvis_core.stt.whisper import WhisperSTTEngine
+
+                stt = WhisperSTTEngine(model_size="small", device="cpu", compute_type="int8")
+                _stt_is_local = True
+                log.info("STT: local faster-whisper (small/cpu)")
         except Exception as exc:
             return False, f"STT no disponible: {exc}"
 
@@ -147,9 +160,8 @@ class VoiceController:
         async def _text_sink(text: str) -> None:
             await self._queue.put(text)
 
-        # PTT events exposed so the TUI can wire a keybinding later.
-        self.ptt_pressed: asyncio.Event = asyncio.Event()
-        self.ptt_released: asyncio.Event = asyncio.Event()
+        # PTT event queue exposed so the TUI can signal press/release in order.
+        self.ptt_events: asyncio.Queue[str] = asyncio.Queue()
 
         # VAD auto-trigger only makes sense when wake-word is working.
         # In PTT-only mode it causes spurious captures of ambient noise.
@@ -162,14 +174,14 @@ class VoiceController:
             capture=self._capture,
             player=self._player,
             text_sink=_text_sink,
-            ptt_pressed=self.ptt_pressed,
-            ptt_released=self.ptt_released,
+            ptt_events=self.ptt_events,
             vad_trigger=vad_trigger,
             inhibit_listening=self._inhibit,
         )
 
-        # Pre-warm: load Whisper model in background so first PTT isn't slow.
-        asyncio.ensure_future(asyncio.to_thread(stt._get_model))  # type: ignore[attr-defined]
+        # Pre-warm: load Whisper model in background (not needed for Groq).
+        if _stt_is_local:
+            asyncio.ensure_future(asyncio.to_thread(stt._get_model))  # type: ignore[attr-defined]
 
         self._task = asyncio.ensure_future(self._run())
         return True, "ok"

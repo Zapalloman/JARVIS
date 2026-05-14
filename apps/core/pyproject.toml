@@ -43,6 +43,7 @@ jarvis-router-smoke = "jarvis_core.router.smoke:main"
 [project.optional-dependencies]
 audio = [
     "faster-whisper>=1.0",
+    "groq>=0.9",
     "openwakeword>=0.6",
     "piper-tts>=0.0.4",
     "speechbrain>=1.0",
@@ -108,6 +109,7 @@ module = [
     "lancedb", "lancedb.*",
     "pyarrow", "pyarrow.*",
     "faster_whisper", "faster_whisper.*",
+    "groq", "groq.*",
     "openwakeword", "openwakeword.*",
     "speechbrain", "speechbrain.*",
     "torchaudio", "torchaudio.*",
