@@ -26,9 +26,7 @@ _MAX_RESPONSE_BYTES = 2_000_000  # 2 MB — avoid loading giant pages into conte
 _MAX_EXTRACTED_CHARS = 12_000  # chars returned to the LLM context
 
 _HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (compatible; JarvisBot/0.1; +https://github.com/jarvis-ai)"
-    ),
+    "User-Agent": ("Mozilla/5.0 (compatible; JarvisBot/0.1; +https://github.com/jarvis-ai)"),
     "Accept": "text/html,application/xhtml+xml,*/*;q=0.8",
     "Accept-Language": "en-US,en;q=0.9,es;q=0.8",
 }
@@ -75,9 +73,7 @@ class WebFetchTool(Tool[WebFetchArgs, dict[str, Any]]):
         except httpx.TimeoutException as exc:
             raise ToolError(f"Request timed out after {_DEFAULT_TIMEOUT}s: {url_str}") from exc
         except httpx.HTTPStatusError as exc:
-            raise ToolError(
-                f"HTTP {exc.response.status_code} fetching {url_str}"
-            ) from exc
+            raise ToolError(f"HTTP {exc.response.status_code} fetching {url_str}") from exc
         except httpx.RequestError as exc:
             raise ToolError(f"Network error fetching {url_str}: {exc}") from exc
 

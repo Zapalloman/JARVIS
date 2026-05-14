@@ -24,9 +24,7 @@ def load_file(path: Path) -> str:
     """
     suffix = path.suffix.lower()
     if suffix not in _SUPPORTED:
-        raise ToolError(
-            f"Unsupported file type {suffix!r}. Supported: {sorted(_SUPPORTED)}"
-        )
+        raise ToolError(f"Unsupported file type {suffix!r}. Supported: {sorted(_SUPPORTED)}")
     if not path.exists():
         raise ToolError(f"File not found: {path}")
     if not path.is_file():
@@ -41,9 +39,7 @@ def _load_pdf(path: Path) -> str:
     try:
         from pypdf import PdfReader
     except ImportError as exc:
-        raise ToolError(
-            "pypdf is not installed. Run: pip install 'pypdf>=4.0'"
-        ) from exc
+        raise ToolError("pypdf is not installed. Run: pip install 'pypdf>=4.0'") from exc
 
     reader = PdfReader(str(path))
     pages: list[str] = []

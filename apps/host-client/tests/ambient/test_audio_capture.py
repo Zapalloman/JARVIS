@@ -39,9 +39,7 @@ class TestFindMonitorDevice:
             result = AmbientCapture.find_monitor_device()
         assert result == 1
 
-    def test_returns_none_when_no_monitor_device(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_returns_none_when_no_monitor_device(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv("JARVIS_LOOPBACK_DEVICE_INDEX", raising=False)
         devices = [
             {"name": "Microphone", "max_input_channels": 1},
@@ -51,17 +49,13 @@ class TestFindMonitorDevice:
             result = AmbientCapture.find_monitor_device()
         assert result is None
 
-    def test_returns_none_when_query_devices_raises(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_returns_none_when_query_devices_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv("JARVIS_LOOPBACK_DEVICE_INDEX", raising=False)
         with patch("sounddevice.query_devices", side_effect=RuntimeError("no audio")):
             result = AmbientCapture.find_monitor_device()
         assert result is None
 
-    def test_monitor_detection_is_case_insensitive(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_monitor_detection_is_case_insensitive(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv("JARVIS_LOOPBACK_DEVICE_INDEX", raising=False)
         devices = [{"name": "MONITOR Source", "max_input_channels": 1}]
         with patch("sounddevice.query_devices", return_value=devices):
@@ -102,7 +96,7 @@ class TestAmbientCaptureCallbacks:
         cap = AmbientCapture()
         cap._loop = asyncio.get_running_loop()
 
-        chunk = b"\xAB\xCD" * 640
+        chunk = b"\xab\xcd" * 640
         cb = cap._make_callback("monitor")
         cb(chunk, 640, None, None)
 

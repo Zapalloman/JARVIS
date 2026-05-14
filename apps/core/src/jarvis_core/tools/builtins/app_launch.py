@@ -40,9 +40,7 @@ _MAC_OVERRIDES: dict[str, list[str]] = {
     "music": ["open", "-a", "Music"],
 }
 
-_COMMAND_MAP: dict[str, list[str]] = (
-    _MAC_OVERRIDES if sys.platform == "darwin" else _LINUX_COMMANDS
-)
+_COMMAND_MAP: dict[str, list[str]] = _MAC_OVERRIDES if sys.platform == "darwin" else _LINUX_COMMANDS
 
 
 class AppLaunchArgs(BaseModel):
@@ -107,9 +105,7 @@ class AppLaunchTool(Tool[AppLaunchArgs, dict[str, Any]]):
             _, stderr_b = await asyncio.wait_for(proc.communicate(), timeout=0.5)
             if proc.returncode not in (None, 0):
                 stderr_msg = stderr_b.decode(errors="replace").strip()
-                raise ToolError(
-                    f"App {alias!r} exited with code {proc.returncode}: {stderr_msg}"
-                )
+                raise ToolError(f"App {alias!r} exited with code {proc.returncode}: {stderr_msg}")
         except TimeoutError:
             # Expected: the app is still running — that's fine.
             pass

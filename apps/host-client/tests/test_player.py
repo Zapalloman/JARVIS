@@ -5,9 +5,7 @@ from __future__ import annotations
 import io
 import struct
 import wave
-from unittest.mock import call, patch
-
-import pytest
+from unittest.mock import patch
 
 from jarvis_host.player import AudioPlayer, _decode_wav
 
@@ -39,21 +37,23 @@ class TestDecodeWav:
 
 class TestAudioPlayer:
     async def test_play_calls_sounddevice(self) -> None:
-        import numpy as np
         from unittest.mock import MagicMock
 
         player = AudioPlayer(device=None)
         wav = _make_wav([0, 1000, -1000, 0])
 
         mock_sd = MagicMock()
-        with patch.dict("sys.modules", {"sounddevice": mock_sd}):
-            with patch("jarvis_host.player._play_blocking") as mock_play:
-                await player.play(wav)
+        with (
+            patch.dict("sys.modules", {"sounddevice": mock_sd}),
+            patch("jarvis_host.player._play_blocking") as mock_play,
+        ):
+            await player.play(wav)
 
         mock_play.assert_called_once()
         call_args = mock_play.call_args[0]
         pcm_arg, rate_arg, device_arg = call_args
         import struct
+
         expected = struct.pack("<4h", 0, 1000, -1000, 0)
         assert pcm_arg == expected
         assert rate_arg == 16_000

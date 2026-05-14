@@ -85,11 +85,11 @@ async def test_shell_timeout_raises(shell: ShellRunTool) -> None:
     proc = MagicMock()
     proc.kill = MagicMock()
     proc.communicate = AsyncMock(side_effect=TimeoutError())
-    with patch("asyncio.create_subprocess_shell", return_value=proc):
-        with pytest.raises(ToolError, match="timed out"):
-            await shell.execute(
-                ShellRunTool.args_schema(command="sleep 999", timeout=1), CTX
-            )
+    with (
+        patch("asyncio.create_subprocess_shell", return_value=proc),
+        pytest.raises(ToolError, match="timed out"),
+    ):
+        await shell.execute(ShellRunTool.args_schema(command="sleep 999", timeout=1), CTX)
     proc.kill.assert_called_once()
 
 
@@ -165,9 +165,7 @@ def writer(tmp_path: Path) -> FileWriteTool:
 
 
 async def test_file_write_creates_file(writer: FileWriteTool, tmp_path: Path) -> None:
-    result = await writer.execute(
-        FileWriteTool.args_schema(path="out.txt", content="hola"), CTX
-    )
+    result = await writer.execute(FileWriteTool.args_schema(path="out.txt", content="hola"), CTX)
     assert (tmp_path / "out.txt").read_text() == "hola"
     assert result["bytes_written"] == 4
     assert result["mode"] == "overwrite"
@@ -190,17 +188,13 @@ async def test_file_write_append(writer: FileWriteTool, tmp_path: Path) -> None:
 
 
 async def test_file_write_creates_parent_dirs(writer: FileWriteTool, tmp_path: Path) -> None:
-    await writer.execute(
-        FileWriteTool.args_schema(path="a/b/c.txt", content="deep"), CTX
-    )
+    await writer.execute(FileWriteTool.args_schema(path="a/b/c.txt", content="deep"), CTX)
     assert (tmp_path / "a" / "b" / "c.txt").read_text() == "deep"
 
 
 async def test_file_write_path_traversal_raises(writer: FileWriteTool) -> None:
     with pytest.raises(ToolError, match="resolves outside"):
-        await writer.execute(
-            FileWriteTool.args_schema(path="../evil.txt", content="x"), CTX
-        )
+        await writer.execute(FileWriteTool.args_schema(path="../evil.txt", content="x"), CTX)
 
 
 # ── AppLaunchTool ──────────────────────────────────────────────────────────────
@@ -234,9 +228,11 @@ async def test_app_launch_alias_case_insensitive(launcher: AppLaunchTool) -> Non
 
 async def test_app_launch_nonzero_exit_raises(launcher: AppLaunchTool) -> None:
     proc = _mock_proc(stderr=b"not found", returncode=127)
-    with patch("asyncio.create_subprocess_exec", return_value=proc):
-        with pytest.raises(ToolError, match="exited with code 127"):
-            await launcher.execute(AppLaunchTool.args_schema(app="calculator"), CTX)
+    with (
+        patch("asyncio.create_subprocess_exec", return_value=proc),
+        pytest.raises(ToolError, match="exited with code 127"),
+    ):
+        await launcher.execute(AppLaunchTool.args_schema(app="calculator"), CTX)
 
 
 async def test_app_launch_extra_map(tmp_path: Path) -> None:
@@ -282,7 +278,5 @@ async def test_file_read_registered_in_dispatcher(tmp_path: Path) -> None:
     (tmp_path / "greet.txt").write_text("hola")
     d = ToolDispatcher()
     d.register(FileReadTool(workspace=tmp_path))
-    result: dict[str, Any] = await d.dispatch(
-        "file_read", {"path": "greet.txt"}, ToolContext()
-    )
+    result: dict[str, Any] = await d.dispatch("file_read", {"path": "greet.txt"}, ToolContext())
     assert result["content"] == "hola"

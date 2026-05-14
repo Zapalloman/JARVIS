@@ -77,9 +77,7 @@ def _make_diarizer(*, owner: bool = True) -> MagicMock:
     return d
 
 
-async def _collect(
-    stream: TranscriptStream, max_wait: float = 2.0
-) -> list[TranscriptSegment]:
+async def _collect(stream: TranscriptStream, max_wait: float = 2.0) -> list[TranscriptSegment]:
     """Collect all segments from stream.segments() until CancelledError."""
     results: list[TranscriptSegment] = []
     try:

@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
 
-import pytest
-
 from jarvis_core.ambient.session import AmbientSession, TranscriptSegment, _fmt_time
 from jarvis_core.llm.base import ChatResponse, Usage
 
@@ -148,9 +146,7 @@ class TestLLMOperations:
         assert "sin transcripción" in result
 
     async def test_followups_parses_numbered_list(self) -> None:
-        provider = _make_provider(
-            "1. Enviar acta\n2. Agendar siguiente reunión\n3. Revisar código"
-        )
+        provider = _make_provider("1. Enviar acta\n2. Agendar siguiente reunión\n3. Revisar código")
         session = AmbientSession(provider=provider)
         session.add_segment(_seg("reunión de cierre"))
         items = await session.followups()
@@ -166,9 +162,7 @@ class TestLLMOperations:
         provider.chat.assert_not_called()
 
     async def test_followups_max_five(self) -> None:
-        provider = _make_provider(
-            "1. A\n2. B\n3. C\n4. D\n5. E\n6. F\n7. G"
-        )
+        provider = _make_provider("1. A\n2. B\n3. C\n4. D\n5. E\n6. F\n7. G")
         session = AmbientSession(provider=provider)
         session.add_segment(_seg("texto"))
         items = await session.followups()

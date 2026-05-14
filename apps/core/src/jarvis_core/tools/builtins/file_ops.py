@@ -26,8 +26,7 @@ def _resolve_safe(workspace: Path, user_path: str) -> Path:
         resolved.relative_to(workspace.resolve())
     except ValueError:
         raise ToolError(
-            f"Path {user_path!r} resolves outside the workspace "
-            f"({workspace}). Access denied."
+            f"Path {user_path!r} resolves outside the workspace " f"({workspace}). Access denied."
         ) from None
     return resolved
 

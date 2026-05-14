@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import sys
-from types import ModuleType
 from unittest.mock import MagicMock
 
 # sounddevice and pynput are not installed in CI / test environments.
 # Stub them before any import of jarvis_host so all tests can run without
 # real audio hardware or system libraries.
+
 
 def _stub(name: str) -> MagicMock:
     m = MagicMock()  # no spec — allows any attribute access
@@ -23,7 +23,7 @@ for _mod in ("sounddevice", "pynput", "pynput.keyboard"):
 import pytest  # noqa: E402 — must come after sys.modules patching
 
 
-@pytest.fixture()
+@pytest.fixture
 def wav_silence() -> bytes:
     """Return 0.5 s of WAV silence (16 kHz, mono, int16)."""
     import io
