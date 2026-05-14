@@ -48,6 +48,7 @@ class VoiceController:
         self._capture: Any = None
         self._player: Any = None
         self._tts: Any = None
+        self._inhibit: asyncio.Event = asyncio.Event()
 
     # ── public API ────────────────────────────────────────────────────────────
 
@@ -160,6 +161,7 @@ class VoiceController:
             ptt_pressed=self.ptt_pressed,
             ptt_released=self.ptt_released,
             vad_trigger=True,
+            inhibit_listening=self._inhibit,
         )
 
         self._task = asyncio.ensure_future(self._run())
@@ -176,14 +178,19 @@ class VoiceController:
         """Synthesise *text* via TTS and play it through the speaker.
 
         No-op if TTS is not available (models not installed).
+        Inhibits the VoiceLoop trigger detection while audio is playing to
+        prevent acoustic feedback (mic picking up TTS output as new input).
         """
         if self._tts is None or self._player is None:
             return
+        self._inhibit.set()
         try:
             wav = await self._tts.synthesize(text, language=language)
             await self._player.play(wav)
         except Exception:
             log.exception("TTS/playback failed")
+        finally:
+            self._inhibit.clear()
 
     # ── internals ─────────────────────────────────────────────────────────────
 
