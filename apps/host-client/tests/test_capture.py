@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-import asyncio
 import io
 import wave
 from unittest.mock import MagicMock, patch
-
-import pytest
 
 from jarvis_host.capture import MicCapture, pcm_to_wav
 
@@ -16,12 +13,11 @@ class TestPcmToWav:
     def test_produces_valid_wav(self) -> None:
         pcm = bytes(3_200)  # 0.1 s silence at 16 kHz int16
         wav = pcm_to_wav(pcm, sample_rate=16_000)
-        with io.BytesIO(wav) as buf:
-            with wave.open(buf) as wf:
-                assert wf.getnchannels() == 1
-                assert wf.getsampwidth() == 2
-                assert wf.getframerate() == 16_000
-                assert wf.getnframes() == 1_600  # 3200 bytes / 2 bytes per sample
+        with io.BytesIO(wav) as buf, wave.open(buf) as wf:
+            assert wf.getnchannels() == 1
+            assert wf.getsampwidth() == 2
+            assert wf.getframerate() == 16_000
+            assert wf.getnframes() == 1_600  # 3200 bytes / 2 bytes per sample
 
     def test_roundtrip_preserves_pcm(self) -> None:
         import struct
@@ -29,17 +25,15 @@ class TestPcmToWav:
         # 4 samples: 0, 100, -100, 32767
         pcm = struct.pack("<4h", 0, 100, -100, 32767)
         wav = pcm_to_wav(pcm, sample_rate=16_000)
-        with io.BytesIO(wav) as buf:
-            with wave.open(buf) as wf:
-                data = wf.readframes(wf.getnframes())
+        with io.BytesIO(wav) as buf, wave.open(buf) as wf:
+            data = wf.readframes(wf.getnframes())
         assert data == pcm
 
     def test_custom_sample_rate(self) -> None:
         pcm = bytes(8_000)
         wav = pcm_to_wav(pcm, sample_rate=8_000)
-        with io.BytesIO(wav) as buf:
-            with wave.open(buf) as wf:
-                assert wf.getframerate() == 8_000
+        with io.BytesIO(wav) as buf, wave.open(buf) as wf:
+            assert wf.getframerate() == 8_000
 
 
 class TestMicCapture:

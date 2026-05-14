@@ -118,9 +118,7 @@ class AmbientRunner:
                 if self._loop is not None:
                     self._loop.call_soon_threadsafe(self._hotkey_event.set)
 
-            self._hotkey_listener = keyboard.GlobalHotKeys(
-                {self._hotkey_str: _on_activate}
-            )
+            self._hotkey_listener = keyboard.GlobalHotKeys({self._hotkey_str: _on_activate})
             self._hotkey_listener.start()
         except Exception:
             log.warning("Could not start hotkey listener — hotkey trigger disabled")

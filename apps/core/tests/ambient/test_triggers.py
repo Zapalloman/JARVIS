@@ -7,7 +7,7 @@ import pytest
 from jarvis_core.ambient.triggers import AmbientTriggerEvent, AmbientTriggers
 
 
-@pytest.fixture()
+@pytest.fixture
 def triggers() -> AmbientTriggers:
     return AmbientTriggers(owner_name="Jarvis")
 
@@ -81,9 +81,7 @@ class TestOwnerTriggers:
         assert result is not None
         assert result.kind == "hotkey"
 
-    def test_owner_hotkey_takes_precedence_over_name(
-        self, triggers: AmbientTriggers
-    ) -> None:
+    def test_owner_hotkey_takes_precedence_over_name(self, triggers: AmbientTriggers) -> None:
         result = triggers.process_segment(
             "Jarvis resume",
             is_owner=True,

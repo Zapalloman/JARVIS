@@ -32,7 +32,7 @@ from .diarization import Diarizer
 log = logging.getLogger(__name__)
 
 _DEFAULT_SILENCE_THRESHOLD = 0.01
-_DEFAULT_SILENCE_CHUNKS = 12    # ~1 s silence at 80 ms / chunk
+_DEFAULT_SILENCE_CHUNKS = 12  # ~1 s silence at 80 ms / chunk
 _DEFAULT_MAX_SEGMENT_CHUNKS = 375  # ~30 s at 80 ms / chunk
 
 

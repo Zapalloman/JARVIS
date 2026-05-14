@@ -68,7 +68,7 @@ class AmbientCapture:
 
         Returns ``None`` if no monitor device is found; ambient mode is mic-only.
         """
-        if (idx_str := os.environ.get("JARVIS_LOOPBACK_DEVICE_INDEX", "").strip()):
+        if idx_str := os.environ.get("JARVIS_LOOPBACK_DEVICE_INDEX", "").strip():
             try:
                 return int(idx_str)
             except ValueError:

@@ -132,7 +132,7 @@ class MicCapture:
             down = self._hw_rate // g
 
             def _resample(arr: np.ndarray, _u: int = up, _d: int = down) -> np.ndarray:
-                return resample_poly(arr, _u, _d).astype(np.float32)
+                return resample_poly(arr, _u, _d).astype(np.float32)  # type: ignore[no-any-return]
 
             self._resample_fn = _resample
             log.info(

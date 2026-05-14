@@ -36,9 +36,7 @@ class KnowledgeSearchTool(Tool[KnowledgeSearchArgs, list[dict[str, Any]]]):
     def __init__(self, store: KnowledgeStore) -> None:
         self._store = store
 
-    async def execute(
-        self, args: KnowledgeSearchArgs, ctx: ToolContext
-    ) -> list[dict[str, Any]]:
+    async def execute(self, args: KnowledgeSearchArgs, ctx: ToolContext) -> list[dict[str, Any]]:
         del ctx
         try:
             hits = await self._store.search(args.query, k=args.k)

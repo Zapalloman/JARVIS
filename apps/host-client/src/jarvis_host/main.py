@@ -268,7 +268,7 @@ async def _run_host(
     )
 
     wakeword = OpenWakeWordDetector(
-        model=settings.wakeword_model,
+        model_name=settings.wakeword_model,
         threshold=settings.wakeword_threshold,
         inference_framework=settings.wakeword_inference_framework,
     )
@@ -449,7 +449,7 @@ async def _record_seconds(capture: MicCapture, duration: float) -> bytes:
     chunk_dur = capture.chunk_samples / capture.sample_rate
     total_chunks = int(duration / chunk_dur)
 
-    async with capture:  # type: ignore[attr-defined]
+    async with capture:
         for i in range(total_chunks):
             chunks.append(await capture.read_chunk())
             if (i + 1) % int(total_chunks / 10) == 0:

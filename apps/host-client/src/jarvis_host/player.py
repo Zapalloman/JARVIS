@@ -29,10 +29,9 @@ class AudioPlayer:
 
 def _decode_wav(wav_bytes: bytes) -> tuple[bytes, int]:
     """Return (raw_pcm_bytes, sample_rate) from WAV container."""
-    with io.BytesIO(wav_bytes) as buf:
-        with wave.open(buf) as wf:
-            rate = wf.getframerate()
-            data = wf.readframes(wf.getnframes())
+    with io.BytesIO(wav_bytes) as buf, wave.open(buf) as wf:
+        rate = wf.getframerate()
+        data = wf.readframes(wf.getnframes())
     return data, rate
 
 

@@ -13,7 +13,7 @@ import pytest
 
 from jarvis_core.ingest.chunker import chunk_text
 from jarvis_core.ingest.loader import load_file, walk_directory
-from jarvis_core.ingest.pipeline import IngestPipeline, IngestResult
+from jarvis_core.ingest.pipeline import IngestPipeline
 from jarvis_core.memory.crypto import MemoryCipher
 from jarvis_core.memory.embedder import make_embedder
 from jarvis_core.memory.knowledge import KnowledgeStore
