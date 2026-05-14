@@ -15,6 +15,7 @@ dependencies = [
     "typer>=0.12",
     "jarvis-core",
     "jarvis-host",
+    "faster-whisper>=1.0",
 ]
 
 [tool.uv.sources]

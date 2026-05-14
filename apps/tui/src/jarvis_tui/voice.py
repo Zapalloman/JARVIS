@@ -151,6 +151,10 @@ class VoiceController:
         self.ptt_pressed: asyncio.Event = asyncio.Event()
         self.ptt_released: asyncio.Event = asyncio.Event()
 
+        # VAD auto-trigger only makes sense when wake-word is working.
+        # In PTT-only mode it causes spurious captures of ambient noise.
+        vad_trigger = wakeword.is_available
+
         self._loop_obj = VoiceLoop(
             wakeword=wakeword,
             stt=stt,
@@ -160,9 +164,12 @@ class VoiceController:
             text_sink=_text_sink,
             ptt_pressed=self.ptt_pressed,
             ptt_released=self.ptt_released,
-            vad_trigger=True,
+            vad_trigger=vad_trigger,
             inhibit_listening=self._inhibit,
         )
+
+        # Pre-warm: load Whisper model in background so first PTT isn't slow.
+        asyncio.ensure_future(asyncio.to_thread(stt._get_model))  # type: ignore[attr-defined]
 
         self._task = asyncio.ensure_future(self._run())
         return True, "ok"

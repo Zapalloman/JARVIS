@@ -337,7 +337,8 @@ class TestVoiceLoopStateTransitions:
         orch.process_text.assert_called_once()
 
     async def test_ptt_released_ends_capture_early(self) -> None:
-        """PTT release stops capture after the first chunk (hold-to-talk)."""
+        """PTT release stops capture as soon as VoiceLoop enters CAPTURING state
+        (hold-to-talk: user pressed + released before loop detected the press)."""
         from jarvis_core.stt.base import Transcription
 
         ptt_pressed = asyncio.Event()
@@ -346,7 +347,6 @@ class TestVoiceLoopStateTransitions:
         ptt_released.set()  # already released — capture stops after 1st chunk
 
         orch = _make_orchestrator()
-        # Many loud chunks; VAD would never fire (silence_seconds=5.0).
         chunks = [_silence_chunk()] + [_loud_chunk()] * 100
 
         wakeword = MagicMock()
@@ -368,6 +368,53 @@ class TestVoiceLoopStateTransitions:
             silence_threshold=0.01,
             silence_seconds=5.0,
             max_capture_seconds=100.0,
+            ptt_pressed=ptt_pressed,
+            ptt_released=ptt_released,
+        )
+
+        task = asyncio.create_task(loop.run())
+        for _ in range(100):
+            await asyncio.sleep(0)
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+        orch.process_text.assert_called_once()
+
+    async def test_ptt_hold_to_talk_transcribes(self) -> None:
+        """Normal hold-to-talk: ptt_pressed fires while ptt_released is clear.
+        Capture ends via max_capture_seconds and the utterance is transcribed."""
+        from jarvis_core.stt.base import Transcription
+
+        ptt_pressed = asyncio.Event()
+        ptt_pressed.set()
+        ptt_released = asyncio.Event()
+        # ptt_released is clear — stale-skip must NOT trigger.
+
+        orch = _make_orchestrator()
+        # silence chunk for drain/listen, then loud chunks for capture.
+        # max_capture_seconds=0.08 → 1 chunk limit → capture ends immediately.
+        chunks = [_silence_chunk()] + [_loud_chunk()] * 50
+
+        wakeword = MagicMock()
+        wakeword.process_chunk = MagicMock(return_value=False)
+        wakeword.reset = MagicMock()
+
+        loop = VoiceLoop(
+            wakeword=wakeword,
+            stt=MagicMock(
+                transcribe=AsyncMock(
+                    return_value=Transcription(text="ok", segments=[], language="es", duration=1.0)
+                )
+            ),
+            tts=MagicMock(synthesize=AsyncMock(return_value=_make_wav())),
+            verifier=_make_verifier(enrolled=False),
+            orchestrator=orch,
+            capture=_make_capture(chunks),
+            player=MagicMock(play=AsyncMock()),
+            silence_threshold=0.01,
+            silence_seconds=5.0,
+            max_capture_seconds=0.08,  # 1 chunk → ends via duration limit
             ptt_pressed=ptt_pressed,
             ptt_released=ptt_released,
         )
