@@ -126,15 +126,10 @@ def _build_dispatcher() -> ToolDispatcher:
     return d
 
 
-def _setup_ptt(
-    key_name: str,
-) -> tuple[asyncio.Event, asyncio.Event]:
-    """Register a pynput listener for the given key; return (pressed, released)."""
-    import asyncio as _asyncio
-
-    loop = _asyncio.get_event_loop()
-    pressed = _asyncio.Event()
-    released = _asyncio.Event()
+def _setup_ptt(key_name: str) -> asyncio.Queue[str]:
+    """Register a pynput listener for the given key; return an event queue."""
+    loop = asyncio.get_event_loop()
+    ptt_events: asyncio.Queue[str] = asyncio.Queue()
 
     try:
         from pynput import keyboard
@@ -143,13 +138,11 @@ def _setup_ptt(
 
         def on_press(k: Any) -> None:
             if k == target_key:
-                loop.call_soon_threadsafe(pressed.set)
-                loop.call_soon_threadsafe(released.clear)
+                loop.call_soon_threadsafe(ptt_events.put_nowait, "press")
 
         def on_release(k: Any) -> None:
             if k == target_key:
-                loop.call_soon_threadsafe(pressed.clear)
-                loop.call_soon_threadsafe(released.set)
+                loop.call_soon_threadsafe(ptt_events.put_nowait, "release")
 
         listener = keyboard.Listener(on_press=on_press, on_release=on_release)
         listener.daemon = True
@@ -158,7 +151,7 @@ def _setup_ptt(
     except Exception:
         log.warning("pynput unavailable — PTT disabled")
 
-    return pressed, released
+    return ptt_events
 
 
 def _parse_pynput_key(name: str) -> Any:
@@ -296,10 +289,9 @@ async def _run_host(
     )
     player = AudioPlayer(device=host_cfg.speaker_device)
 
-    ptt_pressed: asyncio.Event | None = None
-    ptt_released: asyncio.Event | None = None
+    ptt_events: asyncio.Queue[str] | None = None
     if ptt:
-        ptt_pressed, ptt_released = _setup_ptt(host_cfg.ptt_key)
+        ptt_events = _setup_ptt(host_cfg.ptt_key)
 
     voice_loop = VoiceLoop(
         wakeword=wakeword,
@@ -312,8 +304,7 @@ async def _run_host(
         silence_threshold=host_cfg.silence_threshold,
         silence_seconds=host_cfg.silence_seconds,
         max_capture_seconds=host_cfg.max_capture_seconds,
-        ptt_pressed=ptt_pressed,
-        ptt_released=ptt_released,
+        ptt_events=ptt_events,
         session_id=host_cfg.session_id,
     )
 

@@ -1,210 +1,165 @@
-# Session Handoff — 2026-05-13 — Voice debug & environment setup
+# Session handoff — Phase 2 (voice) / PTT debug
 
-## Last commit
-`db938d7 fix(voice): inhibit VoiceLoop triggers during TTS playback`
+## Date / Date range
+`2026-05-14`
+
+## Phase / sub-phase
+Phase 2 — Voice pipeline (ongoing smoke-test & bug triage on notebook)
 
 ## Goal of this session
-Fix documented errors from prior session (WIP voice bug + lint), then diagnose
-why the voice pipeline wasn't working on the Hub PC. Phase 3d and Raspberry Pi
-deferred by user decision — priority is getting voice functional first.
+Get the voice pipeline working end-to-end on the **notebook** (Python 3.14,
+G733 headset), treating both devices (notebook + Hub PC) as equal "main" targets
+(no local LLMs — cloud APIs only). Fix the "only works once" PTT bug.
 
 ## What was done
 
-### 1. Lint/format fixes committed (`db51650`)
-- Removed unused imports across `apps/core` and `apps/host-client`
-- Collapsed nested `with` statements (SIM117)
-- Fixed `@pytest.fixture()` → `@pytest.fixture` (PT001)
-- Added `scipy` to mypy `ignore_missing_imports` (host-client)
-- **Functional fix**: `model_name=` parameter in `OpenWakeWordDetector` call inside
-  `apps/host-client/src/jarvis_host/main.py` (API changed in v0.4.0)
+### 1. Fixed missing `faster-whisper` in TUI venv
+- `faster-whisper` is an `[audio]` optional dep of `jarvis-core`; the TUI
+  declared `jarvis-core` without extras → import failed silently (lazy load
+  inside `_get_model()`).
+- **Fix**: Added `"faster-whisper>=1.0"` as a direct dep in
+  `apps/tui/pyproject.toml`. `uv sync` pulled `faster-whisper==1.2.1` +
+  `onnxruntime==1.26.0`.
+- Result: TUI now starts and the first PTT+transcription works.
 
-### 2. Voice acoustic feedback fix committed (`db938d7`)
+### 2. Disabled VAD auto-trigger in PTT-only mode (`voice.py`)
+- Previous code hardcoded `vad_trigger=True` in `VoiceController.start()`.
+  With `openwakeword` unavailable on Python 3.14, the loop runs PTT-only but
+  VAD was still active — it captured ambient noise between interactions,
+  stealing the capture cycle before the user's second PTT press.
+- **Fix**: `vad_trigger=wakeword.is_available` — False on Python 3.14,
+  True only when a real wake-word detector is loaded.
 
-**Root cause of WIP bug** ("loop stops responding after first voice interaction"):
-After sending the transcript to the TUI via `text_sink`, `VoiceLoop` immediately
-cycled back to `LISTENING`. While the TUI was playing TTS, the mic picked up the
-speaker audio, the VAD re-triggered, and a garbage STT transcript was queued.
-This feedback loop caused the pipeline to get confused.
+### 3. Pre-warm Whisper model in background (`voice.py`)
+- Whisper model is lazy-loaded on first transcription (causes multi-second
+  freeze on first PTT press).
+- **Fix**: `asyncio.ensure_future(asyncio.to_thread(stt._get_model))` fires
+  immediately after `VoiceController.start()` so the model loads while the
+  user sees "modo voz activo".
 
-**Fix**: Added `inhibit_listening: asyncio.Event | None = None` to `VoiceLoop`.
-When the event is set, any VAD/wake-word/PTT trigger in the LISTENING loop is
-silently discarded (vad_streak and prefix chunks reset).
+### 4. Updated `test_loop.py` (+1 test, renamed 1 test)
+- Renamed `test_ptt_released_ends_capture_early` to keep the original
+  behavior (both events pre-set → 1-chunk capture → transcribed).
+- Added `test_ptt_hold_to_talk_transcribes`: ptt_pressed set, ptt_released
+  clear at entry; capture ends via `max_capture_seconds`; asserts transcription.
+- **82 host-client tests pass**, 434 core tests pass (3 skipped, no regression).
 
-`VoiceController.play_response()` in `apps/tui/src/jarvis_tui/voice.py` now sets
-the event before synthesizing TTS and clears it in `finally` — mic is muted while
-Jarvis is speaking.
+### 5. Attempted stale-PTT fix — reverted
+- Tried to guard against press+release both being set when VoiceLoop detects
+  the press (race during PROCESSING of previous utterance) by skipping the
+  cycle. This turned out to make things WORSE: in normal use, the user speaks
+  and releases before the VoiceLoop reads the next chunk, so both events are
+  legitimately set simultaneously → the skip fired on every second PTT.
+- **Reverted**. `loop.py` is back to the original trigger logic.
 
-Two new tests added: `test_inhibit_suppresses_vad_trigger`,
-`test_inhibit_not_set_does_not_block_trigger`. 81 host-client tests green.
+## Decisions taken in this session
 
-### 3. Environment diagnosis on Hub PC
-
-Ran diagnostics on the Hub PC (archlinux, Ryzen 7, Python 3.12 venv).
-
-| Component | Status |
-|---|---|
-| PipeWire/PulseAudio | ✅ running (PipeWire 1.6.4) |
-| sounddevice (Hub PC) | ✅ works, device 6 = "default" (PipeWire virtual) |
-| `faster-whisper` 1.2.1 | ✅ **just installed** in `apps/core` venv via `uv pip install faster-whisper` |
-| `piper-tts` 1.4.2 | ✅ **just installed** in `apps/core` venv, but `piper` binary not in PATH |
-| `openwakeword` | ❌ blocked — `tflite-runtime` has no wheels for Python 3.12/3.14 |
-| `.env` at repo root | ❌ **does not exist** — must be created before TUI will start |
-| TTS voice models (.onnx) | ❌ `data/tts_models/` does not exist |
-
-**Audio devices found on Hub PC** (via `sounddevice.query_devices()`):
-```
-0: HD-Audio Generic: HDMI 0 (hw:0,3)         in:0  out:8
-1: HD-Audio Generic: ALC256 Analog (hw:1,0)  in:2  out:2   ← physical mic/speaker
-2: hdmi                                       in:0  out:8
-3: jack                                       in:2  out:2
-4: pipewire                                   in:128 out:128
-5: pulse                                      in:32  out:32
-6: default                                    in:128 out:128  ← system default
-7: Ryzen HD Audio Controller Pro              in:4  out:2
-8: Raven/Raven2/Fenghuang HDMI/DP Audio      in:8  out:8
-```
-
-Device to use: **`JARVIS_MIC_DEVICE` unset (None = device 6 = system default)** is
-simplest. Or set to `1` (ALC256 Analog) for the physical onboard mic.
-
-**Note**: Session ended because user needed to restart notebook to fix audio device
-routing (headphones not connecting properly). Testing was not completed.
+- **Both devices are primary targets** — notebook (Python 3.14, no local LLMs,
+  G733 headset) and Hub PC (Python 3.12) are both "main". Tests and smoke runs
+  must pass on both. The design never assumes Ollama.
+- **No VAD in PTT-only mode** — VAD trigger is appropriate only when a real
+  wake-word detector is loaded. Hardcoding it to True was an oversight.
 
 ## What is NOT done (carry-over)
 
-### Immediate priority — smoke tests on Hub PC
+### PRIMARY BUG — PTT only works once (still unsolved)
 
-1. **Create `.env`** at `/home/javier/coding/JARVIS/.env`:
-   ```
-   JARVIS_MASTER_KEY=<generate with: python3 -c "import secrets; print(secrets.token_urlsafe(48))">
-   OPENROUTER_API_KEY=<your key>
-   JARVIS_TIMEZONE=America/Santiago
-   # Leave JARVIS_MIC_DEVICE unset to use system default
-   ```
+**Symptom**: First PTT+speak+release → correct transcription → Jarvis responds.
+Second PTT+speak+release → "procesando audio…" shown → no transcription,
+no response. Loop is not stuck (TUI still responds to typed input).
 
-2. **Test STT (mic → Whisper)**:
-   ```bash
-   cd apps/core && uv run python /tmp/test_stt.py
-   ```
-   Script records 4s, transcribes, prints result.
-   The `/tmp/test_stt.py` script was created in this session — recreate if needed:
-   see "Diagnostic scripts" section below.
+**Root cause hypothesis**: The PTT signalling uses `asyncio.Event` which has no
+notion of temporal ordering. After the first utterance, the VoiceLoop cycles back
+to LISTENING and reads chunks in a tight loop. By the time it reads a chunk and
+checks `ptt_pressed.is_set()`, the user has already spoken AND released PTT
+(`ptt_released` is also set). The CAPTURING phase reads chunks AFTER this
+detection point — missing the user's speech. STT gets silence → energy check
+skips → no text → no response.
 
-3. **Test audio playback**:
-   ```bash
-   cd apps/host-client && uv run python /tmp/test_tts.py
-   ```
-   Plays a 1s 440Hz tone. No TTS model needed.
+**Debugging attempted but blocked**: Running `JARVIS_LOG_LEVEL=DEBUG uv run
+jarvis-tui 2>/tmp/jarvis.log` failed (TUI crashed in that invocation mode;
+not investigated further).
 
-4. **Test full TUI** (once `.env` exists):
-   ```bash
-   cd apps/tui && uv run jarvis-tui
-   ```
-   Voice runs in **PTT-only mode** (no wake word — openwakeword blocked on Python 3.12).
-   Press `Ctrl+Space` to record, release to transcribe + send to LLM.
+**Option A — targeted fix**: At the moment CAPTURING starts, copy any chunks
+already in `MicCapture._queue` as `prefix_chunks` even for PTT trigger (like
+VAD does). This would capture speech that arrived before detection.
 
-5. **Install `piper` binary for TTS output** (optional, voice works without it):
-   ```bash
-   # Option A — download pre-built binary from releases
-   # https://github.com/rhasspy/piper/releases → piper_linux_x86_64.tar.gz
-   # Extract to ~/bin/ or /usr/local/bin/
+**Option B — redesign PTT signalling**: Replace `asyncio.Event` pair with an
+`asyncio.Queue[str]` carrying `"press"` / `"release"` tokens. VoiceLoop
+consumes events in order: wait for "press" → start CAPTURING; wait for
+"release" → end CAPTURING. This eliminates the race entirely. Requires
+touching `VoiceLoop.__init__`, `VoiceController`, TUI `action_ptt_toggle`,
+and all PTT-related tests.
 
-   # Option B — via pip in the core venv
-   cd apps/core && uv pip install piper-tts  # already done, but binary may still be missing
-   # The binary is at: apps/core/.venv/bin/piper (check with: ls .venv/bin/piper)
-   ```
-   Then download a voice model:
-   ```bash
-   mkdir -p data/tts_models
-   # Spanish voice:
-   wget -P data/tts_models https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES/davefx/medium/es_ES-davefx-medium.onnx
-   wget -P data/tts_models https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES/davefx/medium/es_ES-davefx-medium.onnx.json
-   ```
+User preference: **try Option A first; fall back to Option B if it doesn't
+solve it**.
 
-6. **Fix openwakeword for Python 3.12** (optional, PTT works without it):
-   Two options:
-   - **Option A**: Downgrade the core venv to Python 3.11 (tflite has wheels there).
-   - **Option B**: Use `openwakeword` with ONNX runtime instead of tflite.
-     The `openwakeword` package supports `onnxruntime` as inference backend — need to
-     check if setting `OPENWAKEWORD_INFERENCE_FRAMEWORK=onnx` is enough.
-     `onnxruntime` is already installed (pulled in by `faster-whisper`).
+### Other carry-over (unchanged from previous session)
 
-### Deferred phases
+- `openwakeword` blocked on Python 3.14/3.12 (tflite-runtime no wheels).
+  Option B: use `OPENWAKEWORD_INFERENCE_FRAMEWORK=onnx` + `onnxruntime`
+  (already installed).
+- `piper` binary for TTS output not in PATH / voice models not downloaded.
+  `piper-tts` pip package installed but `data/tts_models/` missing.
+- Phase 3d (productivity connectors) deferred.
+- Phases 4, 5 not started.
 
-- **Phase 3d (Productivity connectors)**: deferred by user, along with Raspberry Pi.
-  Will be tackled after voice is proven working.
-- **Phase 4.1–4.4**: not started.
-- **Phase 5**: not started.
+## Audio devices on notebook (for reference)
 
-## Diagnostic scripts (recreate if /tmp was cleared)
-
-### test_stt.py
-```python
-"""Record 4s from mic, transcribe with Whisper, print result."""
-import asyncio, sys
-sys.path.insert(0, "/home/javier/coding/JARVIS/apps/core/src")
-sys.path.insert(0, "/home/javier/coding/JARVIS/apps/host-client/src")
-
-async def main():
-    from jarvis_host.capture import MicCapture, pcm_to_wav
-    from jarvis_core.stt.whisper import WhisperSTTEngine
-    print("Loading STT model (small/cpu)...")
-    stt = WhisperSTTEngine(model_size="small", device="cpu", compute_type="int8")
-    stt._get_model()
-    print("Model ready.\n")
-    mic = MicCapture(device=None)
-    print("Recording 4s — >>> HABLA AHORA <<<")
-    chunks = []
-    async with mic:
-        for i in range(int(4.0 / (1280/16000))):
-            chunks.append(await mic.read_chunk())
-            if (i+1) % 6 == 0: print(".", end="", flush=True)
-    print()
-    result = await stt.transcribe(pcm_to_wav(b"".join(chunks), mic.sample_rate))
-    print(f"\nTexto: {result.text!r}  |  Idioma: {result.language}")
-
-asyncio.run(main())
 ```
-Run with: `cd apps/core && uv run python /tmp/test_stt.py`
-
-### test_tts.py (audio playback — no model needed)
-```python
-"""Play a 440Hz tone to verify audio output works."""
-import asyncio, sys, io, wave, struct, math
-sys.path.insert(0, "/home/javier/coding/JARVIS/apps/host-client/src")
-
-async def main():
-    from jarvis_host.player import AudioPlayer
-    sr, dur, freq = 16000, 1.0, 440
-    n = int(sr * dur)
-    pcm = struct.pack(f"<{n}h", *[int(32767 * 0.3 * math.sin(2*math.pi*freq*i/sr)) for i in range(n)])
-    buf = io.BytesIO()
-    with wave.open(buf, "wb") as wf:
-        wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(sr); wf.writeframes(pcm)
-    print("Playing 1s 440Hz tone — deberías escuchar un beep...")
-    await AudioPlayer(device=None).play(buf.getvalue())
-    print("OK")
-
-asyncio.run(main())
+0: HD-Audio Generic: HDMI 0 (hw:0,3)        in:0  out:8
+1: HD-Audio Generic: ALC256 Analog (hw:1,0)  in:2  out:2   ← onboard
+2: G733 Gaming Headset: USB Audio (hw:2,0)   in:1  out:2   ← headset (active)
+7: default                                   in:128 out:128  ← PipeWire
 ```
-Run with: `cd apps/host-client && uv run python /tmp/test_tts.py`
+`JARVIS_MIC_DEVICE` not set → uses device 7 (PipeWire default → G733 if set
+as system default).
 
 ## How to retake
 
 1. Run `/retake` — reads this file.
-2. Fix audio on Hub PC (restart resolved headphone issue).
-3. Create `.env` with `JARVIS_MASTER_KEY` + `OPENROUTER_API_KEY`.
-4. Run `test_stt.py` → verify transcription.
-5. Run `test_tts.py` → verify playback.
-6. Run `jarvis-tui` → test PTT voice flow end-to-end.
-7. If all green: proceed to next priority (Phase 3d or another capability).
+2. **Try Option A first** (30 min):
+   In `apps/host-client/src/jarvis_host/loop.py`, method `_drain_and_listen`,
+   after the PTT trigger breaks the LISTENING loop, pass the chunks currently
+   buffered in `self._capture._queue` as `prefix_chunks` to `_capture_utterance`.
+   This lets speech spoken before detection be included in STT.
+   ```python
+   # after ptt_pressed.clear() / break:
+   prefix = []
+   while not self._capture._queue.empty():
+       try:
+           prefix.append(self._capture._queue.get_nowait())
+       except asyncio.QueueEmpty:
+           break
+   audio = await self._capture_utterance(prefix_chunks=prefix or None)
+   ```
+3. Test: `cd apps/tui && uv run jarvis-tui`, do 3 PTT cycles.
+4. If Option A doesn't work → **Option B**: refactor PTT signalling to use
+   `asyncio.Queue[str]` (see decision notes above).
+5. Once PTT reliable: test TTS output (download piper model) and openwakeword.
+
+## Risks / surprises
+
+- `faster-whisper` was NOT in the TUI venv despite being in `jarvis-core`'s
+  optional `[audio]` extra — any consumer that needs voice must add it
+  directly or use `jarvis-core[audio]`.
+- `asyncio.Event` is the wrong primitive for ordered press/release signalling.
+  The entire PTT mechanism needs an ordering-aware replacement (Option B).
+- TUI cannot easily be run with `2>/tmp/jarvis.log` redirection (Textual
+  captures stderr). To capture logs, use `--log-file` if Textual supports it,
+  or write a dedicated logging sink to a file from within the app.
+- The pre-warm `asyncio.to_thread(stt._get_model)` accesses a private method.
+  If `WhisperSTTEngine` is refactored, add a public `warm_up()` coroutine.
 
 ## Tests / validation status
 
-- `apps/core`: 434 passed, 3 skipped (no regression)
-- `apps/host-client`: 81 passed (2 new inhibit tests)
-- Voice end-to-end: NOT tested (awaiting audio fix on notebook)
+- `apps/core`: 434 passed, 3 skipped ✅
+- `apps/host-client`: 82 passed ✅
+- Manual smoke (notebook, Python 3.14):
+  - First PTT: ✅ transcribes, Jarvis responds correctly
+  - Second PTT: ❌ "procesando audio…" shown, no response
+  - Typed input: ✅ works fine
+  - TTS voice output: ❌ not tested (piper binary / models missing)
 
 ## Token / time budget used
-
-~1h active. Fixes completed; smoke testing pending.
+~1.5h active.

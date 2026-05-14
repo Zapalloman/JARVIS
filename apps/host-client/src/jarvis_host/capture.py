@@ -175,6 +175,20 @@ class MicCapture:
             except asyncio.QueueEmpty:
                 break
 
+    def pop_buffered(self) -> list[bytes]:
+        """Return and clear all chunks currently in the queue (non-blocking).
+
+        Used by VoiceLoop to retrieve speech that accumulated while processing
+        a previous utterance, so it is not lost when skipping the drain step.
+        """
+        chunks: list[bytes] = []
+        while not self._queue.empty():
+            try:
+                chunks.append(self._queue.get_nowait())
+            except asyncio.QueueEmpty:
+                break
+        return chunks
+
     @property
     def sample_rate(self) -> int:
         """Target sample rate (what the rest of the pipeline sees)."""

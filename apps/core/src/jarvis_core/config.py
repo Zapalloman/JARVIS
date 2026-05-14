@@ -110,6 +110,11 @@ class Settings(BaseSettings):
     )
 
     # ── STT ───────────────────────────────────────────────────────
+    stt_backend: str = Field(
+        default="whisper",
+        validation_alias="JARVIS_STT_BACKEND",
+        description="STT backend: 'whisper' (local faster-whisper) or 'groq' (Groq API).",
+    )
     stt_model_size: str = Field(
         default="small",
         validation_alias="JARVIS_STT_MODEL_SIZE",
@@ -161,6 +166,7 @@ class Settings(BaseSettings):
     )
 
     # ── Cloud providers (optional) ─────────────────────────────────
+    groq_api_key: str | None = Field(default=None, validation_alias="GROQ_API_KEY")
     anthropic_api_key: str | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
     openai_api_key: str | None = Field(default=None, validation_alias="OPENAI_API_KEY")
     openrouter_api_key: str | None = Field(default=None, validation_alias="OPENROUTER_API_KEY")
