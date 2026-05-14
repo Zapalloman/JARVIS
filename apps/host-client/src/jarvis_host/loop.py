@@ -85,6 +85,7 @@ class VoiceLoop:
         text_sink: Callable[[str], Awaitable[None]] | None = None,
         vad_trigger: bool = False,
         vad_threshold: float = 0.02,
+        inhibit_listening: asyncio.Event | None = None,
     ) -> None:
         self._wakeword = wakeword
         self._stt = stt
@@ -102,6 +103,7 @@ class VoiceLoop:
         self._text_sink = text_sink
         self._vad_trigger = vad_trigger
         self._vad_threshold = vad_threshold
+        self._inhibit_listening = inhibit_listening
         self.state = LoopState.LISTENING
         self._wakeword_broken = False
 
@@ -150,6 +152,12 @@ class VoiceLoop:
                     trigger_chunks.clear()
 
             if wake or ptt or vad:
+                # Suppress trigger while TTS is playing to avoid acoustic feedback.
+                if self._inhibit_listening is not None and self._inhibit_listening.is_set():
+                    log.debug("Trigger suppressed (inhibit active — TTS playing)")
+                    vad_streak = 0
+                    trigger_chunks.clear()
+                    continue
                 log.info("Triggered (wake=%s ptt=%s vad=%s)", wake, ptt, vad)
                 self._wakeword.reset()
                 if self._ptt_pressed is not None:

@@ -487,3 +487,110 @@ async def test_text_sink_receives_transcript_and_skips_orchestrator() -> None:
 
     assert received == ["prueba de texto"]
     orch.process_text.assert_not_called()
+
+
+# ── inhibit_listening ─────────────────────────────────────────────────────────
+
+
+async def test_inhibit_suppresses_vad_trigger() -> None:
+    """When inhibit_listening is set, VAD triggers are silently discarded."""
+    received: list[str] = []
+
+    async def _sink(text: str) -> None:
+        received.append(text)
+
+    inhibit = asyncio.Event()
+    inhibit.set()  # inhibit active from the start
+
+    wakeword = MagicMock()
+    wakeword.process_chunk = MagicMock(return_value=False)  # wake never fires
+    wakeword.reset = MagicMock()
+
+    from jarvis_core.stt.base import Transcription
+
+    stt = MagicMock()
+    stt.transcribe = AsyncMock(
+        return_value=Transcription(text="suppressed", segments=[], language="es", duration=1.0)
+    )
+    player = MagicMock()
+    player.play = AsyncMock()
+
+    # All loud chunks — would normally trigger VAD immediately.
+    chunks = [_loud_chunk()] * 30
+    capture = _make_capture(chunks)
+
+    loop = VoiceLoop(
+        wakeword=wakeword,
+        stt=stt,
+        capture=capture,
+        player=player,
+        text_sink=_sink,
+        silence_threshold=0.01,
+        silence_seconds=0.08,
+        max_capture_seconds=2.0,
+        vad_trigger=True,
+        vad_threshold=0.02,
+        inhibit_listening=inhibit,
+    )
+
+    task = asyncio.create_task(loop.run())
+    for _ in range(100):
+        await asyncio.sleep(0)
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+
+    # No transcripts should have reached the sink.
+    assert received == []
+
+
+async def test_inhibit_not_set_does_not_block_trigger() -> None:
+    """An inhibit_listening event that is NOT set has zero effect on normal triggering."""
+    received: list[str] = []
+
+    async def _sink(text: str) -> None:
+        received.append(text)
+
+    inhibit = asyncio.Event()
+    # inhibit is NOT set — should behave exactly like no inhibit
+
+    wakeword = MagicMock()
+    wakeword.process_chunk = MagicMock(return_value=False)
+    wakeword.reset = MagicMock()
+
+    from jarvis_core.stt.base import Transcription
+
+    stt = MagicMock()
+    stt.transcribe = AsyncMock(
+        return_value=Transcription(text="hola", segments=[], language="es", duration=1.0)
+    )
+    player = MagicMock()
+    player.play = AsyncMock()
+
+    n_silence = 25
+    chunks = [_loud_chunk()] * 10 + [_silence_chunk()] * n_silence
+    capture = _make_capture(chunks)
+
+    loop = VoiceLoop(
+        wakeword=wakeword,
+        stt=stt,
+        capture=capture,
+        player=player,
+        text_sink=_sink,
+        silence_threshold=0.01,
+        silence_seconds=0.08,
+        max_capture_seconds=2.0,
+        vad_trigger=True,
+        vad_threshold=0.02,
+        inhibit_listening=inhibit,
+    )
+
+    task = asyncio.create_task(loop.run())
+    for _ in range(100):
+        await asyncio.sleep(0)
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+
+    # VAD should have fired since inhibit was never set.
+    assert received == ["hola"]
