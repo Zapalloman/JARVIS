@@ -50,11 +50,37 @@ Also from the previous session (landed in this commit):
 
 ### 2. Continuous voice mode (VAD-triggered, no PTT)
 
-**TODO in next step of this session** — not yet committed.
+**What**: `ctrl+v` (or `f5`) now activates a mode where speech is detected
+automatically via VAD — the user just talks naturally, 1.5s silence sends the
+utterance. No pressing required after the initial activation.
+
+**Changes**:
+- `VoiceController.start(continuous=True)` forces `vad_trigger=True` regardless
+  of whether openwakeword is working. Thresholds: RMS 0.02, confirm streak 3.
+- `_boot_voice(continuous=True)` in TUI passes through the flag.
+- `action_toggle_voice` now boots continuous mode; PTT (ctrl+space) still works
+  as an additional trigger.
+- `ctrl+v` added to BINDINGS (was missing — only f5 existed before).
+- Status bar updated: shows "ctrl+v voz continua".
+
+**Commit**: `76d37bb`
 
 ### 3. TTS audio output
 
-**TODO in next step of this session** — not yet committed.
+**What**: Jarvis now speaks responses aloud via Microsoft EdgeTTS (free,
+no API key, ~300-600ms latency, high quality neural voices).
+
+**New file**: `apps/core/src/jarvis_core/tts/edge_tts_engine.py`
+- Uses `edge-tts>=7` → streams from Microsoft's neural TTS service.
+- Voice: `es-ES-ElviraNeural` (Spanish), `en-US-JennyNeural` (English), etc.
+- Converts MP3→WAV via `ffmpeg` subprocess (requires ffmpeg in PATH).
+
+**voice.py updated**: tries Piper first (local, if models present), then
+falls back to EdgeTTS automatically.
+
+**Dependency**: `edge-tts` added to `apps/tui/pyproject.toml`.
+
+**Commit**: `76d37bb`
 
 ## Decisions taken in this session
 
@@ -70,11 +96,11 @@ Also from the previous session (landed in this commit):
 ## What is NOT done (carry-over)
 
 - `openwakeword` blocked on Python 3.14 — still no wake-word support.
-- Continuous voice mode (VAD without PTT) — needs `vad_trigger=True` even
-  without wake word; requires adjusting `voice.py`.
-- TTS output — piper models still missing from `data/tts_models/`.
-  Likely need cloud TTS (gTTS/OpenAI) or model download script.
-- `ctrl+v` not in BINDINGS (docstring says it is, but actual binding is `f5`).
+- VAD sensitivity not tuned per-device — defaults (RMS 0.02, streak 3) may
+  trigger on loud fans or AC. If false triggers occur, increase `vad_threshold`
+  via a future `.env` variable.
+- Continuous mode doesn't show a "listening" visual cue between utterances
+  (only shows during CAPTURING). Low priority.
 - Phase 3d (productivity connectors) deferred.
 - Phases 4, 5 not started.
 
@@ -86,11 +112,12 @@ Also from the previous session (landed in this commit):
    cd apps/tui && uv run jarvis-tui
    ```
    `ctrl+space` → speak → `ctrl+space` → repeat 3+ times.
-3. **Continuous voice mode**: Set `vad_trigger=True` regardless of wake-word
-   in `apps/tui/src/jarvis_tui/voice.py` line ~168. Add a new action
-   `action_toggle_continuous_voice` to the TUI.
-4. **TTS**: Add `gTTS` engine to `apps/core/src/jarvis_core/tts/gtts_engine.py`,
-   add it as fallback in `apps/tui/src/jarvis_tui/voice.py` when piper unavailable.
+3. **Test continuous mode**: Press `ctrl+v` → speaks naturally → should capture
+   after 1.5s silence → Jarvis responds aloud via EdgeTTS.
+   Watch for: false VAD triggers from ambient noise (raise `vad_threshold` in
+   `VoiceController.start()` if needed).
+4. **Test TTS**: After a voice utterance, Jarvis should speak the reply.
+   Check log for "TTS: EdgeTTS" at startup. If silent, look for ffmpeg errors.
 
 ## Risks / surprises
 
@@ -109,3 +136,5 @@ Also from the previous session (landed in this commit):
 - `apps/host-client`: 83 passed ✅ (not re-run this session, unchanged)
 - `apps/tui`: 20 passed ✅
 - Manual smoke: PTT 1 ✓, PTT 2 ✓, PTT 3+ ✓ (confirmed by user this session)
+- Continuous VAD mode: NOT YET TESTED (implemented this session)
+- EdgeTTS audio output: NOT YET TESTED (implemented this session)
