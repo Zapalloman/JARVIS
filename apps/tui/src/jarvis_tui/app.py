@@ -13,8 +13,8 @@ Keybindings:
   ctrl+l            clear conversation context
   ctrl+r            toggle log drawer
   ctrl+y            copy last assistant response to clipboard
-  ctrl+v            toggle voice mode (wake word + STT + TTS)
-  ctrl+space        push-to-talk (hold while speaking, release to send)
+  ctrl+v / f5       toggle continuous voice mode (VAD — habla, pausa, responde)
+  ctrl+space        push-to-talk (presiona para grabar, presiona de nuevo para enviar)
   enter             send message
 """
 
@@ -124,7 +124,7 @@ class StatusBar(Static):
         "[dim]ctrl+l[/dim] limpiar  "
         "[dim]ctrl+r[/dim] log  "
         "[dim]ctrl+y[/dim] copiar  "
-        "[dim]f5[/dim] voz  "
+        "[dim]ctrl+v[/dim] voz continua  "
         "[dim]ctrl+space[/dim] PTT"
     )
 
@@ -237,6 +237,7 @@ class JarvisApp(App[None]):
         ("ctrl+l", "clear_context", "Limpiar"),
         ("ctrl+r", "toggle_log", "Log"),
         ("ctrl+y", "copy_last", "Copiar"),
+        ("ctrl+v", "toggle_voice", "Voz"),
         ("f5", "toggle_voice", "Voz"),
         ("ctrl+space", "ptt_toggle", "PTT"),
     ]
@@ -409,16 +410,22 @@ class JarvisApp(App[None]):
             self.query_one("#voice-indicator", VoiceIndicator).set_voice_state(state)
 
     @work(exclusive=False, thread=False)
-    async def _boot_voice(self, auto_ptt: bool = False) -> None:
+    async def _boot_voice(self, auto_ptt: bool = False, continuous: bool = False) -> None:
         log_w = self.query_one("#log-drawer", LogDrawer)
         log_w.push("iniciando modo voz…")
         self._voice = VoiceController()
-        ok, msg = await self._voice.start()
+        ok, msg = await self._voice.start(continuous=continuous)
         if ok:
-            log_w.push(
-                "modo voz activo — habla naturalmente, Jarvis te escucha",
-                highlight=True,
-            )
+            if continuous:
+                log_w.push(
+                    "modo voz continuo — habla naturalmente, pausa para enviar",
+                    highlight=True,
+                )
+            else:
+                log_w.push(
+                    "modo voz activo — habla naturalmente, Jarvis te escucha",
+                    highlight=True,
+                )
             # Use ensure_future so Textual's worker system cannot cancel the watcher.
             self._voice_watcher_task = asyncio.ensure_future(self._run_voice_watcher())
             if auto_ptt:
@@ -572,7 +579,7 @@ class JarvisApp(App[None]):
             self.query_one("#log-drawer", LogDrawer).push("respuesta copiada al portapapeles")
 
     async def action_toggle_voice(self) -> None:
-        """Toggle hands-free voice conversation mode."""
+        """Toggle continuous voice mode (VAD-triggered, no PTT needed)."""
         if self._voice is not None and self._voice.running:
             self._voice.stop()
             self._voice = None
@@ -582,7 +589,7 @@ class JarvisApp(App[None]):
                 self._voice_watcher_task = None
             self.query_one("#log-drawer", LogDrawer).push("modo voz desactivado")
         else:
-            self._boot_voice()
+            self._boot_voice(continuous=True)
 
     async def action_ptt_toggle(self) -> None:
         """Push-to-talk: press once to start, press again to stop."""
