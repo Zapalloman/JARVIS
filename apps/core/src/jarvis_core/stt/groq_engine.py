@@ -39,42 +39,25 @@ class GroqSTTEngine(STTEngine):
         kwargs: dict[str, object] = {
             "model": _MODEL,
             "file": ("audio.wav", io.BytesIO(audio), "audio/wav"),
-            "response_format": "verbose_json",
+            # Use plain "json" — verbose_json returns a raw dict in groq SDK 1.x
+            # and the typed TranscriptionVerbose is not reliably populated.
         }
         if language:
             kwargs["language"] = language
 
         resp = await client.audio.transcriptions.create(**kwargs)  # type: ignore[arg-type]
 
-        detected_lang: str = getattr(resp, "language", None) or language or "es"
-        duration: float = float(getattr(resp, "duration", 0.0) or 0.0)
+        # SDK 1.x returns a Transcription object with just .text for json format.
+        # Handle both object and dict defensively.
+        if isinstance(resp, dict):
+            text = str(resp.get("text", "")).strip()
+        else:
+            text = str(getattr(resp, "text", "") or "").strip()
 
-        raw_segs = getattr(resp, "segments", None) or []
-        segments = [
-            TranscriptionSegment(
-                text=seg.text.strip(),
-                start=float(seg.start),
-                end=float(seg.end),
-                language=detected_lang,
-            )
-            for seg in raw_segs
-        ]
-        if not segments:
-            segments = [
-                TranscriptionSegment(
-                    text=resp.text.strip(),
-                    start=0.0,
-                    end=duration,
-                    language=detected_lang,
-                )
-            ]
+        detected_lang = language or "es"
+        segments = [TranscriptionSegment(text=text, start=0.0, end=0.0, language=detected_lang)]
 
-        return Transcription(
-            text=resp.text.strip(),
-            segments=segments,
-            language=detected_lang,
-            duration=duration,
-        )
+        return Transcription(text=text, segments=segments, language=detected_lang, duration=0.0)
 
     @property
     def is_available(self) -> bool:

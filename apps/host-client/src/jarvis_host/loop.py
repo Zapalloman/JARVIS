@@ -225,8 +225,11 @@ class VoiceLoop:
         if raw_pcm:
             arr = np.frombuffer(raw_pcm, dtype=np.int16).astype(np.float32) / 32_768.0
             energy = float(np.sqrt(np.mean(arr**2)))
+            log.info("Audio energy: %.4f (threshold %.4f)", energy, self._silence_threshold)
             if energy < self._silence_threshold:
-                log.info("Captured audio is silence (energy=%.4f) — skipping STT", energy)
+                log.info("Captured audio is silence — skipping STT")
+                if self._text_sink is not None:
+                    await self._text_sink("__status__:warn:audio silencioso (sin voz detectada)")
                 return
 
         await self._handle_utterance(audio)
@@ -251,7 +254,9 @@ class VoiceLoop:
                 try:
                     evt = self._ptt_events.get_nowait()
                     if evt == "release":
-                        log.debug("PTT released (pre-read) — ending capture")
+                        # Drain any remaining audio so fast speech isn't truncated.
+                        chunks.extend(self._capture.pop_buffered())
+                        log.debug("PTT released (pre-read) — ending capture (%d total chunks)", len(chunks))
                         break
                     # discard stale "press" tokens that arrive during CAPTURING
                 except asyncio.QueueEmpty:
@@ -265,7 +270,9 @@ class VoiceLoop:
                 try:
                     evt = self._ptt_events.get_nowait()
                     if evt == "release":
-                        log.debug("PTT released — ending capture")
+                        # Drain any remaining audio so fast speech isn't truncated.
+                        chunks.extend(self._capture.pop_buffered())
+                        log.debug("PTT released — ending capture (%d total chunks)", len(chunks))
                         break
                     # discard stale "press" tokens that arrive during CAPTURING
                 except asyncio.QueueEmpty:
@@ -308,13 +315,17 @@ class VoiceLoop:
         # STT.
         try:
             transcription = await self._stt.transcribe(wav)
-        except Exception:
+        except Exception as exc:
             log.exception("STT failed — dropping utterance")
+            if self._text_sink is not None:
+                await self._text_sink(f"__status__:error:STT falló: {exc}")
             return
 
         text = transcription.text.strip()
         if not text:
-            log.debug("Empty transcription — skipping")
+            log.info("Empty transcription — skipping")
+            if self._text_sink is not None:
+                await self._text_sink("__status__:warn:sin transcripción (Groq devolvió vacío)")
             return
         log.info("Transcribed: %r", text)
 

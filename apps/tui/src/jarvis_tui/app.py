@@ -261,6 +261,7 @@ class JarvisApp(App[None]):
         self._bg_tasks: set[asyncio.Task[Any]] = set()
         self._voice: VoiceController | None = None
         self._ptt_active: bool = False
+        self._voice_watcher_task: asyncio.Task[None] | None = None
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
@@ -418,7 +419,8 @@ class JarvisApp(App[None]):
                 "modo voz activo — habla naturalmente, Jarvis te escucha",
                 highlight=True,
             )
-            self._start_voice_watcher()
+            # Use ensure_future so Textual's worker system cannot cancel the watcher.
+            self._voice_watcher_task = asyncio.ensure_future(self._run_voice_watcher())
             if auto_ptt:
                 # Small delay for the loop to start listening.
                 await asyncio.sleep(0.2)
@@ -429,36 +431,30 @@ class JarvisApp(App[None]):
             log_w.push(f"voz no disponible: {msg}")
             self._voice = None
 
-    @work(thread=False)
-    async def _start_voice_watcher(self) -> None:
-        """Read transcripts from voice queue and process them as user messages."""
-        assert self._voice is not None
+    async def _run_voice_watcher(self) -> None:
+        """Read transcripts from voice queue and forward to _send_message.
+
+        Runs as a plain asyncio Task (not a Textual worker) so Textual's
+        exclusive-worker cancellation logic cannot kill it accidentally.
+        """
         import logging as _logging
 
         _log = _logging.getLogger("jarvis_tui.voice_watcher")
         try:
+            assert self._voice is not None
             while True:
                 _log.debug("Waiting for transcript...")
                 text = await self._voice.text_queue.get()
                 _log.info("Got transcript: %r", text[:60])
-                # Wait for any in-progress message to finish (with timeout).
-                try:
-                    await asyncio.wait_for(self._idle.wait(), timeout=60.0)
-                except TimeoutError:
-                    _log.warning("Idle wait timed out — forcing continue")
-                    self._processing = False
-                    self._idle.set()
+                if text.startswith("__status__:"):
+                    payload = text[len("__status__:"):]
+                    kind, _, msg = payload.partition(":")
+                    prefix = "❌" if kind == "error" else "⚠️"
+                    self.query_one("#log-drawer", LogDrawer).push(f"{prefix} voz: {msg}")
+                    continue
                 self._send_message(text, _play_tts=True)
-                # Wait for _send_message to finish.
-                await asyncio.sleep(0.1)
-                try:
-                    await asyncio.wait_for(self._idle.wait(), timeout=120.0)
-                except TimeoutError:
-                    _log.warning("Send message timed out — forcing continue")
-                    self._processing = False
-                    self._idle.set()
         except asyncio.CancelledError:
-            pass
+            _log.info("Voice watcher cancelled (voice stopped)")
         except Exception:
             _log.exception("Voice watcher crashed")
 
@@ -581,6 +577,9 @@ class JarvisApp(App[None]):
             self._voice.stop()
             self._voice = None
             self._ptt_active = False
+            if self._voice_watcher_task is not None:
+                self._voice_watcher_task.cancel()
+                self._voice_watcher_task = None
             self.query_one("#log-drawer", LogDrawer).push("modo voz desactivado")
         else:
             self._boot_voice()
