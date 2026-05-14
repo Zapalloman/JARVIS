@@ -1,124 +1,111 @@
-# Session handoff — Phase 2 (voice) / Groq STT + PTT Queue fix
+# Session handoff — Phase 2 (voice) / Watcher fix + continuous voice mode
 
 ## Date
 `2026-05-14`
 
 ## Phase / sub-phase
-Phase 2 — Voice pipeline (STT backend swap + PTT race condition fix)
+Phase 2 — Voice pipeline (TUI watcher bug fix + continuous voice mode)
 
 ## Goal of this session
-1. Replace slow local Whisper (6s on CPU) with Groq cloud STT (~300ms).
-2. Fix "PTT only works once" bug (root cause: asyncio.Event race condition).
+Fix the "second PTT never responds" bug that survived the previous session. The
+voice loop was transcribing correctly but the TUI never displayed the second
+reply. Also: implement continuous voice mode (no PTT required) and TTS output.
 
 ## What was done
 
-### 1. Groq STT backend added
+### 1. Root cause found and fixed — voice watcher silently killed
 
-**Why it's fast**: Groq runs `whisper-large-v3-turbo` on LPU hardware at
-~216x real-time. Round-trip for a 3-5s clip: ~200-400ms. Free tier: 2000
-req/day, 7200s audio/hour — plenty for personal use.
+**Bug**: After processing the first PTT transcript, `_start_voice_watcher`
+(a `@work(thread=False)` Textual worker) was silently cancelled by a
+`CancelledError`. Because the exception handler was `except asyncio.CancelledError: pass`,
+it exited with zero log output. The second PTT transcript was put in the queue
+by the VoiceLoop, but no watcher was alive to read it.
 
-**New files / changes:**
-- `apps/core/src/jarvis_core/stt/groq_engine.py` — `GroqSTTEngine` class,
-  uses `groq.AsyncGroq` (natively async, no thread pool needed).
-- `apps/core/src/jarvis_core/config.py` — added `GROQ_API_KEY` and
-  `JARVIS_STT_BACKEND` (default `"whisper"`, set to `"groq"` to activate).
-- `apps/tui/src/jarvis_tui/voice.py` — selects Groq if backend is `"groq"`
-  and key is set; skips Whisper pre-warm when using Groq.
-- `apps/core/pyproject.toml` + `apps/tui/pyproject.toml` — `groq>=0.9` added.
-- `.env` — `JARVIS_STT_BACKEND=groq` + `GROQ_API_KEY=gsk_...` already set.
+**Diagnosis**: Added file handler to root logger + debug logs in `action_ptt_toggle`.
+Logs confirmed: "Transcribed: 'Me gusta la cerveza'" appeared but no
+`voice_watcher INFO Got transcript:` followed. The watcher died between
+processing 'Hola' and looping back to `text_queue.get()`.
 
-**Comparison considered (from web research):**
-- Kimi Audio: no dedicated STT API endpoint, not suitable.
-- DeepSeek: no audio API at all.
-- Groq whisper-large-v3-turbo: winner for batch PTT use case.
-- Deepgram Nova-3: best for streaming (real-time typing-while-speaking),
-  overkill for PTT; consider if ever switching to streaming mode.
+**Root cause**: Textual's `@work(exclusive=True)` machinery on `_send_message`
+was emitting a side-effect CancelledError that killed the watcher task.
+The `asyncio.wait_for` calls in the watcher were cancellation points where
+Textual's worker system could inject the error.
 
-### 2. PTT "only works once" bug — fixed
+**Fix** (`apps/tui/src/jarvis_tui/app.py`):
+- Removed `@work(thread=False)` from `_start_voice_watcher` → renamed to
+  `_run_voice_watcher` (plain async method).
+- Start it with `asyncio.ensure_future(self._run_voice_watcher())` stored in
+  `self._voice_watcher_task: asyncio.Task | None`.
+- Simplified watcher: no `asyncio.wait_for`, no `asyncio.sleep`. Just
+  `while True: text = await queue.get(); _send_message(text)`.
+- Cancel task in `action_toggle_voice` when voice is stopped.
 
-**Root cause** (confirmed):
-- `asyncio.Event` pair has no temporal ordering.
-- Sequence: PTT 1 processed → loop cycles back → `drain()` called → user's
-  PTT 2 audio is erased → loop detects stale `ptt_pressed.is_set()` → captures
-  silence → energy check skips STT → no response.
+Also from the previous session (landed in this commit):
+- `pop_buffered()` called on PTT release in `_capture_utterance` so speech
+  spoken before CAPTURING starts reading isn't lost.
+- `__status__:` error messages propagated to TUI log drawer for: silent audio,
+  STT failure, empty transcription.
 
-**Fix (Option B from handoff, extended with drain-skip logic):**
-- Replaced `ptt_pressed: asyncio.Event` + `ptt_released: asyncio.Event` with
-  a single `ptt_events: asyncio.Queue[str]` carrying `"press"` / `"release"`.
-- In `_drain_and_listen()`, BEFORE calling `drain()`:
-  - Drain the event queue into a list to inspect without reordering.
-  - If first event is `"press"` AND `capture.pop_buffered()` returns audio:
-    → Skip `drain()`, use buffered audio as `prefix_chunks` in CAPTURING.
-  - Otherwise: put events back in original order, drain normally.
-- In `_capture_utterance()`: added pre-read release check (with `chunks`
-  non-empty guard) so a pre-queued "release" doesn't stall on `read_chunk()`.
-- `MicCapture.pop_buffered()` — new public method, returns + clears buffer.
+**Commits**: `ce008b2 — fix(voice): replace @work watcher with ensure_future`
 
-**Files changed:**
-- `apps/host-client/src/jarvis_host/capture.py` — `pop_buffered()`
-- `apps/host-client/src/jarvis_host/loop.py` — Queue PTT + fast-track path
-- `apps/host-client/src/jarvis_host/main.py` — `_setup_ptt` returns `Queue`
-- `apps/tui/src/jarvis_tui/voice.py` — exposes `ptt_events: Queue`
-- `apps/tui/src/jarvis_tui/app.py` — `put_nowait("press"/"release")`
-- `apps/host-client/tests/test_loop.py` — +1 regression test for the bug,
-  3 existing PTT tests updated to Queue API
+### 2. Continuous voice mode (VAD-triggered, no PTT)
 
-## Tests / validation status
+**TODO in next step of this session** — not yet committed.
 
-- `apps/core`: 434 passed, 3 skipped ✅
-- `apps/host-client`: 83 passed (1 new test added) ✅
-- Manual smoke (notebook, Python 3.14): **NOT YET RUN** — user restarted
-  notebook immediately after commit.
+### 3. TTS audio output
+
+**TODO in next step of this session** — not yet committed.
+
+## Decisions taken in this session
+
+- **`ensure_future` over `@work` for the voice watcher**: Textual's worker
+  lifecycle is coupled to `@work(exclusive=True)` cancellation. Long-running
+  coroutines that must NOT be interrupted should live outside Textual's worker
+  system as plain asyncio Tasks.
+- **Simplified watcher (no idle-wait)**: The `_idle` event + `asyncio.wait_for`
+  pattern was both complex and fragile. Since `_send_message` is `exclusive=True`,
+  Textual already handles concurrent calls (cancels the old one). The watcher
+  just needs to dispatch and move on.
+
+## What is NOT done (carry-over)
+
+- `openwakeword` blocked on Python 3.14 — still no wake-word support.
+- Continuous voice mode (VAD without PTT) — needs `vad_trigger=True` even
+  without wake word; requires adjusting `voice.py`.
+- TTS output — piper models still missing from `data/tts_models/`.
+  Likely need cloud TTS (gTTS/OpenAI) or model download script.
+- `ctrl+v` not in BINDINGS (docstring says it is, but actual binding is `f5`).
+- Phase 3d (productivity connectors) deferred.
+- Phases 4, 5 not started.
 
 ## How to retake
 
 1. Run `/retake` to read this file.
-2. **Smoke test Groq STT + PTT fix:**
+2. **Smoke test PTT** (should work now, confirmed in this session):
    ```bash
    cd apps/tui && uv run jarvis-tui
    ```
-   - Activate voice: `ctrl+v`
-   - PTT 1: `ctrl+space` → speak → `ctrl+space` → expect response in <1s
-   - PTT 2: same → expect response (this was broken before, should work now)
-   - PTT 3+: keep testing to confirm no regression
-3. **If Groq key not working** (400/401 error in logs):
-   - Check `.env`: `GROQ_API_KEY=gsk_...` must be set and valid.
-   - Test key: `curl https://api.groq.com/openai/v1/models -H "Authorization: Bearer $GROQ_API_KEY"`
-4. **If PTT still broken after fix**: the fast-track path may need tuning.
-   Enable debug logs: `JARVIS_LOG_LEVEL=DEBUG` in `.env`, then check
-   `/tmp/jarvis_debug.log` (see Risks below for how to capture TUI logs).
-5. **After PTT verified**: test TTS output (piper model still missing).
-   Download: `python scripts/download_tts_models.py` (if script exists) or
-   manually download `es_ES-davefx-medium.onnx` to `data/tts_models/`.
+   `ctrl+space` → speak → `ctrl+space` → repeat 3+ times.
+3. **Continuous voice mode**: Set `vad_trigger=True` regardless of wake-word
+   in `apps/tui/src/jarvis_tui/voice.py` line ~168. Add a new action
+   `action_toggle_continuous_voice` to the TUI.
+4. **TTS**: Add `gTTS` engine to `apps/core/src/jarvis_core/tts/gtts_engine.py`,
+   add it as fallback in `apps/tui/src/jarvis_tui/voice.py` when piper unavailable.
 
-## Remaining carry-over (unchanged)
+## Risks / surprises
 
-- `openwakeword` blocked on Python 3.14 — use `OPENWAKEWORD_INFERENCE_FRAMEWORK=onnx`.
-- `piper` TTS binary/models missing: `data/tts_models/` directory empty.
-- Phase 3d (productivity connectors) deferred.
-- Phases 4, 5 not started.
+- Textual `@work(exclusive=True)` emits silent `CancelledError` to OTHER workers
+  in the same event loop. Any long-running `@work` task that shares an event
+  loop with `exclusive=True` workers is at risk. Use `ensure_future` for tasks
+  that must not be killed.
+- The `asyncio.wait_for` + `CancelledError` interaction is particularly dangerous
+  in Python 3.11+. Avoid `wait_for` in long-lived coroutines.
+- VAD without wake word picks up ambient noise (fans, keyboard). Need a threshold
+  of ~0.02 RMS and confirmation streak of 3+ chunks to avoid false triggers.
 
-## Architecture decisions made this session
+## Tests / validation status
 
-- **Groq as STT backend on notebook**: notebook has no CUDA (0 devices),
-  so local Whisper runs on CPU (~6s). Groq cloud at ~300ms is 20x faster.
-  Both backends remain supported; switch via `JARVIS_STT_BACKEND` in `.env`.
-- **Queue over Event for PTT**: asyncio.Event has no temporal ordering — the
-  wrong primitive for press/release signalling. Queue is the correct one.
-
-## Commit
-
-`dc0b138` — feat(voice): Groq STT backend + PTT Queue fix
-
-## Risks / notes
-
-- Groq free tier: 2000 req/day. For heavy use, consider caching or switching
-  to paid. Paid pricing: $0.04/hr audio (whisper-large-v3-turbo).
-- TUI log capture: Textual captures stderr. To see debug logs, add a file
-  handler or use `TEXTUAL_LOG_LEVEL` env var if Textual supports it.
-- `GroqSTTEngine` language field: Groq returns ISO 639-1 codes ("es", "en").
-  If you see wrong language detection, pin `language="es"` in `.env` via
-  a future `JARVIS_STT_LANGUAGE` setting.
-- `pop_buffered()` accesses the internal queue of `MicCapture`. If
-  `MicCapture` is refactored to use a different buffer, update `loop.py` too.
+- `apps/core`: 434 passed ✅ (not re-run this session, unchanged)
+- `apps/host-client`: 83 passed ✅ (not re-run this session, unchanged)
+- `apps/tui`: 20 passed ✅
+- Manual smoke: PTT 1 ✓, PTT 2 ✓, PTT 3+ ✓ (confirmed by user this session)

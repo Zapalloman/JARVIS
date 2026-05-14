@@ -70,8 +70,12 @@ class VoiceController:
     def text_queue(self) -> asyncio.Queue[str]:
         return self._queue
 
-    async def start(self) -> tuple[bool, str]:
+    async def start(self, *, continuous: bool = False) -> tuple[bool, str]:
         """Initialise all voice components and start the loop.
+
+        Args:
+            continuous: When True, enable VAD-triggered capture without needing PTT.
+                        Speech is detected automatically; silence ends the utterance.
 
         Returns (True, version_info) on success or (False, error_message) on failure.
         Components that are optional (TTS, wake-word) degrade gracefully — the loop
@@ -131,19 +135,30 @@ class VoiceController:
 
             wakeword = _NeverFires()
 
-        # Import TTS (optional — voice input still works without it).
+        # Import TTS — try Piper first (local, best quality), then EdgeTTS (cloud, free).
         try:
             from jarvis_core.config import get_settings
             from jarvis_core.tts.piper import PiperTTSEngine
 
             settings = get_settings()
             tts_dir = settings.data_dir / "tts_models"
-            if tts_dir.exists():
+            if tts_dir.exists() and any(tts_dir.iterdir()):
                 self._tts = PiperTTSEngine(models_dir=tts_dir)
+                log.info("TTS: Piper (local)")
             else:
-                log.warning("TTS models dir %s not found — voice output disabled", tts_dir)
-        except Exception as exc:
-            log.warning("TTS no disponible (%s) — sin voz de respuesta", exc)
+                raise RuntimeError("Piper models not found")
+        except Exception:
+            try:
+                from jarvis_core.tts.edge_tts_engine import EdgeTTSEngine
+
+                engine = EdgeTTSEngine()
+                if engine.is_available:
+                    self._tts = engine
+                    log.info("TTS: EdgeTTS (Microsoft neural, cloud)")
+                else:
+                    log.warning("TTS: EdgeTTS requires ffmpeg — voice output disabled")
+            except Exception as exc:
+                log.warning("TTS no disponible (%s) — sin voz de respuesta", exc)
 
         # Read audio device config from .env (JARVIS_MIC_DEVICE, etc.)
         try:
@@ -163,9 +178,9 @@ class VoiceController:
         # PTT event queue exposed so the TUI can signal press/release in order.
         self.ptt_events: asyncio.Queue[str] = asyncio.Queue()
 
-        # VAD auto-trigger only makes sense when wake-word is working.
-        # In PTT-only mode it causes spurious captures of ambient noise.
-        vad_trigger = wakeword.is_available
+        # VAD: enabled in continuous mode or when wake-word is working.
+        # In pure PTT mode, VAD is disabled to avoid ambient noise triggers.
+        vad_trigger = continuous or wakeword.is_available
 
         self._loop_obj = VoiceLoop(
             wakeword=wakeword,
