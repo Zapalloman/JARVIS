@@ -1,27 +1,41 @@
 # Jarvis LLM provider registry — active config
 #
-# Primary providers via OpenRouter (single endpoint, many models).
-# Fallback: Ollama local when cloud is unreachable.
+# Primary: Groq LPU (sub-200ms TTFT — ideal for voice conversation).
+# Fallbacks: OpenRouter (DeepSeek/Kimi) when Groq is down; Ollama for offline/biometric.
 
 providers:
-  # Fast everyday chat — DeepSeek V4 Flash via OpenRouter
+  # Conversation default — Groq LPU. Sub-200ms TTFT, ideal for voice.
+  groq-fast:
+    kind: openai_compatible
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    default_model: llama-3.3-70b-versatile
+
+  # Hard reasoning on Groq — Kimi K2 hosted on LPU (fast + high quality).
+  groq-kimi:
+    kind: openai_compatible
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    default_model: moonshotai/kimi-k2-instruct-0905
+
+  # Fast everyday chat — DeepSeek V4 Flash via OpenRouter (fallback).
   deepseek-flash:
     kind: openai_compatible
     base_url: https://openrouter.ai/api/v1
     api_key_env: OPENROUTER_API_KEY
     default_model: deepseek/deepseek-v4-flash
 
-  # Reasoning + coding — Kimi K2.6 via OpenRouter
+  # Reasoning + coding — Kimi K2.6 via OpenRouter (fallback).
   kimi-k2:
     kind: openai_compatible
     base_url: https://openrouter.ai/api/v1
     api_key_env: OPENROUTER_API_KEY
     default_model: moonshotai/kimi-k2.6
 
-  # Local fallback (no internet / biometric data)
+  # Local fallback (no internet / biometric data).
   ollama-local:
     kind: ollama
     base_url: http://localhost:11434
     default_model: qwen2.5:3b
 
-default: deepseek-flash
+default: groq-fast

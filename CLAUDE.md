@@ -29,7 +29,7 @@ Lee `docs/decisions/` para el detalle. En síntesis:
 - **D6** PWA primero (usuario tiene iOS).
 - **D7** Topología de Nodos: Hub (PC) + nodos (móvil, Raspberry, USB-extender).
 - **D8** systemd user service para auto-arranque.
-- **D9** Personalidad mayordomo MCU + modismos chilenos/anglosajones.
+- **D9** Personalidad mayordomo MCU, español neutro (sin modismos regionales), respuestas breves por defecto.
 - **D10** Open source MIT, datos del usuario fuera del repo.
 - **D11** Anti-prompt-injection transversal en todas las fases.
 

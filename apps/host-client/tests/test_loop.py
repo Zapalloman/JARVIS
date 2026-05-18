@@ -493,7 +493,9 @@ class TestVoiceLoopStateTransitions:
             wakeword=wakeword,
             stt=MagicMock(
                 transcribe=AsyncMock(
-                    return_value=Transcription(text="hola", segments=[], language="es", duration=1.0)
+                    return_value=Transcription(
+                        text="hola", segments=[], language="es", duration=1.0
+                    )
                 )
             ),
             tts=MagicMock(synthesize=AsyncMock(return_value=_make_wav())),
@@ -604,31 +606,33 @@ async def test_text_sink_receives_transcript_and_skips_orchestrator() -> None:
 # ── inhibit_listening ─────────────────────────────────────────────────────────
 
 
-async def test_inhibit_suppresses_vad_trigger() -> None:
-    """When inhibit_listening is set, VAD triggers are silently discarded."""
+async def test_inhibit_raises_threshold_but_loud_speech_barges_in() -> None:
+    """When inhibit_listening is set (TTS playing), the VAD threshold is
+    raised 3x so quiet leakage cannot trigger — but deliberate, loud user
+    speech still does (barge-in semantics).
+    """
     received: list[str] = []
 
     async def _sink(text: str) -> None:
         received.append(text)
 
     inhibit = asyncio.Event()
-    inhibit.set()  # inhibit active from the start
+    inhibit.set()
 
     wakeword = MagicMock()
-    wakeword.process_chunk = MagicMock(return_value=False)  # wake never fires
+    wakeword.process_chunk = MagicMock(return_value=False)
     wakeword.reset = MagicMock()
 
     from jarvis_core.stt.base import Transcription
 
     stt = MagicMock()
     stt.transcribe = AsyncMock(
-        return_value=Transcription(text="suppressed", segments=[], language="es", duration=1.0)
+        return_value=Transcription(text="barge-in", segments=[], language="es", duration=1.0)
     )
     player = MagicMock()
     player.play = AsyncMock()
 
-    # All loud chunks — would normally trigger VAD immediately.
-    chunks = [_loud_chunk()] * 30
+    chunks = [_loud_chunk()] * 30  # RMS ≈ 0.49 — easily above 3x threshold.
     capture = _make_capture(chunks)
 
     loop = VoiceLoop(
@@ -652,7 +656,60 @@ async def test_inhibit_suppresses_vad_trigger() -> None:
     with contextlib.suppress(asyncio.CancelledError):
         await task
 
-    # No transcripts should have reached the sink.
+    # Loud speech during inhibit still reaches the sink (barge-in).
+    assert received == ["barge-in"]
+
+
+async def test_inhibit_blocks_quiet_leakage() -> None:
+    """Quiet audio just above the normal threshold (but below 3x) should NOT
+    trigger while inhibit_listening is set — that is the acoustic-feedback
+    rejection.
+    """
+    received: list[str] = []
+
+    async def _sink(text: str) -> None:
+        received.append(text)
+
+    inhibit = asyncio.Event()
+    inhibit.set()
+
+    wakeword = MagicMock()
+    wakeword.process_chunk = MagicMock(return_value=False)
+    wakeword.reset = MagicMock()
+
+    stt = MagicMock()
+    stt.transcribe = AsyncMock()
+    player = MagicMock()
+    player.play = AsyncMock()
+
+    # Amplitude 1000 → RMS ≈ 0.031: above normal 0.02 threshold, below the
+    # raised 0.06 barge-in threshold. Simulates TTS leaking back into the mic.
+    n = 1_280
+    leaky = struct.pack(f"<{n}h", *([1000] * n))
+    chunks = [leaky] * 50
+    capture = _make_capture(chunks)
+
+    loop = VoiceLoop(
+        wakeword=wakeword,
+        stt=stt,
+        capture=capture,
+        player=player,
+        text_sink=_sink,
+        silence_threshold=0.01,
+        silence_seconds=0.08,
+        max_capture_seconds=2.0,
+        vad_trigger=True,
+        vad_threshold=0.02,
+        inhibit_listening=inhibit,
+    )
+
+    task = asyncio.create_task(loop.run())
+    for _ in range(150):
+        await asyncio.sleep(0)
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+
     assert received == []
 
 

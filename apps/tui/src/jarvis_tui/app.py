@@ -32,7 +32,7 @@ from textual.binding import BindingType
 from textual.reactive import reactive
 from textual.widgets import Input, Label, Static
 
-from jarvis_tui.voice import VoiceController, VoiceState
+from jarvis_tui.voice import VoiceController, VoiceState, extract_sentences
 from jarvis_tui.widgets import ConversationPane, LogDrawer
 
 # Lazy imports from jarvis_core so the TUI can import fast at startup.
@@ -252,6 +252,15 @@ class JarvisApp(App[None]):
         super().__init__()
         self._config_providers = config_providers
         self._config_router = config_router
+        # Fall back to JARVIS_TIMEZONE from .env / host config so the persona
+        # prompt always knows local time without requiring a CLI flag.
+        if timezone is None:
+            try:
+                from jarvis_host.config import get_host_config
+
+                timezone = get_host_config().timezone
+            except Exception:
+                timezone = None
         self._timezone = timezone
         self._orch: Any | None = None
         self._session_id: str | None = None
@@ -397,6 +406,10 @@ class JarvisApp(App[None]):
                 self.query_one("#header-title", Label).update(
                     f"◈  JARVIS   [dim]{provider_hint}[/dim]"
                 )
+
+            # Autostart continuous voice mode now that the orchestrator is ready.
+            # User can still toggle with ctrl+v.
+            self._boot_voice(continuous=True)
         except Exception as exc:
             conv = self.query_one("#conversation", ConversationPane)
             conv.add_error(f"error al iniciar: {exc}")
@@ -454,7 +467,7 @@ class JarvisApp(App[None]):
                 text = await self._voice.text_queue.get()
                 _log.info("Got transcript: %r", text[:60])
                 if text.startswith("__status__:"):
-                    payload = text[len("__status__:"):]
+                    payload = text[len("__status__:") :]
                     kind, _, msg = payload.partition(":")
                     prefix = "❌" if kind == "error" else "⚠️"
                     self.query_one("#log-drawer", LogDrawer).push(f"{prefix} voz: {msg}")
@@ -483,6 +496,11 @@ class JarvisApp(App[None]):
             )
             return
 
+        # Barge-in: a new transcript means the user is interrupting; cut any
+        # in-flight TTS immediately so we don't keep speaking over them.
+        if self._voice is not None:
+            self._voice.interrupt()
+
         self._processing = True
         self._idle.clear()
         conv = self.query_one("#conversation", ConversationPane)
@@ -503,6 +521,16 @@ class JarvisApp(App[None]):
             log.push(f"override activo: @{override_hint}", highlight=True)
         thinking.show()
 
+        # Streaming TTS: when voice mode triggered the message, pipe
+        # sentence-by-sentence into a queue so audio starts ~1s after the
+        # first token instead of after the full response.
+        tts_queue: asyncio.Queue[str | None] | None = None
+        tts_task: asyncio.Task[None] | None = None
+        tts_buffer = ""
+        if _play_tts and self._voice is not None:
+            tts_queue = asyncio.Queue()
+            tts_task = asyncio.ensure_future(self._voice.speak_sentences(tts_queue))
+
         try:
             # begin_stream() resolves session + routes before first token.
             handle = await self._orch.begin_stream(
@@ -517,6 +545,11 @@ class JarvisApp(App[None]):
 
             async for chunk in handle:
                 conv.append_chunk(chunk)
+                if tts_queue is not None:
+                    tts_buffer += chunk
+                    sentences, tts_buffer = extract_sentences(tts_buffer)
+                    for s in sentences:
+                        tts_queue.put_nowait(s)
 
             conv.finish_assistant_message()
             self._last_reply = handle.collected
@@ -545,24 +578,42 @@ class JarvisApp(App[None]):
                 highlight=True,
             )
             log.push(f"classification: {cls}")
-
-            # TTS playback when triggered from voice mode.
-            if _play_tts and self._voice is not None and self._last_reply:
-                tts_task = asyncio.ensure_future(self._voice.play_response(self._last_reply))
-                self._bg_tasks.add(tts_task)
-                tts_task.add_done_callback(self._bg_tasks.discard)
         except Exception as exc:
             thinking.hide()
             conv.add_error(str(exc))
             log.push(f"error: {exc}")
         finally:
+            # Flush trailing partial sentence + close the TTS stream so the
+            # speak_sentences worker exits cleanly (also on error paths).
+            if tts_queue is not None:
+                tail = tts_buffer.strip()
+                if tail:
+                    tts_queue.put_nowait(tail)
+                tts_queue.put_nowait(None)
+            if tts_task is not None:
+                self._bg_tasks.add(tts_task)
+                tts_task.add_done_callback(self._bg_tasks.discard)
             self._processing = False
             self._idle.set()
 
     # ── Actions ────────────────────────────────────────────────────
 
     async def action_quit(self) -> None:
+        # Close the mic stream cleanly so PortAudio's atexit handler does not
+        # fire PaUnixMutex_Terminate on a still-open device.
+        if self._voice is not None:
+            with contextlib.suppress(Exception):
+                await self._voice.shutdown()
+            self._voice = None
         self.exit()
+
+    async def on_unmount(self) -> None:
+        # Defensive: if quit was triggered via a path that bypassed action_quit
+        # (e.g. window close), still attempt to release the mic.
+        if self._voice is not None:
+            with contextlib.suppress(Exception):
+                await self._voice.shutdown()
+            self._voice = None
 
     async def action_clear_context(self) -> None:
         self.query_one("#conversation", ConversationPane).clear()

@@ -1,15 +1,23 @@
 # Jarvis router config — active config
 #
-# Classifier runs on DeepSeek Flash (fast, cheap JSON output).
-# Hard tasks route to Kimi K2.6 (coding + reasoning).
+# Trivial/standard chat → Groq (fast LPU, sub-200ms TTFT).
+# Hard tasks → Groq Kimi K2 first; OpenRouter Kimi as fallback.
 # Biometric data always stays local per ADR 0004.
 
 classifier:
   # "rule_based" = instant keyword classifier (no API call, ~0ms).
-  # Change to provider name (e.g. deepseek-flash) to use LLM classification.
+  # Change to provider name (e.g. groq-fast) to use LLM classification.
   provider: rule_based
 
 providers:
+  groq-fast:
+    is_local: false
+    zero_retention: true
+    cost_per_1m_tokens: 0
+  groq-kimi:
+    is_local: false
+    zero_retention: true
+    cost_per_1m_tokens: 0
   deepseek-flash:
     is_local: false
     zero_retention: true
@@ -29,14 +37,14 @@ budget:
 # Routing matrix: (difficulty × sensitivity) → ordered provider chain
 matrix:
   trivial:
-    technical-public:   [deepseek-flash, ollama-local]
-    personal-sensitive: [deepseek-flash, ollama-local]
+    technical-public:   [groq-fast, deepseek-flash, ollama-local]
+    personal-sensitive: [groq-fast, deepseek-flash, ollama-local]
     biometric:          [ollama-local]
   standard:
-    technical-public:   [deepseek-flash, ollama-local]
-    personal-sensitive: [deepseek-flash, ollama-local]
+    technical-public:   [groq-fast, deepseek-flash, ollama-local]
+    personal-sensitive: [groq-fast, deepseek-flash, ollama-local]
     biometric:          [ollama-local]
   hard:
-    technical-public:   [kimi-k2, deepseek-flash, ollama-local]
-    personal-sensitive: [kimi-k2, deepseek-flash, ollama-local]
+    technical-public:   [groq-kimi, kimi-k2, groq-fast, ollama-local]
+    personal-sensitive: [groq-kimi, kimi-k2, groq-fast, ollama-local]
     biometric:          [ollama-local]
