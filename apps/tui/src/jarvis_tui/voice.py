@@ -14,10 +14,32 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from enum import StrEnum
 from typing import Any
 
 log = logging.getLogger(__name__)
+
+
+# Matches a run of non-terminator characters followed by .!?\n (incl. ¿¡).
+# Used to slice an incoming token stream into complete sentences for TTS.
+_SENTENCE_RE = re.compile(r"[^.!?\n]*[.!?\n]+")
+_MARKDOWN_RE = re.compile(r"[`*_]+")
+
+
+def extract_sentences(buffer: str) -> tuple[list[str], str]:
+    """Pull complete sentences from *buffer*. Returns (sentences, leftover)."""
+    sentences: list[str] = []
+    pos = 0
+    for m in _SENTENCE_RE.finditer(buffer):
+        sentences.append(m.group(0).strip())
+        pos = m.end()
+    return [s for s in sentences if s], buffer[pos:]
+
+
+def strip_for_tts(text: str) -> str:
+    """Remove markdown noise so TTS does not literally read asterisks/backticks."""
+    return _MARKDOWN_RE.sub("", text).strip()
 
 
 class VoiceState(StrEnum):
@@ -49,6 +71,8 @@ class VoiceController:
         self._player: Any = None
         self._tts: Any = None
         self._inhibit: asyncio.Event = asyncio.Event()
+        # Tracks the currently-speaking sentence stream so barge-in can cancel it.
+        self._current_tts_task: asyncio.Task[None] | None = None
 
     # ── public API ────────────────────────────────────────────────────────────
 
@@ -160,17 +184,21 @@ class VoiceController:
             except Exception as exc:
                 log.warning("TTS no disponible (%s) — sin voz de respuesta", exc)
 
-        # Read audio device config from .env (JARVIS_MIC_DEVICE, etc.)
+        # Read audio device + STT config from .env.
         try:
             from jarvis_host.config import get_host_config
 
             host_cfg = get_host_config()
             mic_device = host_cfg.mic_device
+            speaker_device = host_cfg.speaker_device
+            stt_language = host_cfg.stt_language or None
         except Exception:
             mic_device = None
+            speaker_device = None
+            stt_language = "es"
 
         self._capture = MicCapture(device=mic_device)
-        self._player = AudioPlayer()
+        self._player = AudioPlayer(device=speaker_device)
 
         async def _text_sink(text: str) -> None:
             await self._queue.put(text)
@@ -192,21 +220,54 @@ class VoiceController:
             ptt_events=self.ptt_events,
             vad_trigger=vad_trigger,
             inhibit_listening=self._inhibit,
+            stt_language=stt_language,
         )
 
         # Pre-warm: load Whisper model in background (not needed for Groq).
+        # Stored on self so the task is not garbage-collected mid-load.
         if _stt_is_local:
-            asyncio.ensure_future(asyncio.to_thread(stt._get_model))  # type: ignore[attr-defined]
+            self._prewarm_task: asyncio.Task[Any] = asyncio.ensure_future(
+                asyncio.to_thread(stt._get_model)  # type: ignore[attr-defined]
+            )
 
         self._task = asyncio.ensure_future(self._run())
         return True, "ok"
 
     def stop(self) -> None:
-        """Cancel the voice loop and release the microphone."""
+        """Cancel the voice loop (fire-and-forget). For clean teardown at
+        process exit use ``await shutdown()`` instead, which waits for the
+        mic stream to close before returning.
+        """
         if self._task is not None:
             self._task.cancel()
             self._task = None
         self._loop_obj = None
+
+    async def shutdown(self) -> None:
+        """Cancel the loop and wait for the mic stream to close cleanly.
+
+        Required at process exit so PortAudio releases its mutex before the
+        ``atexit`` teardown runs (otherwise ``PaUnixMutex_Terminate`` asserts).
+        """
+        task = self._task
+        self._task = None
+        self._loop_obj = None
+        if task is None or task.done():
+            return
+        task.cancel()
+        try:
+            await asyncio.wait_for(task, timeout=2.0)
+        except (TimeoutError, asyncio.CancelledError):
+            pass
+        except Exception:
+            log.exception("Error while shutting down voice task")
+        # Belt and suspenders: stop any outstanding playback too.
+        try:
+            import sounddevice as sd
+
+            sd.stop()
+        except Exception:
+            pass
 
     async def play_response(self, text: str, language: str = "es") -> None:
         """Synthesise *text* via TTS and play it through the speaker.
@@ -225,6 +286,58 @@ class VoiceController:
             log.exception("TTS/playback failed")
         finally:
             self._inhibit.clear()
+
+    async def speak_sentences(
+        self,
+        queue: asyncio.Queue[str | None],
+        language: str = "es",
+    ) -> None:
+        """Drain *queue* (``None`` ends the stream) and speak sentences in order.
+
+        Keeps the mic in "barge-in" mode while playing (higher VAD threshold,
+        not full suppress) so the user can interrupt by speaking loudly.
+        """
+        if self._tts is None or self._player is None:
+            # Drain queue so the producer is not blocked, then exit.
+            while await queue.get() is not None:
+                pass
+            return
+        self._current_tts_task = asyncio.current_task()
+        self._inhibit.set()
+        try:
+            while True:
+                sentence = await queue.get()
+                if sentence is None:
+                    return
+                cleaned = strip_for_tts(sentence)
+                if not cleaned:
+                    continue
+                try:
+                    wav = await self._tts.synthesize(cleaned, language=language)
+                    await self._player.play(wav)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    log.exception("TTS/playback failed for sentence")
+        except asyncio.CancelledError:
+            log.info("TTS stream interrupted (barge-in)")
+        finally:
+            self._inhibit.clear()
+            self._current_tts_task = None
+
+    def interrupt(self) -> None:
+        """Cancel any in-flight TTS stream and stop audio playback immediately.
+
+        Called by the TUI when a new user transcript arrives mid-response.
+        """
+        if self._current_tts_task is not None and not self._current_tts_task.done():
+            self._current_tts_task.cancel()
+        try:
+            import sounddevice as sd
+
+            sd.stop()
+        except Exception:
+            log.debug("sounddevice.stop() failed", exc_info=True)
 
     # ── internals ─────────────────────────────────────────────────────────────
 

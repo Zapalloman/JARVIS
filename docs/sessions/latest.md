@@ -1,1 +1,1 @@
-2026-05-13-voice-debug-setup.md
+2026-05-18-voice-polish.md

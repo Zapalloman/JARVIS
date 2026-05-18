@@ -71,6 +71,17 @@ class HostConfig(BaseSettings):
         description="pynput key name for push-to-talk (e.g. 'space', 'f9').",
     )
 
+    # ── STT ───────────────────────────────────────────────────────────
+    stt_language: str | None = Field(
+        default="es",
+        validation_alias="JARVIS_STT_LANGUAGE",
+        description=(
+            "Forced STT language hint (ISO 639-1: 'es', 'en'). Default 'es'. "
+            "Set to empty string for auto-detect (only useful for true bilingual "
+            "switching; for short utterances auto-detect is unreliable)."
+        ),
+    )
+
     # ── Enrollment ────────────────────────────────────────────────────
     enroll_duration_seconds: float = Field(
         default=30.0,

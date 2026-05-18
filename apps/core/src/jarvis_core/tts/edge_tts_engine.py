@@ -3,34 +3,41 @@
 from __future__ import annotations
 
 import asyncio
-import io
 import logging
 import subprocess
-import wave
 
 from .base import TTSEngine
 
 log = logging.getLogger(__name__)
 
-# High-quality neural voices for each language.
+# High-quality neural voices for each language. Male, MCU-butler tone for ES/EN.
 _VOICES: dict[str, str] = {
-    "es": "es-ES-ElviraNeural",
-    "en": "en-US-JennyNeural",
-    "pt": "pt-BR-FranciscaNeural",
-    "fr": "fr-FR-DeniseNeural",
-    "de": "de-DE-KatjaNeural",
+    "es": "es-ES-AlvaroNeural",
+    "en": "en-GB-RyanNeural",
+    "pt": "pt-BR-AntonioNeural",
+    "fr": "fr-FR-HenriNeural",
+    "de": "de-DE-ConradNeural",
 }
-_DEFAULT_VOICE = "es-ES-ElviraNeural"
+_DEFAULT_VOICE = "es-ES-AlvaroNeural"
 
 
 def _mp3_to_wav(mp3_bytes: bytes) -> bytes:
     """Convert MP3 bytes → WAV bytes using ffmpeg (mono 22 kHz int16)."""
     result = subprocess.run(
         [
-            "ffmpeg", "-loglevel", "quiet",
-            "-i", "pipe:0",
-            "-f", "wav", "-acodec", "pcm_s16le",
-            "-ar", "22050", "-ac", "1",
+            "ffmpeg",
+            "-loglevel",
+            "quiet",
+            "-i",
+            "pipe:0",
+            "-f",
+            "wav",
+            "-acodec",
+            "pcm_s16le",
+            "-ar",
+            "22050",
+            "-ac",
+            "1",
             "pipe:1",
         ],
         input=mp3_bytes,
@@ -75,8 +82,10 @@ class EdgeTTSEngine(TTSEngine):
     @property
     def is_available(self) -> bool:
         try:
-            import edge_tts  # noqa: F401
             import shutil
+
+            import edge_tts  # noqa: F401
+
             return shutil.which("ffmpeg") is not None
         except ImportError:
             return False

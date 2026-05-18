@@ -32,7 +32,7 @@ log = logging.getLogger(__name__)
 _MAX_FAILURES_BEFORE_DROP = 2
 
 
-class LoopState(str, enum.Enum):
+class LoopState(enum.StrEnum):
     LISTENING = "listening"
     CAPTURING = "capturing"
     PROCESSING = "processing"
@@ -84,6 +84,7 @@ class VoiceLoop:
         vad_trigger: bool = False,
         vad_threshold: float = 0.02,
         inhibit_listening: asyncio.Event | None = None,
+        stt_language: str | None = "es",
     ) -> None:
         self._wakeword = wakeword
         self._stt = stt
@@ -101,6 +102,7 @@ class VoiceLoop:
         self._vad_trigger = vad_trigger
         self._vad_threshold = vad_threshold
         self._inhibit_listening = inhibit_listening
+        self._stt_language = stt_language or None
         self.state = LoopState.LISTENING
         self._wakeword_broken = False
 
@@ -138,7 +140,7 @@ class VoiceLoop:
                     for e in pending[1:]:
                         self._ptt_events.put_nowait(e)
                     log.info(
-                        "PTT pressed during processing — fast-tracking to CAPTURING (%d buffered chunks)",
+                        "PTT pressed during processing — fast-tracking (%d buffered chunks)",
                         len(prefix_from_buffer),
                     )
                 else:
@@ -188,9 +190,18 @@ class VoiceLoop:
                         pass
 
                 # VAD trigger: require N consecutive chunks above threshold.
+                # While TTS is playing (inhibit_listening set), use a much
+                # higher threshold so only deliberate user speech can barge in
+                # — leakage from headphones / nearby speakers should not.
+                tts_playing = (
+                    self._inhibit_listening is not None and self._inhibit_listening.is_set()
+                )
+                effective_threshold = (
+                    self._vad_threshold * 3.0 if tts_playing else self._vad_threshold
+                )
                 vad = False
                 if self._vad_trigger:
-                    if _rms(chunk) >= self._vad_threshold:
+                    if _rms(chunk) >= effective_threshold:
                         vad_streak += 1
                         trigger_chunks.append(chunk)
                         if vad_streak >= vad_confirm:
@@ -200,13 +211,13 @@ class VoiceLoop:
                         trigger_chunks.clear()
 
                 if wake or ptt or vad:
-                    # Suppress trigger while TTS is playing to avoid acoustic feedback.
-                    if self._inhibit_listening is not None and self._inhibit_listening.is_set():
-                        log.debug("Trigger suppressed (inhibit active — TTS playing)")
-                        vad_streak = 0
-                        trigger_chunks.clear()
-                        continue
-                    log.info("Triggered (wake=%s ptt=%s vad=%s)", wake, ptt, vad)
+                    log.info(
+                        "Triggered (wake=%s ptt=%s vad=%s barge_in=%s)",
+                        wake,
+                        ptt,
+                        vad,
+                        tts_playing,
+                    )
                     self._wakeword.reset()
                     break
 
@@ -256,7 +267,10 @@ class VoiceLoop:
                     if evt == "release":
                         # Drain any remaining audio so fast speech isn't truncated.
                         chunks.extend(self._capture.pop_buffered())
-                        log.debug("PTT released (pre-read) — ending capture (%d total chunks)", len(chunks))
+                        log.debug(
+                            "PTT released (pre-read) — ending capture (%d total chunks)",
+                            len(chunks),
+                        )
                         break
                     # discard stale "press" tokens that arrive during CAPTURING
                 except asyncio.QueueEmpty:
@@ -312,9 +326,10 @@ class VoiceLoop:
                     log.warning("Exceeded failure limit — dropping utterance")
                 return
 
-        # STT.
+        # STT — pass language hint so short utterances ("hola", "qué hora es")
+        # don't get auto-detected as English and hallucinated.
         try:
-            transcription = await self._stt.transcribe(wav)
+            transcription = await self._stt.transcribe(wav, language=self._stt_language)
         except Exception as exc:
             log.exception("STT failed — dropping utterance")
             if self._text_sink is not None:

@@ -274,10 +274,14 @@ class Orchestrator:
         prior = await self._memory.get_context_slice(sid, max_turns=self._max_context_turns)
         await self._memory.add_turn(session_id=sid, role="user", content=text)
 
+        # NOTE: streaming path does not wire tool calls (deferred to a later
+        # phase). Listing tools in the persona would tempt the LLM to ask
+        # permission to call them. Pass an empty tuple so the prompt reads
+        # "Herramientas disponibles: (ninguna en este turno)".
         persona_ctx = PersonaContext(
             now_utc=datetime.now(UTC),
             timezone=self._timezone,
-            tools=self._dispatcher.list_tools(),
+            tools=(),
             recent_turns=[(turn.role, plain) for turn, plain in prior],
         )
         system_prompt = assemble_system_prompt(persona_ctx)
