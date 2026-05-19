@@ -34,6 +34,7 @@ class GetTimeTool(Tool[GetTimeArgs, dict[str, Any]]):
         result: dict[str, Any] = {
             "utc": now_utc.isoformat(),
             "timestamp": now_utc.timestamp(),
+            "human_utc": now_utc.strftime("%H:%M"),
         }
         if args.timezone:
             try:
@@ -43,4 +44,29 @@ class GetTimeTool(Tool[GetTimeArgs, dict[str, Any]]):
             local = now_utc.astimezone(tz)
             result["local"] = local.isoformat()
             result["timezone"] = args.timezone
+            # Human-readable fields so a literal model can quote them directly
+            # instead of transcribing the ISO timestamp.
+            result["human_local"] = local.strftime("%H:%M")
+            result["human_date"] = _format_date_es(local)
         return result
+
+
+_WEEKDAYS_ES = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+_MONTHS_ES = [
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+]
+
+
+def _format_date_es(dt: datetime) -> str:
+    return f"{_WEEKDAYS_ES[dt.weekday()]} {dt.day} de {_MONTHS_ES[dt.month - 1]} de {dt.year}"

@@ -21,7 +21,10 @@ async def test_get_time_returns_utc_only() -> None:
     )
     assert "utc" in out
     assert "timestamp" in out
+    assert "human_utc" in out
+    assert len(out["human_utc"]) == 5  # HH:MM
     assert "local" not in out
+    assert "human_local" not in out
 
 
 async def test_get_time_with_named_zone() -> None:
@@ -31,6 +34,27 @@ async def test_get_time_with_named_zone() -> None:
     )
     assert out["timezone"] == "America/Santiago"
     assert "local" in out
+    assert "human_local" in out
+    assert len(out["human_local"]) == 5  # HH:MM
+    assert "human_date" in out
+    # date string includes a Spanish month name
+    assert any(
+        m in out["human_date"]
+        for m in [
+            "enero",
+            "febrero",
+            "marzo",
+            "abril",
+            "mayo",
+            "junio",
+            "julio",
+            "agosto",
+            "septiembre",
+            "octubre",
+            "noviembre",
+            "diciembre",
+        ]
+    )
 
 
 async def test_get_time_unknown_zone_raises() -> None:
