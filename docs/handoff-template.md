@@ -37,5 +37,11 @@ Anything unexpected: a library that didn't behave, a model that's slower than ex
 - Integration: pass / fail / not run
 - Manual smoke: what was tried and what happened
 
+## Smoke tests pendientes (gate para avanzar)
+List the ST-XX entries from `docs/smoke-test-diary.md` that must pass before the next phase
+starts. Format: `- ST-XX — <title> (⬜ pending / ✅ passed YYYY-MM-DD)`
+
+> If any smoke test is listed here as ⬜, the next phase does NOT start until it is green.
+
 ## Token / time budget used
 Rough estimate. Helps calibrate how much fits in a session.
