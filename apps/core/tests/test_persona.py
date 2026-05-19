@@ -59,8 +59,12 @@ def test_includes_local_time_when_zone_provided() -> None:
     ctx = PersonaContext(now_utc=when, timezone="America/Santiago")
     prompt = assemble_system_prompt(ctx)
     assert "America/Santiago" in prompt
-    # Santiago is UTC-4 in May (no DST in winter switch yet)
-    assert "08:00:00" in prompt or "09:00:00" in prompt
+    # Santiago is UTC-4 in May (no DST in winter switch yet) — human format
+    assert "Hora actual del señor: 08:00" in prompt or "Hora actual del señor: 09:00" in prompt
+    # Human date in Spanish
+    assert "mayo" in prompt
+    # UTC remains as technical reference
+    assert "Referencia técnica (UTC):" in prompt
 
 
 def test_unknown_zone_is_non_fatal() -> None:

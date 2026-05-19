@@ -1,6 +1,6 @@
 """WebSearchTool — search the web via DuckDuckGo.
 
-Uses the `duckduckgo-search` library (no API key required). Returns a list of
+Uses the `ddgs` library (no API key required; rename of `duckduckgo-search`). Returns a list of
 {title, url, snippet} results. All snippet text is wrapped in <untrusted> to
 prevent prompt-injection from search result descriptions (D11).
 
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from duckduckgo_search import DDGS
+from ddgs import DDGS
 from pydantic import BaseModel, Field
 
 from jarvis_core.tools.base import Tool, ToolContext, ToolError

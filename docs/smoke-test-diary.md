@@ -653,7 +653,7 @@ cd apps/tui && uv run jarvis-tui
 | ST-12 | Web tools (search + fetch) | 3b.1 | ST-03 | ⬜ Pendiente |
 | ST-13 | Personal knowledge ingest | 3e | ST-03 | ✅ Verificado 2026-05-12 |
 | ST-14 | Playwright browser tools | 3b.2 | ST-12 | ✅ Verificado 2026-05-12 |
-| ST-15 | TUI voice mode (Groq + EdgeTTS + barge-in) | 2 polish | ST-03 | ⬜ Pendiente |
+| ST-15 | TUI voice mode (Groq + EdgeTTS + barge-in) | 2 polish | ST-03 | ✅ Verificado 2026-05-19 |
 | ST-16 | Tool execution en streaming (Phase 2.7) | 2.7 | ST-15 | ⬜ Pendiente |
 | ST-17 | Code execution sandbox (Docker) | 3c | ST-16 | ⬜ Pendiente |
 
@@ -665,5 +665,17 @@ Cuando estés en el Hub PC, abre Claude Code y di:
 
 > "Voy a correr los smoke tests. Aquí están los resultados: [pega el output]"
 
-Claude leerá este documento, interpretará los resultados y te guiará en caso de error.
-Si algo falla, pega el traceback completo — Claude lo diagnosticará y corregirá el código.
+Claude leerá este documento, interpretará los resultados y si algo falla, pega el traceback completo — Claude lo diagnosticará y corregirá el código.
+
+---
+
+## Issues abiertos (durante smoke testing)
+
+| Fecha | Issue | Contexto | A revisar en |
+|-------|-------|----------|--------------|
+| 2026-05-19 | Pedir "abre una página web" no abrió nada en la TUI con `groq-fast`=Llama 4 Scout. Detalle exacto pendiente de capturar. | ST-15 (post-fix `human_*` en GetTimeTool). El modelo respondió pero no disparó la tool. Posibles tools relevantes: `app_launch` (3a/ST-11), `browser_open` (3b.2/ST-14), `web_fetch` (3b.1/ST-12). | ST-11 / ST-16 |
+| 2026-05-19 | `PaUnixMutex_Terminate: Assertion '0 == paUtilErr...'` aparece de manera **intermitente** al salir con Ctrl+C. Pasó la primera vez (ST-15#5 ✅), luego reapareció. Hipótesis: si Ctrl+C llega mientras TTS está reproduciendo, signal handler no espera a `on_unmount` async antes de que `atexit` de PortAudio dispare. | ST-15#5. Cleanup en `action_quit` + `on_unmount` ya existe pero Ctrl+C puede saltárselos. | post-Phase 3d (no bloquea) |
+| 2026-05-19 | **`JARVIS_STRICT_LOCAL_FOR_PERSONAL=false` temporal** para desbloquear ST-16. Strict-local routea personal-sensitive a Ollama `qwen2.5:3b` que no maneja 18 tool schemas. ADR 0004 permite cloud con redacción + zero-retention + consentimiento (Groq cumple zero-retention). | ST-16#3 (notas → file_write). | Revisar al implementar consent gate en TUI (Phase 3d o posterior). Re-evaluar si modelo Ollama local más grande (qwen2.5:7b / llama3.1:8b) maneja tools — exige más VRAM. |
+| 2026-05-19 | `web_search` da precio Bitcoin desactualizado (~2.6% drift vs Google realtime). Es snippet de página cacheada por DDG, no realtime. **No es bug** — limitación inherente para crypto/forex. | ST-16#2 detail. | Futuro: tool `crypto_price` con CoinGecko API. Fuera de scope del gate de Phase 3c. |
+| 2026-05-19 | **Bloqueo nuevo**: aún con `JARVIS_STRICT_LOCAL_FOR_PERSONAL=false`, sale `consent required to route to groq-fast for personal-sensitive`. El router tiene un **segundo gate** (`requires_consent` en `policy.py:157`): cualquier provider no-local con sensitivity=personal-sensitive exige `consent_granted=True`, que la TUI nunca pasa. | ST-16#3 (notas). Bloquea cualquier turno personal-sensitive en cloud. | Próxima sesión: o (a) implementar consent gate UX en TUI antes de hacer la llamada, o (b) auto-grant temporal en TUI hasta tener UX (riesgo ADR 0004), o (c) reclasificar "guardar en notas" como technical-public si el destino es workspace local controlado. |
+| 2026-05-19 | **Recall no se invoca**: preguntas tipo "¿qué recuerdas de nuestra primera conversación?" no disparan la tool `recall`. El modelo responde "no tengo memoria de turnos previos" sin llamar a la tool. Probablemente el persona no le induce a usar recall, o el LLM no decide invocarlo. | ST-16#1. | Diagnosticar: añadir hint explícito en persona/SAFETY_FRAME tipo "Si el señor te pregunta por turnos pasados, usa la tool `recall` antes de responder". Re-verificar con sesión que sí tenga historia previa (`memory/` no vacía). |

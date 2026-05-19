@@ -5,11 +5,13 @@
 
 providers:
   # Conversation default — Groq LPU. Sub-200ms TTFT, ideal for voice.
+  # Llama 4 Scout: tool-calling robusto. Llama 3.3 emite tools como texto
+  # con muchas tools registradas y provoca tool_use_failed en Groq.
   groq-fast:
     kind: openai_compatible
     base_url: https://api.groq.com/openai/v1
     api_key_env: GROQ_API_KEY
-    default_model: llama-3.3-70b-versatile
+    default_model: meta-llama/llama-4-scout-17b-16e-instruct
 
   # Hard reasoning on Groq — Kimi K2 hosted on LPU (fast + high quality).
   groq-kimi:

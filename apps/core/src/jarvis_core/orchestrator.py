@@ -425,7 +425,7 @@ class Orchestrator:
             if not response.tool_calls:
                 return response
 
-            _log.debug(
+            _log.info(
                 "tool-call round %d: %d call(s): %s",
                 round_num + 1,
                 len(response.tool_calls),
