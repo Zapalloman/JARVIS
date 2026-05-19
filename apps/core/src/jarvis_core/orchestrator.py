@@ -265,6 +265,12 @@ class Orchestrator:
         `StreamHandle` whose `session_id` and `decision` are immediately
         available and whose async iteration yields text chunks as they stream.
 
+        When tools are registered the turn uses a pre-roll pattern: the tool
+        loop runs non-streaming first (handling 0..N tool rounds), then the
+        final response is yielded as a single chunk. This trades token-by-token
+        streaming for correct tool execution. Turns with no registered tools
+        fall through to native streaming unchanged.
+
         Call `persist_stream(handle)` after iteration completes to write the
         assistant turn to memory.
         """
@@ -274,14 +280,11 @@ class Orchestrator:
         prior = await self._memory.get_context_slice(sid, max_turns=self._max_context_turns)
         await self._memory.add_turn(session_id=sid, role="user", content=text)
 
-        # NOTE: streaming path does not wire tool calls (deferred to a later
-        # phase). Listing tools in the persona would tempt the LLM to ask
-        # permission to call them. Pass an empty tuple so the prompt reads
-        # "Herramientas disponibles: (ninguna en este turno)".
+        tool_list = self._dispatcher.list_tools()
         persona_ctx = PersonaContext(
             now_utc=datetime.now(UTC),
             timezone=self._timezone,
-            tools=(),
+            tools=tool_list,
             recent_turns=[(turn.role, plain) for turn, plain in prior],
         )
         system_prompt = assemble_system_prompt(persona_ctx)
@@ -314,13 +317,28 @@ class Orchestrator:
                 )
 
         usage_sink: list[Usage] = []
-        chunks: AsyncGenerator[str, None] = provider.chat_stream(
-            messages,
-            model=stream_model,
-            max_tokens=max_tokens,
-            temperature=temperature,
-            usage_sink=usage_sink,
-        )
+        tool_schemas = [tool_to_openai_schema(t) for t in tool_list]
+
+        if tool_schemas:
+            chunks: AsyncGenerator[str, None] = self._tool_aware_stream(
+                messages=messages,
+                provider=provider,
+                model=stream_model,
+                tool_schemas=tool_schemas,
+                session_id=sid,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                usage_sink=usage_sink,
+            )
+        else:
+            chunks = provider.chat_stream(
+                messages,
+                model=stream_model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                usage_sink=usage_sink,
+            )
+
         return StreamHandle(
             session_id=sid,
             decision=decision,
@@ -328,6 +346,35 @@ class Orchestrator:
             _usage_sink=usage_sink,
             override=override if override.active else None,
         )
+
+    async def _tool_aware_stream(
+        self,
+        *,
+        messages: list[ChatMessage],
+        provider: LLMProvider,
+        model: str | None,
+        tool_schemas: list[dict[str, Any]],
+        session_id: str,
+        max_tokens: int | None,
+        temperature: float | None,
+        usage_sink: list[Usage],
+    ) -> AsyncGenerator[str, None]:
+        """Run tool loop (0..N rounds) then yield the final response text.
+
+        Trades token-by-token streaming for correct tool execution. The caller
+        sees a single large chunk once all tool rounds complete.
+        """
+        response = await self._run_tool_loop(
+            messages=messages,
+            provider=provider,
+            model=model,
+            tool_schemas=tool_schemas,
+            session_id=session_id,
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
+        usage_sink.append(response.usage)
+        yield response.content or ""
 
     async def persist_stream(self, handle: StreamHandle) -> None:
         """Persist a completed streaming turn to memory.

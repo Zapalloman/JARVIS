@@ -356,3 +356,138 @@ async def test_session_continuity_with_explicit_id(memory: MemoryManager) -> Non
     async with session_scope(memory._sm) as s:
         rows = (await s.execute(select(Turn).where(Turn.session_id == sid))).scalars().all()
     assert len(rows) == 4  # 2 user + 2 assistant
+
+
+# ── Phase 2.7: tool-aware streaming ───────────────────────────────────
+
+
+from jarvis_core.llm.base import ToolCallRequest  # noqa: E402
+
+
+class _FakeProviderWithToolCall(LLMProvider):
+    """Returns a tool call on the first chat() call, then a plain response."""
+
+    def __init__(self, *, tool_name: str, tool_result_reply: str) -> None:
+        super().__init__(name="local", default_model="local-model")
+        self._tool_name = tool_name
+        self._tool_result_reply = tool_result_reply
+        self.calls: list[list[ChatMessage]] = []
+
+    async def chat(
+        self,
+        messages: list[ChatMessage],
+        *,
+        model: str | None = None,
+        max_tokens: int | None = None,
+        temperature: float | None = None,
+        tools: list[dict[str, Any]] | None = None,
+    ) -> ChatResponse:
+        self.calls.append(list(messages))
+        usage = Usage(prompt_tokens=10, completion_tokens=4, total_tokens=14)
+        # First call: emit a tool call request if tools are wired
+        if tools and not any(m.role == "tool" for m in messages):
+            return ChatResponse(
+                content="",
+                model=model or self.default_model,
+                provider=self.name,
+                finish_reason="tool_calls",
+                usage=usage,
+                tool_calls=[
+                    ToolCallRequest(id="call-1", name=self._tool_name, arguments="{}")
+                ],
+            )
+        # Subsequent call (after tool result injected): return final text
+        return ChatResponse(
+            content=self._tool_result_reply,
+            model=model or self.default_model,
+            provider=self.name,
+            usage=usage,
+        )
+
+    async def health(self) -> ProviderHealth:
+        return ProviderHealth(ok=True)
+
+    async def aclose(self) -> None:
+        return None
+
+
+async def test_begin_stream_exposes_tools_in_system_prompt(memory: MemoryManager) -> None:
+    """Tools must be listed in the system prompt of the streaming path."""
+    local = _FakeProvider("local", content="aquí estoy")
+    router = _make_router({"local": local}, _matrix())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    handle = await orch.begin_stream("hola")
+    async for _ in handle:
+        pass
+
+    seen = local.calls[0]
+    sys_prompt = seen[0].content
+    assert "get_time" in sys_prompt
+    assert "recall" in sys_prompt
+
+
+async def test_begin_stream_no_tools_uses_native_stream(memory: MemoryManager) -> None:
+    """Empty dispatcher → native chat_stream path, no pre-roll."""
+    local = _FakeProvider("local", content="sin tools")
+    router = _make_router({"local": local}, _matrix())
+    dispatcher = ToolDispatcher()  # no tools registered
+    orch = Orchestrator(memory=memory, router=router, dispatcher=dispatcher)
+
+    handle = await orch.begin_stream("test")
+    chunks = [c async for c in handle]
+
+    # Native stream yields content (the base implementation yields a single chunk)
+    assert "".join(chunks) == "sin tools"
+    assert handle.collected == "sin tools"
+
+
+async def test_begin_stream_with_tools_no_tool_call(memory: MemoryManager) -> None:
+    """Tools registered but LLM returns plain text → pre-roll, one chunk emitted."""
+    local = _FakeProvider("local", content="respuesta directa")
+    router = _make_router({"local": local}, _matrix())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    handle = await orch.begin_stream("¿qué hora es?")
+    chunks = [c async for c in handle]
+
+    assert "".join(chunks) == "respuesta directa"
+    assert handle.collected == "respuesta directa"
+
+
+async def test_begin_stream_tool_call_is_executed_and_result_used(
+    memory: MemoryManager,
+) -> None:
+    """LLM requests a tool → tool executes → final response references the result."""
+    fake = _FakeProviderWithToolCall(
+        tool_name="get_time", tool_result_reply="Son las 12:00, señor"
+    )
+    router = _make_router({"local": fake}, _matrix())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    handle = await orch.begin_stream("¿qué hora es?")
+    chunks = [c async for c in handle]
+    full = "".join(chunks)
+
+    assert full == "Son las 12:00, señor"
+    # Provider was called twice: first for tool detection, second for final response
+    assert len(fake.calls) == 2
+    # Second call must contain the tool result message
+    second_call_roles = [m.role for m in fake.calls[1]]
+    assert "tool" in second_call_roles
+
+
+async def test_begin_stream_persist_writes_assistant_turn(memory: MemoryManager) -> None:
+    """persist_stream() must save the final response text to memory."""
+    local = _FakeProvider("local", content="guardado")
+    router = _make_router({"local": local}, _matrix())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    handle = await orch.begin_stream("guarda esto")
+    async for _ in handle:
+        pass
+    await orch.persist_stream(handle)
+
+    slice_ = await memory.get_context_slice(handle.session_id, max_turns=10)
+    contents = [txt for _, txt in slice_]
+    assert "guardado" in contents
