@@ -90,5 +90,13 @@ call happens). To recover it:
 - `apps/host-client`: not re-run (no changes there)
 - Hub E2E smoke (voice + tools): **PENDING** — requires Hub PC
 
+## Smoke tests pendientes (gate para avanzar)
+
+- ST-15 — TUI voice mode con Groq + EdgeTTS + barge-in (⬜ Pendiente)
+- ST-16 — Tool execution end-to-end en streaming, `recall` + `web_search` (⬜ Pendiente)
+
+> ST-15 y ST-16 deben estar ✅ antes de marcar Phase 2.7 como completada en el Hub.
+> Si alguno falla, abrir Claude Code en el Hub y pegar el traceback — se arregla en esa sesión.
+
 ## Commits
 - `ff23f61` feat(orchestrator): tool-aware streaming via pre-roll pattern (Phase 2.7)

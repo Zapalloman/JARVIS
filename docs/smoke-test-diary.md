@@ -7,7 +7,21 @@
 > en orden, y reporta los resultados a Claude Code. Claude los interpretará y,
 > si hay errores, los diagnosticará y corregirá.
 >
-> **Estado global:** 🟡 En progreso — ST-13 ✅ verificado 2026-05-12. Resto pendiente de hardware (audio, GPU, Docker).
+> **Estado global:** 🟡 En progreso — ST-13 ✅ ST-14 ✅ verificados 2026-05-12. Resto pendiente de hardware (audio, GPU, Docker).
+
+---
+
+## Política de gate — LEER ANTES DE AVANZAR
+
+**Regla:** Una fase no se da por terminada hasta que sus smoke tests asociados pasen en el Hub PC. Si un test falla, se para el desarrollo y se arregla antes de continuar.
+
+| Evento | Qué hacer |
+|--------|-----------|
+| Test pasa | Anotar fecha en la columna "Estado" del checklist y seguir |
+| Test falla | Pegar el traceback en Claude Code — se diagnostica y corrige en esa misma sesión |
+| Test requiere hardware no disponible ahora | Marcar como "⏳ Pend." y **no avanzar más allá de la siguiente fase** hasta resolverlo |
+
+**Orden recomendado:** Los ST están numerados en el orden en que deben verificarse. No saltar un ST si el anterior falló y ese ST depende del anterior (ver columna "Depende de").
 
 ---
 
@@ -491,24 +505,157 @@ uv run jarvis ingest ~/notes/
 
 ---
 
+## ST-15 — TUI voice mode con Groq (Phase 2 polish)
+
+**Fase:** 2 (polish — barge-in, EdgeTTS, Groq primary, persona neutra)
+**Requiere:** Hub PC, Groq API key (`GROQ_API_KEY` en `.env`), headset o altavoces, `JARVIS_MIC_DEVICE` y `JARVIS_SPEAKER_DEVICE` configurados
+**Depende de:** ST-03
+
+```bash
+cd apps/tui
+uv sync
+uv run jarvis-tui
+# La TUI arranca en modo voz continuo automáticamente
+```
+
+**Secuencia de prueba (en orden):**
+
+1. **Hora sin tool-hallucination**
+   - Di: "¿Qué hora es?"
+   - ✅ Responde con la hora de Santiago (p.ej. "Son las 14:32, señor")
+   - ❌ Falla si dice "¿Quiere que use la herramienta get_time?"
+
+2. **Voz audible (EdgeTTS Alvaro)**
+   - La respuesta anterior se escuchó con voz masculina en español neutro
+   - ✅ Sin "po", "cachái", ni modismos regionales en la respuesta
+
+3. **Latencia aceptable**
+   - Di una pregunta corta ("¿Cuál es la capital de Francia?")
+   - ✅ Respuesta completa en < 5 segundos desde que sueltas la tecla
+
+4. **Barge-in**
+   - Haz una pregunta que genere una respuesta larga ("cuéntame sobre la historia de Roma")
+   - Mientras Jarvis habla, di algo claramente ("para")
+   - ✅ Jarvis se interrumpe y escucha
+   - ❌ Falla si Jarvis ignora la interrupción
+
+5. **Salida limpia**
+   - Presiona `Ctrl+C` para cerrar la TUI
+   - ✅ Cierra sin imprimir `PaUnixMutex_Terminate: Assertion '0 == paUtilEr...'`
+   - ❌ Falla si aparece esa assertion de PortAudio
+
+**Criterio de éxito:** Los 5 puntos con ✅. Si alguno falla, reportar a Claude Code con el output exacto.
+
+---
+
+## ST-16 — Tool execution end-to-end en streaming (Phase 2.7)
+
+**Fase:** 2.7 — tool-aware streaming
+**Requiere:** Hub PC, Groq API key, `config/providers.yaml` con `groq-fast`
+**Depende de:** ST-15 (TUI funcionando)
+
+```bash
+cd apps/tui
+uv run jarvis-tui
+```
+
+**Secuencia de prueba:**
+
+1. **Recall tool**
+   - Di o escribe: "¿qué recuerdas de nuestra primera conversación?"
+   - ✅ Jarvis llama a `recall`, obtiene contexto de memoria y responde
+   - El log de la TUI (barra inferior) debe mostrar el provider, no "ninguna herramienta"
+   - ❌ Falla si responde "No tengo acceso a memoria en este turno"
+
+2. **Web search tool**
+   - Di o escribe: "busca en internet el precio actual del Bitcoin"
+   - ✅ Jarvis llama a `web_search`, obtiene resultados y los menciona
+   - ❌ Falla si responde sin buscar (inventa el precio)
+
+3. **Múltiples tool rounds**
+   - Di o escribe: "busca las últimas noticias de SpaceX y guárdalas en mis notas"
+   - ✅ Primera tool call: `web_search`; segunda: `file_write` (pide confirmación)
+   - ❌ Falla si solo hace una acción o no pide confirmación para escribir
+
+4. **Verificación de logs**
+   ```bash
+   # En otra terminal, observar logs mientras usas la TUI:
+   journalctl -f -u jarvis  # si está como servicio
+   # o simplemente el stdout de jarvis-tui
+   ```
+   - ✅ Se ven líneas como: `tool-call round 1: 1 call(s): ['web_search']`
+   - ❌ Falla si no aparecen líneas de tool-call
+
+**Criterio de éxito:** Los 4 puntos con ✅.
+
+---
+
+## ST-17 — Code execution sandbox (Phase 3c)
+
+**Fase:** 3c — Docker sandbox
+**Requiere:** Hub PC, Docker instalado (`docker --version`), `JARVIS_DOCKER_IMAGE` opcional en `.env`
+**Depende de:** ST-16
+
+```bash
+# 1. Verificar Docker disponible:
+docker run --rm hello-world
+# → "Hello from Docker!"
+
+# 2. Tests unitarios (no necesitan Docker real):
+cd apps/core
+uv run pytest tests/tools/test_code_exec.py -v
+
+# 3. Smoke desde TUI:
+cd apps/tui && uv run jarvis-tui
+```
+
+**Secuencia de prueba:**
+
+1. **Ejecución básica de Python**
+   - Escribe: "ejecuta este código Python: `print(2 + 2)`"
+   - ✅ Responde "4" (resultado del código)
+   - ❌ Falla si responde sin ejecutar
+
+2. **Aislamiento de red**
+   - Escribe: "ejecuta Python: `import urllib.request; urllib.request.urlopen('http://example.com')`"
+   - ✅ Falla con error de red (esperado — sandbox sin network)
+   - ❌ Falla si consigue acceso a internet
+
+3. **Timeout**
+   - Escribe: "ejecuta Python: `import time; time.sleep(120)`"
+   - ✅ Jarvis responde con error de timeout en ≤ 35 segundos
+   - ❌ Falla si cuelga indefinidamente
+
+4. **Confirmación requerida** (herramienta marcada como `confirm`)
+   - Antes de ejecutar cualquier código, la TUI pide confirmación
+   - ✅ Aparece prompt "¿Confirmas la ejecución?" o similar
+   - ❌ Falla si ejecuta sin preguntar
+
+**Criterio de éxito:** Los 4 puntos con ✅.
+
+---
+
 ## Checklist de estado
 
-| ID | Descripción | Estado |
-|----|-------------|--------|
-| ST-01 | healthz + tests core | ⬜ Pendiente |
-| ST-02 | CLI e2e con LLM | ⬜ Pendiente |
-| ST-03 | TUI interactiva | ⬜ Pendiente |
-| ST-04 | STT faster-whisper | ⬜ Pendiente |
-| ST-05 | TTS Piper | ⬜ Pendiente |
-| ST-06 | Wake word openWakeWord | ⬜ Pendiente |
-| ST-07 | Speaker enrollment + verify | ⬜ Pendiente |
-| ST-08 | Voice loop completo | ⬜ Pendiente |
-| ST-09 | Ambient session (lógica) | ✅ Tests pasan — solo confirmar en Hub |
-| ST-10 | Ambient mode completo (--ambient) | ⬜ Pendiente — 2.6b/c implementados |
-| ST-11 | OS control tools (shell, file, app) | ⬜ Pendiente — Phase 3a |
-| ST-12 | Web tools (search + fetch) | ⬜ Pendiente — Phase 3b.1 |
-| ST-13 | Personal knowledge ingest | ✅ Verificado Hub PC 2026-05-12 — sentence-transformers 5.4.1 + torch; ingest + re-ingest + semantic search OK |
-| ST-14 | Playwright browser tools | ✅ Verificado Hub PC 2026-05-12 — Chromium headless; browser_open+extract+close contra example.com OK |
+| ID | Descripción | Fase | Depende de | Estado |
+|----|-------------|------|------------|--------|
+| ST-01 | healthz + tests core | 1.1/1.6 | — | ⬜ Pendiente |
+| ST-02 | CLI e2e con LLM | 1.6 | ST-01 | ⬜ Pendiente |
+| ST-03 | TUI interactiva | 1.7 | ST-02 | ⬜ Pendiente |
+| ST-04 | STT faster-whisper | 2.1 | ST-03 | ⬜ Pendiente |
+| ST-05 | TTS Piper | 2.2 | — | ⬜ Pendiente |
+| ST-06 | Wake word openWakeWord | 2.3 | ST-04 | ⬜ Pendiente |
+| ST-07 | Speaker enrollment + verify | 2.4 | — | ⬜ Pendiente |
+| ST-08 | Voice loop completo | 2.5 | ST-04..07 | ⬜ Pendiente |
+| ST-09 | Ambient session (lógica) | 2.6a | ST-08 | ⬜ Confirmar en Hub |
+| ST-10 | Ambient mode completo | 2.6b/c | ST-09 | ⬜ Pendiente |
+| ST-11 | OS control tools | 3a | ST-03 | ⬜ Pendiente |
+| ST-12 | Web tools (search + fetch) | 3b.1 | ST-03 | ⬜ Pendiente |
+| ST-13 | Personal knowledge ingest | 3e | ST-03 | ✅ Verificado 2026-05-12 |
+| ST-14 | Playwright browser tools | 3b.2 | ST-12 | ✅ Verificado 2026-05-12 |
+| ST-15 | TUI voice mode (Groq + EdgeTTS + barge-in) | 2 polish | ST-03 | ⬜ Pendiente |
+| ST-16 | Tool execution en streaming (Phase 2.7) | 2.7 | ST-15 | ⬜ Pendiente |
+| ST-17 | Code execution sandbox (Docker) | 3c | ST-16 | ⬜ Pendiente |
 
 ---
 
