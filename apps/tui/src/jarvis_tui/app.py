@@ -272,6 +272,7 @@ class JarvisApp(App[None]):
         self._voice: VoiceController | None = None
         self._ptt_active: bool = False
         self._voice_watcher_task: asyncio.Task[None] | None = None
+        self._confirm_pending: asyncio.Future[bool] | None = None
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
@@ -316,7 +317,28 @@ class JarvisApp(App[None]):
             from jarvis_core.router.classifier import Classifier
             from jarvis_core.router.loader import load_router_config
             from jarvis_core.router.router import Router
-            from jarvis_core.tools.builtins import GetTimeTool, RecallTool
+            from jarvis_core.memory.embedder import make_embedder
+            from jarvis_core.memory.knowledge import KnowledgeStore
+            from jarvis_core.tools.builtins import (
+                AppLaunchTool,
+                BrowserClickTool,
+                BrowserCloseTool,
+                BrowserExtractTool,
+                BrowserFillTool,
+                BrowserOpenTool,
+                CodeRunTool,
+                CodingAgentStatusTool,
+                CodingAgentTool,
+                FileReadTool,
+                FileWriteTool,
+                GetTimeTool,
+                KnowledgeSearchTool,
+                ListCodingBackendsTool,
+                RecallTool,
+                ShellRunTool,
+                WebFetchTool,
+                WebSearchTool,
+            )
             from jarvis_core.tools.dispatcher import ToolDispatcher
 
             settings = get_settings()
@@ -385,9 +407,34 @@ class JarvisApp(App[None]):
                 strict_local_for_personal=settings.strict_local_for_personal,
                 audit_sink=audit_sink,
             )
-            dispatcher = ToolDispatcher()
+            allowed = {
+                a.strip().lower() for a in settings.allowed_apps.split(",") if a.strip()
+            }
+            knowledge_store = KnowledgeStore(
+                path=settings.resolved_lancedb_path(),
+                embedder=make_embedder(settings.embed_model),
+                cipher=cipher,
+            )
+
+            dispatcher = ToolDispatcher(confirmation_provider=self._tui_confirm)
             dispatcher.register(GetTimeTool())
             dispatcher.register(RecallTool())
+            dispatcher.register(ShellRunTool(workspace=settings.workspace))
+            dispatcher.register(FileReadTool(workspace=settings.workspace))
+            dispatcher.register(FileWriteTool(workspace=settings.workspace))
+            dispatcher.register(AppLaunchTool(allowed=allowed))
+            dispatcher.register(WebFetchTool())
+            dispatcher.register(WebSearchTool())
+            dispatcher.register(KnowledgeSearchTool(store=knowledge_store))
+            dispatcher.register(CodeRunTool())
+            dispatcher.register(BrowserOpenTool())
+            dispatcher.register(BrowserClickTool())
+            dispatcher.register(BrowserExtractTool())
+            dispatcher.register(BrowserFillTool())
+            dispatcher.register(BrowserCloseTool())
+            dispatcher.register(CodingAgentTool())
+            dispatcher.register(CodingAgentStatusTool())
+            dispatcher.register(ListCodingBackendsTool())
 
             self._orch = Orchestrator(
                 memory=memory,
@@ -483,6 +530,16 @@ class JarvisApp(App[None]):
     @on(Input.Submitted)
     async def handle_submit(self, event: Input.Submitted) -> None:
         text = event.value.strip()
+        # Confirmation gate takes priority: y/n resolves a pending tool consent.
+        if self._confirm_pending is not None and not self._confirm_pending.done():
+            event.input.clear()
+            granted = text.lower() in ("y", "yes", "sí", "si", "s")
+            self._confirm_pending.set_result(granted)
+            if not granted:
+                self.query_one("#conversation", ConversationPane).add_system_message(
+                    "Ejecución cancelada."
+                )
+            return
         if not text or self._processing:
             return
         event.input.clear()
@@ -641,6 +698,30 @@ class JarvisApp(App[None]):
             self.query_one("#log-drawer", LogDrawer).push("modo voz desactivado")
         else:
             self._boot_voice(continuous=True)
+
+    # ── Tool confirmation provider ──────────────────────────────────
+
+    async def _tui_confirm(self, tool: Any, args: Any, ctx: Any) -> bool:
+        """ConfirmationProvider for the TUI: shows a y/n prompt in the conversation."""
+        conv = self.query_one("#conversation", ConversationPane)
+        try:
+            summary = ", ".join(
+                f"{k}={repr(v)[:50]}" for k, v in args.model_dump().items() if v is not None
+            )
+        except Exception:
+            summary = repr(args)
+        conv.add_system_message(
+            f"Herramienta [bold]{tool.name}[/bold] solicita ejecución.\n"
+            f"Args: {summary}\n"
+            "Escribe [bold green]y[/bold green] para confirmar o "
+            "[bold red]n[/bold red] para cancelar."
+        )
+        loop = asyncio.get_running_loop()
+        self._confirm_pending = loop.create_future()
+        try:
+            return await self._confirm_pending
+        finally:
+            self._confirm_pending = None
 
     async def action_ptt_toggle(self) -> None:
         """Push-to-talk: press once to start, press again to stop."""
