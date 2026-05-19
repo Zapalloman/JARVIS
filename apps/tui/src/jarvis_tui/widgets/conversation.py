@@ -42,6 +42,10 @@ class ConversationPane(VerticalScroll):
         color: #ef9a9a;
         margin-bottom: 1;
     }
+    ConversationPane .msg-system {
+        color: #ffe082;
+        margin-bottom: 1;
+    }
     """
 
     def __init__(self, **kwargs: Any) -> None:
@@ -82,6 +86,11 @@ class ConversationPane(VerticalScroll):
 
     def add_error(self, text: str) -> None:
         widget = Static(f"[bold red]error:[/bold red]  {text}", classes="msg-error")
+        self.mount(widget)
+        self.scroll_end(animate=False)
+
+    def add_system_message(self, text: str) -> None:
+        widget = Static(f"[bold yellow]⚠[/bold yellow]  {text}", classes="msg-system")
         self.mount(widget)
         self.scroll_end(animate=False)
 

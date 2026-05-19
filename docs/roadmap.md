@@ -289,8 +289,10 @@ Lazy embedder: `importlib.util.find_spec` instead of eager torch import (3.19s �
 (standard/trivial) and Kimi K2.6 (hard/coding). CLI `jarvis "texto"` without `chat` subcommand.
 Result: ~8s end-to-end (down from 17s with local Ollama). 379 tests green.
 
-### 3c — Code execution (M)
-Generate-then-run in a Docker sandbox with no network by default. Output capture and pass back.
+### 3c — Code execution (M) ✅ (done 2026-05-18)
+Docker sandbox runner (`python:3.12-slim` / `node:20-alpine`). No network, 256 MB RAM, 0.5 CPU, PID limit.
+`CodeRunTool` (sensitivity=confirm). Full tool suite now wired into TUI dispatcher with
+inline `y/n` confirmation UI. All tools available in voice + text paths via Phase 2.7 pre-roll.
 
 ### 3d — Productivity (M)
 Calendar, mail, drive integrations using the existing MCP connectors. Per-tool consent UX.
