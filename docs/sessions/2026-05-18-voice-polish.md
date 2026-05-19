@@ -1,94 +1,109 @@
-# Session handoff — Phase 2.7: tool-aware streaming
+# Session handoff — Phase 3c: full tool suite in TUI + smoke test gate
 
 ## Date
 `2026-05-18`
 
 ## Phase / sub-phase
-Phase 2.7 — Tool-aware streaming in `begin_stream()`.
+- Phase 3c — Code execution sandbox + full tool wiring in TUI.
+- Bonus: smoke test gate policy added to `docs/smoke-test-diary.md`.
 
 ## Goal of this session
-Fix the KI from the previous session: `begin_stream()` passed `tools=()` to
-`PersonaContext` and never executed tool calls. Any tool registered in the
-dispatcher was invisible to the LLM on the streaming path (which is what the
-TUI and voice use). This blocked `recall`, `web_search`, `browser_*`, and
-every future tool in voice mode.
+1. Establish a gate policy: manual smoke tests must pass before advancing phases.
+2. Wire all Phase 3 tools (code exec, browser, web, OS, knowledge) into the TUI
+   dispatcher, which previously only had `GetTimeTool` + `RecallTool`.
+3. Add a TUI-native confirmation UX for `confirm`/`dangerous` tools.
 
 ## What was done
 
-### Core change — `apps/core/src/jarvis_core/orchestrator.py`
+### Smoke test gate policy — `docs/smoke-test-diary.md`
+- Added "Política de gate" section at the top: no phase advance until associated
+  ST-XX tests pass on Hub PC.
+- Added ST-15 (TUI voice + Groq + barge-in), ST-16 (tool execution e2e),
+  ST-17 (Docker code sandbox).
+- Updated checklist to include "Depende de" column.
 
-- **`begin_stream()` now exposes real tools.** `PersonaContext(tools=())` replaced
-  with `PersonaContext(tools=self._dispatcher.list_tools())`. LLM sees all registered
-  tools in its system prompt on every streaming turn.
+### Handoff template — `docs/handoff-template.md`
+- Added "Smoke tests pendientes (gate para avanzar)" section so every handoff
+  lists the ST-XX tests that must pass before the next phase starts.
 
-- **Pre-roll pattern introduced.** When tools are registered, `begin_stream()` calls
-  `_run_tool_loop()` (same logic as `process_text`) instead of `provider.chat_stream()`.
-  `_run_tool_loop` handles 0 to `max_tool_rounds` rounds:
-  - 0 rounds (plain answer): response returned directly.
-  - N rounds: each tool call is executed via `ToolDispatcher`, result injected, loop
-    continues until plain answer.
-  The final `ChatResponse` is wrapped in a new `_tool_aware_stream()` async generator
-  that appends usage to the sink and yields the response content as a single chunk.
+### Phase 3c: CodeRunTool (pre-existing, now wired)
+`apps/core/src/jarvis_core/tools/builtins/code_run/` already contained:
+- `runner.py` — `DockerCodeRunner` (--network none, 256m, 0.5 cpu, pids-limit 64)
+- `tool.py` — `CodeRunTool` (sensitivity=confirm, python/bash/javascript)
+- Tests in `test_code_run.py` (16 tests, all passing)
 
-- **No-tools fallback preserved.** If `dispatcher.list_tools()` returns empty,
-  `provider.chat_stream()` is used directly — native streaming unchanged for that case.
+The code was complete but NOT registered in the TUI dispatcher.
 
-### Tests — `apps/core/tests/test_orchestrator.py`
-5 new tests added:
-1. `test_begin_stream_exposes_tools_in_system_prompt` — get_time/recall appear in prompt.
-2. `test_begin_stream_no_tools_uses_native_stream` — empty dispatcher → native stream.
-3. `test_begin_stream_with_tools_no_tool_call` — tools registered, LLM answers directly.
-4. `test_begin_stream_tool_call_is_executed_and_result_used` — LLM calls `get_time`,
-   tool executes, second LLM call gets tool result, final response emitted.
-5. `test_begin_stream_persist_writes_assistant_turn` — `persist_stream` saves final text.
+### TUI full tool wiring — `apps/tui/src/jarvis_tui/app.py`
+`_boot_orchestrator` now registers all 18 tools (was: 2):
+- `GetTimeTool`, `RecallTool` (existing)
+- `ShellRunTool`, `FileReadTool`, `FileWriteTool`, `AppLaunchTool` (Phase 3a)
+- `WebFetchTool`, `WebSearchTool` (Phase 3b.1)
+- All 5 browser tools: Open/Click/Extract/Fill/Close (Phase 3b.2)
+- `KnowledgeSearchTool` (Phase 3e) — with `KnowledgeStore` + `make_embedder`
+- `CodeRunTool` (Phase 3c)
+- `CodingAgentTool`, `CodingAgentStatusTool`, `ListCodingBackendsTool`
 
-### Cleanup
-- Deleted stale `docs/sessions/2026-05-14-tts-streaming.md` (orphaned file from prior session).
+### TUI confirmation provider
+- Added `_confirm_pending: asyncio.Future[bool] | None` to `JarvisApp.__init__`
+- Added `_tui_confirm()` async method: shows `⚠ system message` in the
+  conversation pane with tool name + args, creates a Future, awaits it.
+- Modified `handle_submit`: before the `_processing` lock check, intercepts
+  `y/n` input when `_confirm_pending` is set — resolves the Future and returns.
+  This works even mid-turn (the LLM call is suspended at the confirmation await).
+- Added `add_system_message()` to `ConversationPane` (yellow `⚠` style).
 
 ## Decisions taken in this session
 
-- **Pre-roll over delta streaming.** Parsing `tool_calls` deltas from an SSE stream is
-  correct but non-trivial (must assemble fragmented JSON arguments, handle interleaved
-  content). Pre-roll trades token-by-token streaming for simplicity and correctness now.
-  Carries over as Phase 2.7.1.
+- **Inline y/n instead of modal dialog.** Textual supports `push_screen()` for
+  modals, but an inline confirmation message is simpler and works with voice
+  (no mouse needed). The user types y or n — the same input box they always use.
+- **KnowledgeStore in TUI boot.** Adds ~100ms to boot (lazy embedder), but makes
+  `knowledge_search` available in voice + text without extra setup.
 
 ## What is NOT done (carry-over)
 
-### Phase 2.7.1 — Real streaming with tool call delta parsing
-Token-by-token streaming is lost for all turns when tools are registered (even if no tool
-call happens). To recover it:
-- Add `tools` param to `chat_stream` in `openai_compatible_provider.py`.
-- Accumulate `delta.tool_calls` from the stream into a side-channel sink.
-- In `_tool_aware_stream`: yield text chunks as they arrive; after stream, if tool calls
-  detected, execute them and chain a second `chat_stream` for the final response.
-- This way: non-tool turns stream token-by-token; tool turns pause for execution then
-  stream the final answer.
-
-### Other pre-existing carry-overs
-- `openwakeword` blocked on Python 3.14 → PTT/continuous-VAD mode.
-- Hub PC smoke tests (barge-in, clean PortAudio exit, time query via Groq) pending.
-- Phase 3c (Docker code sandbox) and Phase 3d (Gmail/Calendar) not started.
-- VAD threshold and barge-in multiplier hardcoded in `VoiceLoop`.
+- **ST-15, ST-16, ST-17 pending** — must be run on Hub PC before advancing.
+- **Phase 3d** — Gmail/Calendar/Drive productivity connectors.
+- Confirmation for voice-triggered tools: if the LLM calls a `confirm` tool
+  during a voice turn, the TUI shows the y/n prompt and waits. The user must
+  speak "y" or type it. The voice loop currently doesn't intercept y/n from voice
+  — this is acceptable for now (user can type).
 
 ## How to retake
 
 1. Read this handoff via `/retake`.
-2. Confirm frente to attack:
-   - **(A) Phase 2.7.1**: real streaming with delta parsing (see design above).
-   - **(B) Phase 3c**: Docker code execution sandbox.
-   - **(C) Phase 3d**: Gmail / Calendar / Drive productivity connectors.
-3. Hub PC smoke test before any voice changes:
-   ```bash
-   cd apps/tui && uv run jarvis-tui
-   ```
-   "¿Qué hora es?" → must answer with Santiago time (no tool-hallucination). Try a `recall` query to verify tool execution works end-to-end.
+2. Run ST-15, ST-16, ST-17 on Hub PC (see `docs/smoke-test-diary.md`).
+3. If all pass → proceed to Phase 3d (Gmail/Calendar/Drive).
+4. If any fail → diagnose and fix before advancing.
+
+Smoke test quick-reference:
+```bash
+# ST-15/16 (voice + tools):
+cd apps/tui && uv run jarvis-tui
+# "¿qué hora es?" → hora Santiago, sin mencionar tools
+# "busca el precio del Bitcoin" → web_search se ejecuta
+
+# ST-17 (Docker):
+docker run --rm hello-world
+cd apps/tui && uv run jarvis-tui
+# "ejecuta Python: print(2+2)" → pide confirmación → tras y → responde "4"
+```
 
 ## Tests / validation status
 
-- `apps/core`: **439 passed, 3 skipped** ✅ (+5 new streaming tests)
+- `apps/core`: **439 passed, 3 skipped** ✅
 - `apps/tui`: **20 passed** ✅
-- `apps/host-client`: not re-run (no changes there)
-- Hub E2E smoke (voice + tools): **PENDING** — requires Hub PC
+- mypy `app.py` + widgets: **0 errors** ✅
+
+## Smoke tests pendientes (gate para avanzar)
+
+- ST-15 — TUI voice mode (Groq + EdgeTTS + barge-in) (⬜ Pendiente)
+- ST-16 — Tool execution end-to-end en streaming (⬜ Pendiente)
+- ST-17 — Code execution sandbox Docker (⬜ Pendiente)
+
+> Estos tres tests deben pasar en el Hub PC antes de avanzar a Phase 3d.
 
 ## Commits
-- `ff23f61` feat(orchestrator): tool-aware streaming via pre-roll pattern (Phase 2.7)
+- `e8f4d07` docs: add smoke-test gate policy + ST-15/16/17
+- `10e8ce4` feat(tui): register full tool suite + TUI confirmation provider
