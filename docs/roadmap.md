@@ -302,6 +302,25 @@ Calendar, mail, drive integrations using the existing MCP connectors. Per-tool c
 `KnowledgeSearchTool` registered in dispatcher. `SentenceTransformerEmbedder` (lazy, falls back to `StubEmbedder` if torch absent).
 354 tests green. ST-13 deferred to Hub PC (needs PyTorch for semantic search).
 
+### 3f — Bridge architecture for tool turns (L, planned 2026-05-21)
+**Goal:** Resolver KI-12 (Llama 4 Scout inestable en tool-calling) sin pelear más con persona/descriptions. Delegar tool loops a un modelo que sí sabe (Kimi K2.6 vía Moonshot), manteniendo Scout para chat puro (gratis, rápido).
+
+**Diseño:**
+- Nuevo provider `moonshot-kimi` en `config/providers.yaml` apuntando a `https://api.moonshot.ai/v1` (OpenAI-compatible) con `default_model: kimi-k2.6`. Verificado live 2026-05-20: tool_calls limpios, ~$0.003/turno, 6s latencia.
+- Classifier (`apps/core/src/jarvis_core/router/classifier.py`) gana dimensión `needs_tools: bool` por keywords (busca, guarda, ejecuta, agenda, search, save, run, schedule…).
+- Routing matrix (`config/router.yaml`) gana sub-dimensión `no_tools` / `needs_tools` dentro de cada `(difficulty × sensitivity)`. Turnos `needs_tools=true` rutean a `moonshot-kimi` con `groq-fast` como fallback degradado.
+- Orchestrator usa `Router.route_with_bridge()` (ya existe — `apps/core/src/jarvis_core/router/bridge.py`) para turnos `needs_tools`: Scout responde inmediato ("Claro señor, ahora lo busco…"), Kimi K2.6 corre tool loop en background, callback empuja resultado al TTS cuando termina.
+- Para `code_run` u operaciones largas: bridge sin TTS al final, solo notification ("Tarea completada, señor").
+- Persona enseña a Scout las frases puente cuando ve un turno que se va a delegar.
+
+**Exit criteria:**
+- ST-16 #1/#2/#3 pasan limpios (Bitcoin sin drift, Wordle estructurado, SpaceX→notas con contenido real).
+- TUI muestra "procesando…" durante el background heavy y habla resultado cuando llega.
+- 455+ tests green; tests nuevos en classifier (needs_tools), policy (matrix routing), orchestrator (bridge wiring para tools).
+- Costo medido por turno con tool ≤ $0.01.
+
+**Plan detallado:** ver `docs/sessions/2026-05-20-kimi-bridge-architecture.md` § How to retake — pasos 2-7 con tiempos estimados.
+
 **Phase 3 exit:** Jarvis does the things — schedules, sends, reads, runs.
 
 ---

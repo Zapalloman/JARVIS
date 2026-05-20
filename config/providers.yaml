@@ -13,12 +13,16 @@ providers:
     api_key_env: GROQ_API_KEY
     default_model: meta-llama/llama-4-scout-17b-16e-instruct
 
-  # Hard reasoning on Groq — Kimi K2 hosted on LPU (fast + high quality).
+  # Hard-reasoning fallback on Groq. 2026-05-20: Groq retired Kimi K2; this slot
+  # now points to qwen/qwen3-32b as a stand-in. The real plan (handoff
+  # 2026-05-20) is to add `moonshot-kimi` provider for tool-using turns —
+  # this `groq-kimi` entry stays only because `hard` matrix in router.yaml
+  # still references it; rename / replace once the bridge architecture lands.
   groq-kimi:
     kind: openai_compatible
     base_url: https://api.groq.com/openai/v1
     api_key_env: GROQ_API_KEY
-    default_model: moonshotai/kimi-k2-instruct-0905
+    default_model: qwen/qwen3-32b
 
   # Fast everyday chat — DeepSeek V4 Flash via OpenRouter (fallback).
   deepseek-flash:
