@@ -5,6 +5,7 @@
 /recordings/
 /voiceprints/
 /sessions/        # runtime conversational sessions (NOT docs/sessions/)
+/workspace/       # user's workspace for file_write / file_read tools
 
 # Secretos y configuración local
 .env

@@ -1,1 +1,1 @@
-2026-05-19-tool-calling-fixes.md
+2026-05-19-st16-tool-quality.md

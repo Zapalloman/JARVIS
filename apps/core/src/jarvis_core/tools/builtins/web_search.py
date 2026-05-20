@@ -18,6 +18,13 @@ from jarvis_core.tools.base import Tool, ToolContext, ToolError
 
 _DEFAULT_MAX_RESULTS = 5
 _MAX_SNIPPET_CHARS = 300
+# Hard ceiling on the whole search. Some ddgs engines occasionally hang past
+# their per-request timeout, blocking the tool loop indefinitely. A clean
+# timeout here lets the LLM see "search failed" and either retry or tell the
+# user, rather than the TUI freezing on round 2.
+_SEARCH_TIMEOUT_S = 12.0
+# Per-HTTP-request timeout for ddgs (passed to its underlying client).
+_HTTP_TIMEOUT_S = 8.0
 
 
 class WebSearchArgs(BaseModel):
@@ -50,22 +57,26 @@ class WebSearchTool(Tool[WebSearchArgs, dict[str, Any]]):
 
     async def execute(self, args: WebSearchArgs, ctx: ToolContext) -> dict[str, Any]:
         del ctx
-        try:
-            # DDGS.text() is synchronous; run it in the default executor to avoid
-            # blocking the event loop.
-            import asyncio
+        import asyncio
 
-            loop = asyncio.get_running_loop()
-            raw = await loop.run_in_executor(
-                None,
-                lambda: list(
-                    DDGS().text(
-                        args.query,
-                        region=args.region,
-                        max_results=args.max_results,
-                    )
-                ),
+        loop = asyncio.get_running_loop()
+
+        def _run() -> list[dict[str, Any]]:
+            return list(
+                DDGS(timeout=_HTTP_TIMEOUT_S).text(
+                    args.query,
+                    region=args.region,
+                    max_results=args.max_results,
+                )
             )
+
+        try:
+            raw = await asyncio.wait_for(
+                loop.run_in_executor(None, _run),
+                timeout=_SEARCH_TIMEOUT_S,
+            )
+        except TimeoutError as exc:
+            raise ToolError(f"DuckDuckGo search timed out after {_SEARCH_TIMEOUT_S}s") from exc
         except Exception as exc:
             raise ToolError(f"DuckDuckGo search failed: {exc}") from exc
 

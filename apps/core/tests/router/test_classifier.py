@@ -14,7 +14,11 @@ from jarvis_core.llm.base import (
     LLMProviderError,
     ProviderHealth,
 )
-from jarvis_core.router.classifier import Classification, Classifier
+from jarvis_core.router.classifier import (
+    Classification,
+    Classifier,
+    RuleBasedClassifier,
+)
 
 
 class _StubProvider(LLMProvider):
@@ -139,3 +143,45 @@ async def test_provider_errors_propagate() -> None:
     provider.chat = AsyncMock(side_effect=LLMProviderError("boom"))  # type: ignore[method-assign]
     with pytest.raises(LLMProviderError, match="boom"):
         await Classifier(provider).classify("hi")
+
+
+# ── RuleBasedClassifier ────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "léeme mi correo",
+        "qué hay en mi calendario hoy",
+        "cuál era mi contraseña de github",
+        "mi cuenta del banco",
+        "mi reunión de las 3",
+        "agéndalo en mi agenda",
+        "muéstrame mis contactos",
+        "check my email",
+        "what's on my calendar",
+        "my password is leaking",
+    ],
+)
+async def test_rule_classifier_personal_phrases(phrase: str) -> None:
+    result = await RuleBasedClassifier().classify(phrase)
+    assert result.sensitivity == "personal-sensitive"
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        # Workspace-local destinations: not personal-sensitive on their own.
+        "guarda esto en mis notas",
+        "abre mis archivos del proyecto",
+        "lee mis documentos del repo",
+        "save this to my notes",
+        "open my file readme.md",
+        "scan my document folder",
+    ],
+)
+async def test_rule_classifier_workspace_phrases_are_not_personal(
+    phrase: str,
+) -> None:
+    result = await RuleBasedClassifier().classify(phrase)
+    assert result.sensitivity != "personal-sensitive"

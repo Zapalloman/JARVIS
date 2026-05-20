@@ -415,12 +415,27 @@ class Orchestrator:
         tool_ctx = ToolContext(session_id=session_id, memory=self._memory)
 
         for round_num in range(self._max_tool_rounds):
+            _log.info(
+                "tool-loop round %d → provider=%s model=%s tools=%d",
+                round_num + 1,
+                provider.name,
+                model or "<default>",
+                len(tool_schemas) if tool_schemas else 0,
+            )
             response = await provider.chat(
                 working,
                 model=model,
                 max_tokens=max_tokens,
                 temperature=temperature,
                 tools=tool_schemas if tool_schemas else None,
+            )
+            _log.info(
+                "tool-loop round %d ← finish=%s tool_calls=%d content_len=%d preview=%r",
+                round_num + 1,
+                response.finish_reason,
+                len(response.tool_calls),
+                len(response.content or ""),
+                (response.content or "")[:160],
             )
             if not response.tool_calls:
                 return response

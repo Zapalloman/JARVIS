@@ -2,9 +2,33 @@
 
 from __future__ import annotations
 
+import logging
+import os
+from pathlib import Path
+
 import typer
 
 from jarvis_tui.app import JarvisApp
+
+
+def _configure_logging() -> Path:
+    """Route INFO+ logs to a file so tool-loop diagnostics survive the TUI.
+
+    Textual captures stdout/stderr; without a FileHandler the orchestrator's
+    `_log.info("tool-loop round ...")` lines are dropped silently. The path
+    can be overridden with JARVIS_TUI_LOG_FILE.
+    """
+    path = Path(os.environ.get("JARVIS_TUI_LOG_FILE", "/tmp/jarvis-tui.log"))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handler = logging.FileHandler(path, mode="a", encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)-5s %(name)s | %(message)s"))
+    root = logging.getLogger()
+    root.setLevel(logging.INFO)
+    # Avoid duplicate handlers if main() is somehow re-entered.
+    if not any(isinstance(h, logging.FileHandler) for h in root.handlers):
+        root.addHandler(handler)
+    return path
+
 
 tui_app = typer.Typer(add_completion=False)
 
@@ -20,6 +44,8 @@ def run(
     ),
 ) -> None:
     """Abre la interfaz TUI de Jarvis."""
+    log_path = _configure_logging()
+    logging.getLogger("jarvis_tui").info("jarvis-tui starting; logs → %s", log_path)
     app = JarvisApp(
         config_providers=config_providers,
         config_router=config_router,
