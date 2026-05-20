@@ -1,20 +1,28 @@
 # Known Issues & Pre-Phase Checklist
 
 > Cosas a verificar/arreglar antes de avanzar a la siguiente fase. Se actualiza cada sesión.
-> Última actualización: 2026-05-18
+> Última actualización: 2026-05-20
 
 ---
 
 ## Críticos (bloquean funcionalidad real)
 
-### KI-09 — Tool calls no funcionan en path streaming (TUI/voz) 🔴 NUEVO
+### KI-12 — Llama 4 Scout (groq-fast) inestable en tool-calling 🔴 NUEVO
+**Impacto:** Scout falla de tres formas distintas en turnos con tools: (a) emite tool como texto plano (`web_search(query=...)` literal en `content`), (b) llama tool correcta con argumentos placeholder (`content=\"noticias_spacex.txt contiene las últimas noticias\"`), (c) llama tool correcta + recibe resultado correcto + responde con cifras alucinadas en vez del snippet. Tres sesiones de tweaks de persona/descripciones/schema-relax no eliminan el techo.
+**Evidencia:** handoff `2026-05-19-st16-tool-quality.md`, smoke ST-16 #1/#2/#3.
+**Root cause:** modelos familia Llama tienen techo bajo en tool-calling complejo. No es bug parchable.
+**Fix planeado:** Phase 3f (handoff `2026-05-20-kimi-bridge-architecture.md`) — añadir provider `moonshot-kimi` (Kimi K2.6 vía Moonshot OpenAI-compat directo), clasificar turnos `needs_tools`, rutear vía `BridgeHandle` (Scout responde inmediato "Claro señor, ahora lo busco…", Kimi corre tool loop en background). Verificado live: Kimi K2.6 emite tool_calls limpios, ~$0.003/turno, latencia 6s.
+**Prioridad:** Crítica — bloquea ST-16 y Phase 3d.
+
+### KI-09 — Tool calls no funcionan en path streaming (TUI/voz) 🔴
 **Impacto:** Cualquier tool (`get_time`, `recall`, browser, code-exec, futuras connectors) es invisible para el LLM cuando la TUI usa `Orchestrator.begin_stream`. El modelo termina hablando *de* la tool en vez de llamarla.
 **Workaround actual** (2026-05-18): `tools=()` en `PersonaContext` desde `begin_stream` para que el modelo no mencione tools que no puede invocar. Funciona para preguntas factuales/saludos; falla para acciones reales.
 **Archivos:** `apps/core/src/jarvis_core/orchestrator.py` (`begin_stream`), `apps/core/src/jarvis_core/llm/openai_compatible_provider.py` (`chat_stream`).
 **Fix propuesto:** Phase 2.7 — tool-aware streaming. Dos approaches:
 1. Pre-roll: una llamada `chat()` no-streaming con tools; si hay tool_calls, ejecutar; luego `chat_stream()` con resultados. Costo: +1 round trip cuando no hay tools.
 2. Parsear `tool_calls` deltas dentro del stream OpenAI-compatible; ejecutar y reinyectar mid-stream. Más complejo, sin penalidad cuando no hay tools.
-**Prioridad:** Alta — bloquea Phase 3 con voz.
+**Update 2026-05-20:** KI-09 se solapa con KI-12. Resolver vía bridge pattern (Phase 3f) cierra ambos: el `BridgeHandle` corre tool loop completo en background, TTS habla el `outcome` cuando llega — sin necesidad de inyectar tool_calls mid-stream.
+**Prioridad:** Alta — se resuelve junto a KI-12.
 
 ---
 
@@ -57,6 +65,14 @@ Mismo síntoma; KI-09 es la versión actualizada con root cause concreto (stream
 1. `sudo pacman -S pipewire-alsa` (Arch) o equivalente.
 2. Usar device `pulse` (idx típico 9) que viene con `pipewire-pulse`. Aplicado en este hub vía `JARVIS_MIC_DEVICE=9 / JARVIS_SPEAKER_DEVICE=9`.
 **Prioridad:** Documentar en `README.md` o setup checklist.
+
+### KI-13 — PortAudio `Invalid number of channels [PaErrorCode -9998]` 🟡 NUEVO
+**Detalle:** Durante ST-16 (2026-05-20) el TTS de Jarvis falló múltiples veces con `sd.play()` reventando con `PortAudioError: Error opening OutputStream: Invalid number of channels [PaErrorCode -9998]`. Traceback en `/tmp/jarvis-tui.log`, origen `apps/host-client/src/jarvis_host/player.py:44`. Familia de KI-10 pero síntoma distinto (allá era rms=0, aquí es channels mismatch).
+**Hipótesis:**
+1. Default speaker device cambió (pipewire reconfiguró) y el wav que entrega EdgeTTS tiene channelCount fuera del rango soportado.
+2. Race condition entre barge-in (que detiene el stream) y nuevo `sd.play()`.
+**Diagnóstico rápido:** `pactl list short sinks` y `python -c "import sounddevice as sd; print(sd.query_devices())"`. Verificar `JARVIS_SPEAKER_DEVICE` en `.env`.
+**Prioridad:** Media — degrada UX de voz pero no bloquea texto.
 
 ### KI-11 — Ambient stream STT sin language hint 🟡 NUEVO
 **Detalle:** `apps/host-client/src/jarvis_host/ambient/transcript_stream.py:139` llama `self._stt.transcribe(wav)` sin idioma. Whisper autodetect funciona bien para audios largos (modo meeting) pero podría alucinar en silencios. No tocado intencionalmente porque ambient es multilingual.

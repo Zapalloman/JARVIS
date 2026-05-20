@@ -3,6 +3,10 @@
 # Trivial/standard chat → Groq (fast LPU, sub-200ms TTFT).
 # Hard tasks → Groq Kimi K2 first; OpenRouter Kimi as fallback.
 # Biometric data always stays local per ADR 0004.
+#
+# NEXT (planned 2026-05-21, see handoff 2026-05-20-kimi-bridge-architecture.md):
+# add `needs_tools` dimension to matrix → route tool-using turns through bridge
+# with Moonshot Kimi K2.6 as heavy provider. Scout stays for pure chat.
 
 classifier:
   # "rule_based" = instant keyword classifier (no API call, ~0ms).

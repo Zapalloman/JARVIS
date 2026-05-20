@@ -1,1 +1,1 @@
-2026-05-19-st16-tool-quality.md
+2026-05-20-kimi-bridge-architecture.md
