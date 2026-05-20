@@ -79,7 +79,18 @@ class FileReadTool(Tool[FileReadArgs, dict[str, Any]]):
 
 class FileWriteArgs(BaseModel):
     path: str = Field(description="File path relative to the workspace.")
-    content: str = Field(description="Text content to write.")
+    content: str = Field(
+        description=(
+            "The FULL literal text body to write to the file. This must be "
+            "the actual content (the lines/paragraphs/data the user wants "
+            "saved), NOT a description, summary, or placeholder. "
+            "Example: if the user asks 'save these SpaceX headlines to my "
+            "notes', `content` must contain the actual headlines text — "
+            "NOT a sentence like 'this file contains SpaceX headlines'. "
+            "If you do not have the actual content available, do not call "
+            "this tool — go fetch it first (e.g. via web_search)."
+        )
+    )
     mode: Literal["overwrite", "append"] = Field(
         default="overwrite",
         description="'overwrite' replaces the file; 'append' adds to the end.",
@@ -92,8 +103,12 @@ class FileWriteTool(Tool[FileWriteArgs, dict[str, Any]]):
 
     name = "file_write"
     description = (
-        "Write or append text to a file inside the workspace directory. "
-        "Parent directories are created automatically."
+        "Write or append text to a file inside the user's workspace. Use "
+        "this whenever the user asks to save, store, write, append, log, "
+        "or record something to a note, file, or document (e.g. 'guarda "
+        "esto en mis notas', 'save this to my notes'). Parent directories "
+        "are created automatically. Requires user confirmation before the "
+        "write happens."
     )
     args_schema = FileWriteArgs
     sensitivity = "confirm"

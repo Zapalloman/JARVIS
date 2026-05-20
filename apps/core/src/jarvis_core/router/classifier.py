@@ -156,6 +156,13 @@ _HARD_KEYWORDS: Final[frozenset[str]] = frozenset(
     ]
 )
 
+# Keywords that strongly imply the *content* of the request will include
+# personal data (email bodies, calendar events, credentials, PII). Phrases
+# that only name a *workspace destination* under local control ("mis notas",
+# "mis archivos", "mis documentos") were intentionally removed: writing to or
+# reading from the local workspace does not by itself ship personal data to a
+# cloud provider, and treating them as personal-sensitive made the consent
+# gate fire on every workspace-touching turn (see 2026-05-19 handoff).
 _PERSONAL_KEYWORDS: Final[frozenset[str]] = frozenset(
     [
         # English
@@ -163,19 +170,14 @@ _PERSONAL_KEYWORDS: Final[frozenset[str]] = frozenset(
         "my calendar",
         "my password",
         "my account",
-        "my file",
-        "my document",
-        "my notes",
         "my meeting",
+        "my contacts",
         # Spanish
         "mi correo",
         "mi email",
         "mi calendario",
         "mi contraseña",
         "mi cuenta",
-        "mis archivos",
-        "mis documentos",
-        "mis notas",
         "mi reunión",
         "mi agenda",
         "mis contactos",

@@ -27,8 +27,11 @@ class KnowledgeSearchTool(Tool[KnowledgeSearchArgs, list[dict[str, Any]]]):
 
     name = "knowledge_search"
     description = (
-        "Search documents, notes, and PDFs that have been ingested with "
-        "`jarvis ingest`. Returns relevant text chunks with source attribution."
+        "READ-ONLY semantic search over documents, notes, and PDFs that the "
+        "user has previously ingested with `jarvis ingest`. Returns matching "
+        "text chunks with source attribution. This tool ONLY READS — it does "
+        "NOT write, save, or create anything. To save or write a new note, "
+        "use `file_write` instead."
     )
     args_schema = KnowledgeSearchArgs
     sensitivity = "safe"
