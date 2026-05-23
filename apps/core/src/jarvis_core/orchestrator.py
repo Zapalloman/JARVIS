@@ -237,26 +237,40 @@ class Orchestrator:
                         "override provider %r not in registry; using normal routing",
                         override.provider_override,
                     )
-            # For non-bridge tool turns: use tools_primary (Kimi K2.6) when available.
-            # This is the key fix for ST-16: Scout no longer attempts tool-calling.
-            if tool_schemas and decision.tools_primary is not None and not override.has_model:
-                tools_prov = self._router.get_provider_by_name(decision.tools_primary.provider_name)
-                if tools_prov is not None:
-                    _log.info(
-                        "tool turn: delegating tool loop to %s",
-                        decision.tools_primary.provider_name,
+            # Tool turn: delegate to opencode CLI agent for real-time data.
+            if tool_schemas and decision.classification.needs_tools and not override.has_model:
+                from jarvis_core.tools.cli_agent import run_opencode
+
+                _log.info("process_text tool turn: delegating to cli-agent")
+                tool_result = await run_opencode(override.cleaned_text)
+                # Enrich last user message with tool result, reformat via Scout.
+                enriched = list(messages)
+                if enriched and enriched[-1].role == "user":
+                    orig = enriched[-1].content
+                    enriched[-1] = ChatMessage(
+                        role="user",
+                        content=(
+                            f"{orig}\n\n"
+                            f"[Dato obtenido en tiempo real: {tool_result}]\n"
+                            "Responde con este dato preciso, sin inventar ni aproximar."
+                        ),
                     )
-                    provider = tools_prov
-                    model = decision.tools_primary.model
-            immediate_response = await self._run_tool_loop(
-                messages=messages,
-                provider=provider,
-                model=model,
-                tool_schemas=tool_schemas,
-                session_id=sid,
-                max_tokens=max_tokens,
-                temperature=temperature,
-            )
+                immediate_response = await provider.chat(
+                    enriched,
+                    model=model,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                )
+            else:
+                immediate_response = await self._run_tool_loop(
+                    messages=messages,
+                    provider=provider,
+                    model=model,
+                    tool_schemas=tool_schemas,
+                    session_id=sid,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                )
             await self._router.emit_succeeded(immediate_response, decision)
             heavy = None
             extras = {}
@@ -348,25 +362,25 @@ class Orchestrator:
         usage_sink: list[Usage] = []
         tool_schemas = [tool_to_openai_schema(t) for t in tool_list]
 
-        if tool_schemas:
-            # For tool turns: use tools_primary (Kimi K2.6) instead of the chat
-            # provider (Scout). Scout fails at multi-round tool-calling; Kimi is
-            # verified to emit clean tool_calls. Model override bypasses this.
-            tool_provider = provider
-            tool_model = stream_model
-            if decision.tools_primary is not None and not override.has_model:
-                tools_prov = self._router.get_provider_by_name(decision.tools_primary.provider_name)
-                if tools_prov is not None:
-                    _log.info(
-                        "stream tool turn: delegating to %s",
-                        decision.tools_primary.provider_name,
-                    )
-                    tool_provider = tools_prov
-                    tool_model = decision.tools_primary.model
-            chunks: AsyncGenerator[str, None] = self._tool_aware_stream(
+        if tool_schemas and decision.classification.needs_tools and not override.has_model:
+            # Tool turn: delegate to opencode CLI agent (battle-tested tools,
+            # real-time data via bash/curl). Scout then reformats in Jarvis voice.
+            _log.info("stream tool turn: delegating to cli-agent (opencode)")
+            chunks: AsyncGenerator[str, None] = self._cli_agent_stream(
+                query=override.cleaned_text,
                 messages=messages,
-                provider=tool_provider,
-                model=tool_model,
+                provider=provider,
+                model=stream_model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                usage_sink=usage_sink,
+            )
+        elif tool_schemas:
+            # Tool schemas present but not a tool turn (or model override active).
+            chunks = self._tool_aware_stream(
+                messages=messages,
+                provider=provider,
+                model=stream_model,
                 tool_schemas=tool_schemas,
                 session_id=sid,
                 max_tokens=max_tokens,
@@ -418,6 +432,50 @@ class Orchestrator:
         )
         usage_sink.append(response.usage)
         yield response.content or ""
+
+    async def _cli_agent_stream(
+        self,
+        *,
+        query: str,
+        messages: list[ChatMessage],
+        provider: LLMProvider,
+        model: str | None,
+        max_tokens: int | None,
+        temperature: float | None,
+        usage_sink: list[Usage],
+    ) -> AsyncGenerator[str, None]:
+        """Delegate tool execution to opencode, then reformat via Scout.
+
+        Runs `opencode run <query>` to get real-time data, injects the result
+        back into the conversation, and lets Scout produce the final response
+        in Jarvis's voice. This avoids our own tool infrastructure entirely.
+        """
+        from jarvis_core.tools.cli_agent import run_opencode
+
+        tool_result = await run_opencode(query)
+
+        # Inject the real-time tool result into the last user message so Scout
+        # can respond with accurate data in Jarvis's persona.
+        enriched_messages = list(messages)
+        if enriched_messages and enriched_messages[-1].role == "user":
+            original = enriched_messages[-1].content
+            enriched_messages[-1] = ChatMessage(
+                role="user",
+                content=(
+                    f"{original}\n\n"
+                    f"[Dato obtenido en tiempo real: {tool_result}]\n"
+                    "Responde con este dato preciso, sin inventar ni aproximar."
+                ),
+            )
+
+        response = await provider.chat(
+            enriched_messages,
+            model=model,
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
+        usage_sink.append(response.usage)
+        yield response.content or tool_result
 
     async def persist_stream(self, handle: StreamHandle) -> None:
         """Persist a completed streaming turn to memory.
