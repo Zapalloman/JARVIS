@@ -311,14 +311,14 @@ class JarvisApp(App[None]):
             from jarvis_core.llm.registry import load_registry
             from jarvis_core.memory.crypto import MemoryCipher
             from jarvis_core.memory.db import init_db, make_engine, make_sessionmaker
+            from jarvis_core.memory.embedder import make_embedder
+            from jarvis_core.memory.knowledge import KnowledgeStore
             from jarvis_core.memory.manager import MemoryManager
             from jarvis_core.memory.vector import LanceVectorStore, StubEmbedder
             from jarvis_core.orchestrator import Orchestrator, make_memory_audit_sink
             from jarvis_core.router.classifier import Classifier
             from jarvis_core.router.loader import load_router_config
             from jarvis_core.router.router import Router
-            from jarvis_core.memory.embedder import make_embedder
-            from jarvis_core.memory.knowledge import KnowledgeStore
             from jarvis_core.tools.builtins import (
                 AppLaunchTool,
                 BrowserClickTool,
@@ -407,9 +407,7 @@ class JarvisApp(App[None]):
                 strict_local_for_personal=settings.strict_local_for_personal,
                 audit_sink=audit_sink,
             )
-            allowed = {
-                a.strip().lower() for a in settings.allowed_apps.split(",") if a.strip()
-            }
+            allowed = {a.strip().lower() for a in settings.allowed_apps.split(",") if a.strip()}
             knowledge_store = KnowledgeStore(
                 path=settings.resolved_lancedb_path(),
                 embedder=make_embedder(settings.embed_model),
@@ -613,10 +611,19 @@ class JarvisApp(App[None]):
 
             await self._orch.persist_stream(handle)
 
-            provider = handle.decision.primary.provider_name
+            # For tool turns, show the actual tool executor (Kimi K2.6) rather
+            # than the chat primary (Scout) so the MetaBar reflects what ran.
+            if (
+                handle.decision.tools_primary is not None
+                and handle.decision.classification.needs_tools
+            ):
+                provider = handle.decision.tools_primary.provider_name
+            else:
+                provider = handle.decision.primary.provider_name
             cls = (
                 f"{handle.decision.classification.difficulty}/"
                 f"{handle.decision.classification.sensitivity}"
+                + (" [tools]" if handle.decision.classification.needs_tools else "")
             )
             tokens = handle.completion_tokens
 

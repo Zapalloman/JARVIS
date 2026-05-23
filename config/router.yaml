@@ -1,12 +1,9 @@
 # Jarvis router config — active config
 #
-# Trivial/standard chat → Groq (fast LPU, sub-200ms TTFT).
-# Hard tasks → Groq Kimi K2 first; OpenRouter Kimi as fallback.
+# Trivial/standard chat → Groq Scout (fast LPU, sub-200ms TTFT).
+# Hard tasks → Groq Qwen3 first; OpenRouter Kimi as fallback.
+# Tool-using turns → Moonshot Kimi K2.6 direct (tools_chain below).
 # Biometric data always stays local per ADR 0004.
-#
-# NEXT (planned 2026-05-21, see handoff 2026-05-20-kimi-bridge-architecture.md):
-# add `needs_tools` dimension to matrix → route tool-using turns through bridge
-# with Moonshot Kimi K2.6 as heavy provider. Scout stays for pure chat.
 
 classifier:
   # "rule_based" = instant keyword classifier (no API call, ~0ms).
@@ -30,6 +27,10 @@ providers:
     is_local: false
     zero_retention: true
     cost_per_1m_tokens: 0   # free tier / negligible
+  moonshot-kimi:
+    is_local: false
+    zero_retention: true
+    cost_per_1m_tokens: 1   # ~$0.0002/turn at typical lengths
   ollama-local:
     is_local: true
     zero_retention: true
@@ -52,3 +53,8 @@ matrix:
     technical-public:   [groq-kimi, kimi-k2, groq-fast, ollama-local]
     personal-sensitive: [groq-kimi, kimi-k2, groq-fast, ollama-local]
     biometric:          [ollama-local]
+
+# Provider chain for tool-executing turns (needs_tools=True).
+# Kimi K2.6 via Moonshot direct: verified clean tool_calls (2026-05-20).
+# Falls back to kimi-k2 (OpenRouter) then groq-fast if Moonshot is down.
+tools_chain: [moonshot-kimi, kimi-k2, groq-fast]

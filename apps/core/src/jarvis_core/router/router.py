@@ -124,6 +124,10 @@ class Router:
         self._bridge_timeout = bridge_timeout
         self._redactor = redactor
 
+    @property
+    def bridge_provider_name(self) -> str:
+        return self._bridge_provider_name
+
     async def classify_and_route(
         self,
         messages: list[ChatMessage],

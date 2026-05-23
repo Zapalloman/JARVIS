@@ -101,3 +101,20 @@ def test_invalid_yaml(tmp_path: Path) -> None:
     p = _write(tmp_path, "key: : value\n")
     with pytest.raises(LLMProviderError, match="invalid YAML"):
         load_router_config(p)
+
+
+def test_loads_tools_chain(tmp_path: Path) -> None:
+    content = _VALID_YAML + "tools_chain: [cloud, local]\n"
+    matrix = load_router_config(_write(tmp_path, content))
+    assert matrix.tools_chain == ("cloud", "local")
+
+
+def test_tools_chain_empty_by_default(tmp_path: Path) -> None:
+    matrix = load_router_config(_write(tmp_path, _VALID_YAML))
+    assert matrix.tools_chain == ()
+
+
+def test_tools_chain_unknown_provider_rejected(tmp_path: Path) -> None:
+    content = _VALID_YAML + "tools_chain: [ghost]\n"
+    with pytest.raises(LLMProviderError, match="tools_chain.*unknown provider"):
+        load_router_config(_write(tmp_path, content))

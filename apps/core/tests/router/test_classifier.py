@@ -185,3 +185,73 @@ async def test_rule_classifier_workspace_phrases_are_not_personal(
 ) -> None:
     result = await RuleBasedClassifier().classify(phrase)
     assert result.sensitivity != "personal-sensitive"
+
+
+# ── needs_tools detection ──────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "busca el precio del bitcoin",
+        "encuentra el Wordle de hoy",
+        "dame las noticias de SpaceX",
+        "guarda esto en mis notas",
+        "buscar vuelos a Madrid",
+        "search for the current BTC price",
+        "find the latest SpaceX news",
+        "fetch the weather in Santiago",
+        "schedule a meeting for tomorrow",
+        "send an email to Javier",
+        "ejecuta el script de backup",
+        "abre el archivo config.yaml",
+        "descarga el reporte mensual",
+    ],
+)
+async def test_rule_classifier_detects_tool_phrases(phrase: str) -> None:
+    result = await RuleBasedClassifier().classify(phrase)
+    assert result.needs_tools is True, f"expected needs_tools=True for {phrase!r}"
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "hola",
+        "cómo estás",
+        "gracias",
+        "ok",
+        "perfecto",
+        "qué opinas de la IA?",
+        "explícame qué es un algoritmo",
+        "cuál es la capital de Chile?",
+    ],
+)
+async def test_rule_classifier_chat_only_no_tools(phrase: str) -> None:
+    result = await RuleBasedClassifier().classify(phrase)
+    assert result.needs_tools is False, f"expected needs_tools=False for {phrase!r}"
+
+
+async def test_llm_classifier_parses_needs_tools_true() -> None:
+    provider = _StubProvider(
+        content='{"difficulty": "standard", "sensitivity": "technical-public", '
+        '"rationale": "busca precio", "needs_tools": true}'
+    )
+    result = await Classifier(provider).classify("busca el precio del bitcoin")
+    assert result.needs_tools is True
+
+
+async def test_llm_classifier_parses_needs_tools_false() -> None:
+    provider = _StubProvider(
+        content='{"difficulty": "trivial", "sensitivity": "technical-public", '
+        '"rationale": "saludo", "needs_tools": false}'
+    )
+    result = await Classifier(provider).classify("hola")
+    assert result.needs_tools is False
+
+
+async def test_llm_classifier_missing_needs_tools_defaults_false() -> None:
+    provider = _StubProvider(
+        content='{"difficulty": "trivial", "sensitivity": "technical-public", "rationale": "x"}'
+    )
+    result = await Classifier(provider).classify("hola")
+    assert result.needs_tools is False

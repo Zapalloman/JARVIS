@@ -70,6 +70,7 @@ class Classification:
     difficulty: Difficulty
     sensitivity: Sensitivity
     rationale: str
+    needs_tools: bool = False
 
 
 # Match the first balanced-looking JSON object. We don't need a real JSON
@@ -163,6 +164,70 @@ _HARD_KEYWORDS: Final[frozenset[str]] = frozenset(
 # reading from the local workspace does not by itself ship personal data to a
 # cloud provider, and treating them as personal-sensitive made the consent
 # gate fire on every workspace-touching turn (see 2026-05-19 handoff).
+_TOOLS_KEYWORDS: Final[frozenset[str]] = frozenset(
+    [
+        # Spanish action verbs (imperative / infinitive)
+        "busca",
+        "buscar",
+        "encuentra",
+        "dame",
+        "dime",
+        "guarda",
+        "escribe",
+        "ejecuta",
+        "abre",
+        "lee",
+        "envía",
+        "mándame",
+        "agenda",
+        "recuérdame",
+        "programa",
+        "descarga",
+        "crea",
+        "lista",
+        "muéstrame",
+        # English action verbs
+        "search",
+        "find",
+        "save",
+        "write",
+        "run",
+        "execute",
+        "open",
+        "read",
+        "send",
+        "schedule",
+        "remind",
+        "fetch",
+        "get",
+        "check",
+        "browse",
+        "create",
+        "download",
+        "list",
+        "show",
+    ]
+)
+
+# Conversation-only signals: if the message is purely one of these, tools are
+# unlikely even if an action keyword appears (e.g. "cómo estás buscando trabajo").
+_CHAT_ONLY_PHRASES: Final[frozenset[str]] = frozenset(
+    [
+        "hola",
+        "hello",
+        "hi",
+        "gracias",
+        "thanks",
+        "ok",
+        "okay",
+        "sí",
+        "no",
+        "claro",
+        "perfecto",
+        "genial",
+    ]
+)
+
 _PERSONAL_KEYWORDS: Final[frozenset[str]] = frozenset(
     [
         # English
@@ -200,6 +265,12 @@ class RuleBasedClassifier:
 
     async def classify(self, text: str) -> Classification:
         lower = text.lower()
+        words = set(re.findall(r"\b\w+\b", lower))
+
+        # Short chat-only messages: skip tool detection even if an action word appears.
+        is_chat_only = words <= _CHAT_ONLY_PHRASES or len(words) <= 2
+
+        needs_tools = (not is_chat_only) and bool(words & _TOOLS_KEYWORDS)
 
         # Multi-word personal patterns checked first (higher precision)
         for phrase in _PERSONAL_KEYWORDS:
@@ -208,21 +279,23 @@ class RuleBasedClassifier:
                     difficulty="standard",
                     sensitivity="personal-sensitive",
                     rationale="rule: personal keyword detected",
+                    needs_tools=needs_tools,
                 )
 
         # Single-word technical/hard patterns
-        words = set(re.findall(r"\b\w+\b", lower))
         if words & _HARD_KEYWORDS:
             return Classification(
                 difficulty="hard",
                 sensitivity="technical-public",
                 rationale="rule: technical/coding keyword detected",
+                needs_tools=needs_tools,
             )
 
         return Classification(
             difficulty="standard",
             sensitivity="technical-public",
             rationale="rule: default",
+            needs_tools=needs_tools,
         )
 
 
@@ -266,8 +339,11 @@ def _parse(content: str) -> Classification:
     if notes:
         suffix = "; ".join(notes)
         rationale = f"{rationale} [parser: {suffix}]" if rationale else f"parser: {suffix}"
+    raw_tools = data.get("needs_tools")
+    needs_tools = bool(raw_tools) if isinstance(raw_tools, bool) else False
     return Classification(
         difficulty=difficulty,
         sensitivity=sensitivity,
         rationale=rationale,
+        needs_tools=needs_tools,
     )
