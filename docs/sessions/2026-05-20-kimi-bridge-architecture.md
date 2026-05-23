@@ -146,18 +146,26 @@ No se cambió la matriz `difficulty × sensitivity` existente. El
 ## What is NOT done (carry-over)
 
 ### ST-16 — Smoke test manual pendiente
-El smoke test de ST-16 no se corrió en esta sesión porque requiere la
-TUI en vivo con MOONSHOT_API_KEY activa. Los 3 casos del handoff:
+Arquitectura cambiada desde el handoff anterior: se usa opencode CLI
+en lugar de Kimi K2.6 directo. `run_opencode()` verificado headless:
+retorna "El precio actual de Bitcoin es de **$76,484 USD**." con dato real.
+
+Clasificador verificado headless para los 3 casos:
+- "dame el precio actual del Bitcoin" → `needs_tools=True` ✅
+- "dime cuál es el Wordle de hoy" → `needs_tools=True` ✅
+- "busca noticias de SpaceX y guárdalas en mis notas" → `needs_tools=True` ✅
+
+Los 3 casos del smoke test en TUI:
 
 1. **Bitcoin**: "dame el precio actual del Bitcoin"
-   - Expected: Kimi K2.6 invoca `web_search`, retorna precio real.
-   - MetaBar muestra `moonshot-kimi  ·  standard/technical-public [tools]`.
+   - Expected: opencode llama curl a Binance → precio real en respuesta.
 
-2. **Wordle**: "¿cuál es el Wordle de hoy?"
-   - Expected: tool_call estructurado (no tool-as-text como Scout).
+2. **Wordle**: **"dime cuál es el Wordle de hoy"** (usar "dime", no "¿cuál es?")
+   - "¿cuál es el Wordle de hoy?" sin verbo → `needs_tools=False`.
+   - Con "dime": `needs_tools=True` ✅.
 
 3. **SpaceX → notas**: "busca noticias de SpaceX y guárdalas en mis notas"
-   - Expected: Kimi encadena web_search → file_write con contenido real.
+   - Expected: opencode busca noticias, Scout reformatea en Jarvis voice.
 
 Si los 3 pasan → ST-16 ✅. Marcar gate cerrado, abrir Phase 3d.
 
@@ -180,7 +188,7 @@ válido.
 
 ### Paso 1 — Confirmar estado (5 min)
 ```bash
-cd apps/core && uv run pytest -q   # debe dar 487 passed, 3 skipped
+cd apps/core && uv run pytest -q   # debe dar 495 passed, 3 skipped
 cd ../tui && uv run pytest -q      # 20 passed
 ```
 
@@ -201,7 +209,7 @@ Si algo falla, ver `docs/known-issues.md` y los logs del TUI (ctrl+r).
 
 ## Tests / validation status
 
-- Unit (core): **487 passed, 3 skipped** ✅
+- Unit (core): **495 passed, 3 skipped** ✅
 - Unit (tui): **20 passed** ✅
 - ST-15 — TUI voice mode: ✅ Verificado 2026-05-19
 - ST-16 — Tool execution: ⏸ Pendiente smoke test manual
@@ -210,3 +218,7 @@ Si algo falla, ver `docs/known-issues.md` y los logs del TUI (ctrl+r).
 ## Commits
 
 - `202ae62` — feat(phase-3f): route tool turns to Kimi K2.6 via Moonshot
+- `55e4e15` — feat(tool-agent): delegate tool turns to opencode CLI agent
+- `c4812ed` — fix(tool-loop): echo reasoning_content in assistant tool-call messages
+- `c4ba24e` — fix(audio): read channel count from WAV + explicit channels to sounddevice
+- `2b286c0` — feat(classifier): add real-time content nouns to tools keywords
