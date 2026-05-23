@@ -166,6 +166,84 @@ def test_unknown_provider_in_chain_is_skipped() -> None:
     assert decision.fallbacks == ()
 
 
+def _matrix_with_tools(tools_chain: tuple[str, ...] = ("cloud",)) -> RoutingMatrix:
+    """Matrix with a tools_chain for tools_primary tests."""
+    m = _matrix()
+    return RoutingMatrix(
+        rules=m.rules,
+        providers={
+            **m.providers,
+            "tools": ProviderMeta(name="tools", is_local=False, zero_retention=True),
+        },
+        classifier_provider=m.classifier_provider,
+        tools_chain=tools_chain,
+    )
+
+
+def _classification_with_tools(
+    diff: Difficulty, sens: Sensitivity, needs_tools: bool = False
+) -> Classification:
+    return Classification(
+        difficulty=diff, sensitivity=sens, rationale="test", needs_tools=needs_tools
+    )
+
+
+def test_tools_primary_populated_when_needs_tools() -> None:
+    matrix = _matrix_with_tools(tools_chain=("tools",))
+    decision = decide(
+        _classification_with_tools("standard", "technical-public", needs_tools=True),
+        matrix,
+    )
+    assert decision.tools_primary is not None
+    assert decision.tools_primary.provider_name == "tools"
+
+
+def test_tools_primary_none_when_no_tools_needed() -> None:
+    matrix = _matrix_with_tools(tools_chain=("tools",))
+    decision = decide(
+        _classification_with_tools("standard", "technical-public", needs_tools=False),
+        matrix,
+    )
+    assert decision.tools_primary is None
+
+
+def test_tools_primary_none_when_no_tools_chain() -> None:
+    matrix = _matrix()  # no tools_chain
+    decision = decide(
+        _classification_with_tools("standard", "technical-public", needs_tools=True),
+        matrix,
+    )
+    assert decision.tools_primary is None
+
+
+def test_tools_primary_skips_cloud_for_biometric() -> None:
+    matrix = _matrix_with_tools(tools_chain=("tools", "local"))
+    decision = decide(
+        _classification_with_tools("standard", "biometric", needs_tools=True),
+        matrix,
+    )
+    # Cloud "tools" provider must be skipped for biometric; local fallback used.
+    assert decision.tools_primary is not None
+    assert decision.tools_primary.provider_name == "local"
+
+
+def test_tools_primary_none_when_budget_exhausted() -> None:
+    matrix = _matrix_with_tools(tools_chain=("tools",))
+    m = RoutingMatrix(
+        rules=matrix.rules,
+        providers=matrix.providers,
+        classifier_provider=matrix.classifier_provider,
+        tools_chain=matrix.tools_chain,
+    )
+    decision = decide(
+        _classification_with_tools("standard", "technical-public", needs_tools=True),
+        m,
+        budget=Budget(daily_tokens_used=200, daily_token_cap=100),
+    )
+    # "tools" is a cloud provider; with budget exhausted it should be skipped.
+    assert decision.tools_primary is None
+
+
 def test_missing_rule_raises() -> None:
     matrix = _matrix()
     # Mutate to remove a row.

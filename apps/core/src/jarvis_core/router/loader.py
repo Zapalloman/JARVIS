@@ -40,6 +40,7 @@ class _RouterFile(BaseModel):
     providers: dict[str, _ProviderMetaSpec]
     budget: _BudgetSpec = Field(default_factory=_BudgetSpec)
     matrix: dict[str, dict[str, list[str]]]
+    tools_chain: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _validate(self) -> _RouterFile:
@@ -74,6 +75,12 @@ class _RouterFile(BaseModel):
                 f"classifier.provider {self.classifier.provider!r} not in providers; "
                 f"known: {sorted(self.providers)}"
             )
+        for name in self.tools_chain:
+            if name not in self.providers:
+                raise ValueError(
+                    f"tools_chain references unknown provider {name!r}; "
+                    f"known: {sorted(self.providers)}"
+                )
         return self
 
 
@@ -114,4 +121,5 @@ def load_router_config(path: Path) -> RoutingMatrix:
         classifier_provider=file.classifier.provider,
         classifier_model=file.classifier.model,
         default_budget=Budget(daily_token_cap=file.budget.daily_token_cap),
+        tools_chain=tuple(file.tools_chain),
     )

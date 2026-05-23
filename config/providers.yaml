@@ -38,6 +38,15 @@ providers:
     api_key_env: OPENROUTER_API_KEY
     default_model: moonshotai/kimi-k2.6
 
+  # Tool-using turns — Kimi K2.6 via Moonshot OpenAI-compat direct.
+  # Verified 2026-05-20: emits clean tool_calls, ~$0.0002/turn, ~6s latency.
+  # 50-500x cheaper than via Anthropic-compat (no CLI wrapper overhead).
+  moonshot-kimi:
+    kind: openai_compatible
+    base_url: https://api.moonshot.ai/v1
+    api_key_env: MOONSHOT_API_KEY
+    default_model: kimi-k2.6
+
   # Local fallback (no internet / biometric data).
   ollama-local:
     kind: ollama

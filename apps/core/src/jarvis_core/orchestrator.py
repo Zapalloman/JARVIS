@@ -186,17 +186,36 @@ class Orchestrator:
         # Send cleaned text to LLM (strips @prefix: directive if present).
         messages.append(ChatMessage(role="user", content=override.cleaned_text))
 
+        tool_schemas = [tool_to_openai_schema(t) for t in self._dispatcher.list_tools()]
+
         if use_bridge:
-            reply = await self._router.route_with_bridge(
-                messages,
-                consent_granted=consent_granted,
-                max_tokens=max_tokens,
-                temperature=temperature,
-            )
-            immediate_response = reply.immediate
-            decision = reply.decision
-            heavy = reply.handle
-            extras = dict(reply.extras)
+            if tool_schemas and (
+                # Classify ahead of time to decide if we need the tool bridge.
+                # route_with_bridge also classifies internally — this double call is
+                # acceptable because it's the rule-based classifier (~0ms, no API).
+                True
+            ):
+                # Delegate to tool-bridge path: Scout gives immediate ack,
+                # Kimi K2.6 runs the tool loop in background.
+                immediate_response, decision, heavy, extras = await self._run_bridge_tool_turn(
+                    messages=messages,
+                    session_id=sid,
+                    consent_granted=consent_granted,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                    tool_schemas=tool_schemas,
+                )
+            else:
+                reply = await self._router.route_with_bridge(
+                    messages,
+                    consent_granted=consent_granted,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                )
+                immediate_response = reply.immediate
+                decision = reply.decision
+                heavy = reply.handle
+                extras = dict(reply.extras)
         else:
             decision, provider, model = await self._router.classify_and_get_provider(
                 messages, consent_granted=consent_granted
@@ -218,7 +237,17 @@ class Orchestrator:
                         "override provider %r not in registry; using normal routing",
                         override.provider_override,
                     )
-            tool_schemas = [tool_to_openai_schema(t) for t in self._dispatcher.list_tools()]
+            # For non-bridge tool turns: use tools_primary (Kimi K2.6) when available.
+            # This is the key fix for ST-16: Scout no longer attempts tool-calling.
+            if tool_schemas and decision.tools_primary is not None and not override.has_model:
+                tools_prov = self._router.get_provider_by_name(decision.tools_primary.provider_name)
+                if tools_prov is not None:
+                    _log.info(
+                        "tool turn: delegating tool loop to %s",
+                        decision.tools_primary.provider_name,
+                    )
+                    provider = tools_prov
+                    model = decision.tools_primary.model
             immediate_response = await self._run_tool_loop(
                 messages=messages,
                 provider=provider,
@@ -320,10 +349,24 @@ class Orchestrator:
         tool_schemas = [tool_to_openai_schema(t) for t in tool_list]
 
         if tool_schemas:
+            # For tool turns: use tools_primary (Kimi K2.6) instead of the chat
+            # provider (Scout). Scout fails at multi-round tool-calling; Kimi is
+            # verified to emit clean tool_calls. Model override bypasses this.
+            tool_provider = provider
+            tool_model = stream_model
+            if decision.tools_primary is not None and not override.has_model:
+                tools_prov = self._router.get_provider_by_name(decision.tools_primary.provider_name)
+                if tools_prov is not None:
+                    _log.info(
+                        "stream tool turn: delegating to %s",
+                        decision.tools_primary.provider_name,
+                    )
+                    tool_provider = tools_prov
+                    tool_model = decision.tools_primary.model
             chunks: AsyncGenerator[str, None] = self._tool_aware_stream(
                 messages=messages,
-                provider=provider,
-                model=stream_model,
+                provider=tool_provider,
+                model=tool_model,
                 tool_schemas=tool_schemas,
                 session_id=sid,
                 max_tokens=max_tokens,
@@ -387,6 +430,92 @@ class Orchestrator:
             role="assistant",
             content=handle.collected,
         )
+
+    async def _run_bridge_tool_turn(
+        self,
+        *,
+        messages: list[ChatMessage],
+        session_id: str,
+        consent_granted: bool,
+        max_tokens: int | None,
+        temperature: float | None,
+        tool_schemas: list[dict],
+    ) -> tuple[ChatResponse, RoutingDecision, BridgeHandle | None, dict]:
+        """Bridge pattern for tool turns.
+
+        Scout (bridge) provides the immediate acknowledgment without tool
+        schemas so it never attempts a tool call. Kimi K2.6 runs the full
+        tool loop in background and its result arrives via `BridgeHandle`.
+
+        When needs_tools=False (pure-chat turn routed through this path),
+        falls back to the standard route_with_bridge path.
+        """
+        # classify + decide first so we know if tools_primary is available
+        decision, _ = await self._router.classify_and_route(
+            messages, consent_granted=consent_granted
+        )
+
+        if decision.tools_primary is None or not decision.classification.needs_tools:
+            # Pure-chat turn that happens to have tool schemas registered —
+            # use the normal bridge (Scout does everything, no tool loop needed).
+            reply = await self._router.route_with_bridge(
+                messages,
+                consent_granted=consent_granted,
+                max_tokens=max_tokens,
+                temperature=temperature,
+            )
+            return reply.immediate, reply.decision, reply.handle, dict(reply.extras)
+
+        # Tool turn: Scout gets messages WITHOUT tool schemas (no tool_calls from Scout).
+        bridge_prov = self._router.get_provider_by_name(self._router.bridge_provider_name)
+        if bridge_prov is None:
+            # Bridge provider not available — run tool loop synchronously.
+            tools_prov = self._router.get_provider_by_name(decision.tools_primary.provider_name)
+            if tools_prov is None:
+                tools_prov = self._router.get_provider_by_name(decision.primary.provider_name)
+            response = await self._run_tool_loop(
+                messages=messages,
+                provider=tools_prov,
+                model=decision.tools_primary.model,
+                tool_schemas=tool_schemas,
+                session_id=session_id,
+                max_tokens=max_tokens,
+                temperature=temperature,
+            )
+            return response, decision, None, {}
+
+        immediate = await bridge_prov.chat(
+            messages,
+            model=None,
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
+        _log.info(
+            "bridge tool turn: immediate from %s, tool loop → %s",
+            self._router.bridge_provider_name,
+            decision.tools_primary.provider_name,
+        )
+
+        # Kimi runs the tool loop in background.
+        tools_prov = self._router.get_provider_by_name(decision.tools_primary.provider_name)
+        if tools_prov is None:
+            # tools_primary unavailable — return Scout's response without a handle.
+            return immediate, decision, None, {"bridge_status": "tools_provider_unavailable"}
+
+        heavy_coro = self._run_tool_loop(
+            messages=messages,
+            provider=tools_prov,
+            model=decision.tools_primary.model,
+            tool_schemas=tool_schemas,
+            session_id=session_id,
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
+        handle = BridgeHandle(
+            heavy_coro,
+            provider_name=decision.tools_primary.provider_name,
+        )
+        return immediate, decision, handle, {}
 
     async def _run_tool_loop(
         self,

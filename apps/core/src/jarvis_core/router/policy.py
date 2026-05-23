@@ -82,6 +82,9 @@ class RoutingDecision:
     classification: Classification
     primary: ProviderChoice
     fallbacks: tuple[ProviderChoice, ...] = ()
+    # Non-None when classification.needs_tools=True and a tools_chain is configured.
+    # The orchestrator uses this provider for the tool loop instead of the chat primary.
+    tools_primary: ProviderChoice | None = None
 
 
 @dataclass(frozen=True)
@@ -93,6 +96,9 @@ class RoutingMatrix:
     classifier_provider: str
     classifier_model: str | None = None
     default_budget: Budget = field(default_factory=Budget)
+    # Ordered provider chain used for tool-executing turns (needs_tools=True).
+    # When empty, tool turns fall back to the normal chat chain.
+    tools_chain: tuple[str, ...] = ()
 
 
 def decide(
@@ -141,10 +147,25 @@ def decide(
         )
 
     choices = tuple(_make_choice(name, matrix, classification) for name in filtered)
+
+    tools_primary: ProviderChoice | None = None
+    if classification.needs_tools and matrix.tools_chain:
+        for name in matrix.tools_chain:
+            meta = matrix.providers.get(name)
+            if meta is None:
+                continue
+            if classification.sensitivity == "biometric" and not meta.is_local:
+                continue
+            if not meta.is_local and not cloud_allowed_by_budget:
+                continue
+            tools_primary = _make_choice(name, matrix, classification)
+            break
+
     return RoutingDecision(
         classification=classification,
         primary=choices[0],
         fallbacks=choices[1:],
+        tools_primary=tools_primary,
     )
 
 
