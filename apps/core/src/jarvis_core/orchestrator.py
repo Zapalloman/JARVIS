@@ -577,11 +577,15 @@ class Orchestrator:
             )
 
             # Append assistant's tool-call request to the working conversation.
+            # Include reasoning_content when present — providers with extended
+            # thinking (Kimi K2.6, DeepSeek-R1) require it to be echoed back
+            # or they reject the next request with a 400 error.
             working.append(
                 ChatMessage(
                     role="assistant",
                     content=response.content,
                     tool_calls=list(response.tool_calls),
+                    reasoning_content=response.reasoning,
                 )
             )
 

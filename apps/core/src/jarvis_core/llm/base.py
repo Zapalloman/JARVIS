@@ -46,12 +46,18 @@ class ChatMessage:
     For an assistant tool-call request: set `role="assistant"`, `content=""`
       (or any preamble), and `tool_calls`.
     For a tool result: set `role="tool"`, `content=<result>`, `tool_call_id`.
+
+    `reasoning_content` carries the model's thinking trace for providers that
+    expose it (Kimi K2.6 extended thinking, DeepSeek-R1, etc.). When present
+    on an assistant tool-call message, it MUST be echoed back in the next
+    request or the provider rejects the conversation with a 400 error.
     """
 
     role: Role
     content: str = ""
     tool_calls: list[ToolCallRequest] | None = None
     tool_call_id: str | None = None
+    reasoning_content: str | None = None
 
 
 @dataclass(frozen=True)
