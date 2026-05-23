@@ -206,6 +206,16 @@ _TOOLS_KEYWORDS: Final[frozenset[str]] = frozenset(
         "download",
         "list",
         "show",
+        # Real-time content nouns: these imply live data regardless of verb form.
+        # "¿cuál es el clima hoy?" has no action verb but clearly needs a tool call.
+        "noticias",
+        "clima",
+        "cotización",
+        "temperatura",
+        "pronóstico",
+        "news",
+        "weather",
+        "forecast",
     ]
 )
 
