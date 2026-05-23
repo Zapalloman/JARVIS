@@ -193,19 +193,29 @@ async def test_rule_classifier_workspace_phrases_are_not_personal(
 @pytest.mark.parametrize(
     "phrase",
     [
+        # Action-verb triggers (ES)
         "busca el precio del bitcoin",
-        "encuentra el Wordle de hoy",
+        "dime cuál es el Wordle de hoy",
         "dame las noticias de SpaceX",
         "guarda esto en mis notas",
         "buscar vuelos a Madrid",
+        "ejecuta el script de backup",
+        "abre el archivo config.yaml",
+        "descarga el reporte mensual",
+        # Action-verb triggers (EN)
         "search for the current BTC price",
         "find the latest SpaceX news",
         "fetch the weather in Santiago",
         "schedule a meeting for tomorrow",
         "send an email to Javier",
-        "ejecuta el script de backup",
-        "abre el archivo config.yaml",
-        "descarga el reporte mensual",
+        # Real-time content nouns — no action verb needed
+        "¿cuál es el clima de Santiago hoy?",
+        "cuál es la cotización del dólar",
+        "dame el pronóstico del tiempo",
+        "las noticias de hoy sobre SpaceX",
+        "what's the weather in London?",
+        "latest news about OpenAI",
+        "weather forecast for tomorrow",
     ],
 )
 async def test_rule_classifier_detects_tool_phrases(phrase: str) -> None:
@@ -224,6 +234,9 @@ async def test_rule_classifier_detects_tool_phrases(phrase: str) -> None:
         "qué opinas de la IA?",
         "explícame qué es un algoritmo",
         "cuál es la capital de Chile?",
+        # Wordle without action verb: no keyword hit, should stay False.
+        # Users should use "dime cuál es el Wordle de hoy" to trigger tools.
+        "¿cuál es el Wordle de hoy?",
     ],
 )
 async def test_rule_classifier_chat_only_no_tools(phrase: str) -> None:
