@@ -198,7 +198,7 @@ def _serialize_message(msg: ChatMessage) -> dict[str, Any]:
     if msg.role == "tool":
         return {"role": "tool", "tool_call_id": msg.tool_call_id or "", "content": msg.content}
     if msg.tool_calls:
-        return {
+        d: dict[str, Any] = {
             "role": msg.role,
             "content": msg.content or None,
             "tool_calls": [
@@ -210,4 +210,9 @@ def _serialize_message(msg: ChatMessage) -> dict[str, Any]:
                 for tc in msg.tool_calls
             ],
         }
+        # Providers with extended thinking (Kimi K2.6, DeepSeek-R1) require
+        # reasoning_content to be echoed back in assistant tool-call messages.
+        if msg.reasoning_content is not None:
+            d["reasoning_content"] = msg.reasoning_content
+        return d
     return {"role": msg.role, "content": msg.content}
