@@ -342,6 +342,18 @@ class VoiceLoop:
             if self._text_sink is not None:
                 await self._text_sink("__status__:warn:sin transcripción (Groq devolvió vacío)")
             return
+        # Drop known Whisper silence-hallucinations (Amara.org subtitle credits
+        # etc.) before they reach the orchestrator. Without this every silent
+        # recording becomes a wasted LLM turn.
+        from jarvis_host.transcript_filter import is_whisper_hallucination
+
+        if is_whisper_hallucination(text):
+            log.info("Dropping Whisper silence-hallucination: %r", text[:60])
+            if self._text_sink is not None:
+                await self._text_sink(
+                    "__status__:warn:transcripción descartada (silencio detectado)"
+                )
+            return
         log.info("Transcribed: %r", text)
 
         # If a text_sink is registered (e.g. TUI), hand off the transcript and return.
