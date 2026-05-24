@@ -113,17 +113,34 @@ class PersonaContext:
     recent_turns: Sequence[tuple[str, str]] = ()  # (role, text), oldest-first
 
 
+CHAT_ONLY_GUIDANCE = """\
+Modo de respuesta:
+- En este turno NO tienes herramientas disponibles. Responde con prosa \
+natural únicamente.
+- PROHIBIDO emitir sintaxis de tool-call en texto. Nunca escribas \
+`web_search(query="...")`, `<function=...>`, `tool_call:`, `<tool_use>` \
+ni nada parecido. El sistema no las ejecuta — solo se muestra el texto \
+crudo al señor, que es un BUG visible.
+- Si el señor pide algo que requiere datos en tiempo real (precios, \
+clima, noticias, hora) y tu memoria entrenada no basta, dile claramente \
+"no puedo verificar ese dato en este momento, señor" en una frase. No \
+inventes. No simules una búsqueda."""
+
+
 def assemble_system_prompt(ctx: PersonaContext) -> str:
     """Compose the system prompt for a single turn.
 
     Order matters: persona first (sets identity), operating principles next
-    (behavioural rules), current context (facts about now), safety frame
-    last (so the LLM reads it most recently before generating).
+    (behavioural rules), tool guidance ONLY when tools are advertised this
+    turn (otherwise CHAT_ONLY_GUIDANCE forbids text-formatted tool calls),
+    current context (facts about now), safety frame last (so the LLM reads
+    it most recently before generating).
     """
+    tool_section = TOOL_USE_GUIDANCE if ctx.tools else CHAT_ONLY_GUIDANCE
     sections = [
         CORE_PERSONA,
         OPERATING_PRINCIPLES,
-        TOOL_USE_GUIDANCE,
+        tool_section,
         _format_current_context(ctx),
         SAFETY_FRAME,
     ]
