@@ -57,18 +57,19 @@ class HeaderTitle(Static):
     while the glyph breathes.
     """
 
-    # Six steps of the same hue, ramping down then back up — gives a smooth
-    # in-and-out feel without a hard restart. Hex chosen empirically against
-    # the #0f1923 header background.
+    # Brighter top end + lower bottom end so the breath is actually visible
+    # at rest (the old #27679b..#4fc3f7 range was too tight). Six steps of
+    # the same hue, ramping down then back up — gives a smooth in-and-out
+    # feel without a hard restart.
     _BREATH_FRAMES: ClassVar[tuple[str, ...]] = (
+        "#82e9ff",
         "#4fc3f7",
-        "#42b3e6",
-        "#358dc5",
-        "#27679b",
-        "#358dc5",
-        "#42b3e6",
+        "#29b6f6",
+        "#0288d1",
+        "#29b6f6",
+        "#4fc3f7",
     )
-    _BASE_TEXT = "◈  JARVIS"
+    _BASE_TEXT = "◆  J A R V I S"
 
     def __init__(self, **kwargs: Any) -> None:
         # Render the brightest frame up front so the widget has non-None
@@ -377,10 +378,13 @@ class JarvisApp(App[None]):
     CSS = """
     Screen { background: #0a0e14; }
 
+    /* Header: 3 rows total (top+bottom border + content row) so the title
+       has visual weight instead of getting lost in a single line. */
     #header-bar {
-        height: 1;
-        background: #0f1923;
-        padding: 0 2;
+        height: 3;
+        background: #0a0e14;
+        padding: 0 1;
+        border: round #4fc3f7;
         dock: top;
         layout: horizontal;
     }
@@ -394,20 +398,26 @@ class JarvisApp(App[None]):
 
     #header-clock {
         width: auto;
-        color: #455a64;
+        color: #4fc3f7;
         content-align: right middle;
     }
 
+    /* Input bar gets the same rounded cyan frame as the conversation pane.
+       The chevron is rendered inside the Input's placeholder/value. */
     #input-bar {
         height: 3;
-        background: #0f1923;
-        border-top: solid #1c2833;
-        padding: 0 1;
+        background: #0a0e14;
+        border: round #1c2833;
+        padding: 0;
         dock: bottom;
     }
 
+    #input-bar:focus-within {
+        border: round #4fc3f7;
+    }
+
     #input-bar Input {
-        background: #0f1923;
+        background: #0a0e14;
         border: none;
         color: #eceff1;
         padding: 0 1;
@@ -415,7 +425,7 @@ class JarvisApp(App[None]):
 
     #input-bar Input:focus {
         border: none;
-        background: #0f1923;
+        background: #0a0e14;
     }
     """
 
@@ -477,9 +487,13 @@ class JarvisApp(App[None]):
         yield LogDrawer(id="log-drawer")
         yield MetaBar(id="meta-bar")
         yield StatusBar(id="status-bar")
-        # Input bar (docked bottom)
+        # Input bar (docked bottom). Chevron is part of the placeholder so
+        # the focus point reads as a prompt even before any character.
         with Static(id="input-bar"):
-            yield Input(placeholder="escribe tu mensaje… (Enter para enviar)", id="input")
+            yield Input(
+                placeholder="▌  escribe tu mensaje… (Enter para enviar)",
+                id="input",
+            )
 
     async def on_mount(self) -> None:
         self.query_one("#input", Input).focus()
