@@ -319,14 +319,14 @@ class JarvisApp(App[None]):
             from jarvis_core.router.classifier import Classifier
             from jarvis_core.router.loader import load_router_config
             from jarvis_core.router.router import Router
+
+            # Realtime + browser + shell + code-exec tools are NOT registered
+            # here: those are delegated to opencode via cli_agent.run_opencode
+            # for any turn classified as needs_realtime=True. Keeping only the
+            # local-state tools that opencode cannot reach (workspace files,
+            # encrypted memory, app launcher, time).
             from jarvis_core.tools.builtins import (
                 AppLaunchTool,
-                BrowserClickTool,
-                BrowserCloseTool,
-                BrowserExtractTool,
-                BrowserFillTool,
-                BrowserOpenTool,
-                CodeRunTool,
                 CodingAgentStatusTool,
                 CodingAgentTool,
                 FileReadTool,
@@ -335,9 +335,6 @@ class JarvisApp(App[None]):
                 KnowledgeSearchTool,
                 ListCodingBackendsTool,
                 RecallTool,
-                ShellRunTool,
-                WebFetchTool,
-                WebSearchTool,
             )
             from jarvis_core.tools.dispatcher import ToolDispatcher
 
@@ -417,19 +414,10 @@ class JarvisApp(App[None]):
             dispatcher = ToolDispatcher(confirmation_provider=self._tui_confirm)
             dispatcher.register(GetTimeTool())
             dispatcher.register(RecallTool())
-            dispatcher.register(ShellRunTool(workspace=settings.workspace))
             dispatcher.register(FileReadTool(workspace=settings.workspace))
             dispatcher.register(FileWriteTool(workspace=settings.workspace))
             dispatcher.register(AppLaunchTool(allowed=allowed))
-            dispatcher.register(WebFetchTool())
-            dispatcher.register(WebSearchTool())
             dispatcher.register(KnowledgeSearchTool(store=knowledge_store))
-            dispatcher.register(CodeRunTool())
-            dispatcher.register(BrowserOpenTool())
-            dispatcher.register(BrowserClickTool())
-            dispatcher.register(BrowserExtractTool())
-            dispatcher.register(BrowserFillTool())
-            dispatcher.register(BrowserCloseTool())
             dispatcher.register(CodingAgentTool())
             dispatcher.register(CodingAgentStatusTool())
             dispatcher.register(ListCodingBackendsTool())
@@ -611,19 +599,14 @@ class JarvisApp(App[None]):
 
             await self._orch.persist_stream(handle)
 
-            # For tool turns, show the actual tool executor (Kimi K2.6) rather
-            # than the chat primary (Scout) so the MetaBar reflects what ran.
-            if (
-                handle.decision.tools_primary is not None
-                and handle.decision.classification.needs_tools
-            ):
-                provider = handle.decision.tools_primary.provider_name
-            else:
-                provider = handle.decision.primary.provider_name
+            # For realtime turns, show opencode as the executor (not the chat
+            # primary Scout) so the MetaBar reflects what ran.
+            needs_rt = handle.decision.classification.needs_realtime
+            provider = "opencode" if needs_rt else handle.decision.primary.provider_name
             cls = (
                 f"{handle.decision.classification.difficulty}/"
                 f"{handle.decision.classification.sensitivity}"
-                + (" [tools]" if handle.decision.classification.needs_tools else "")
+                + (" [realtime]" if needs_rt else "")
             )
             tokens = handle.completion_tokens
 

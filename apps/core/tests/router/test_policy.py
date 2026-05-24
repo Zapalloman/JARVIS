@@ -181,17 +181,17 @@ def _matrix_with_tools(tools_chain: tuple[str, ...] = ("cloud",)) -> RoutingMatr
 
 
 def _classification_with_tools(
-    diff: Difficulty, sens: Sensitivity, needs_tools: bool = False
+    diff: Difficulty, sens: Sensitivity, needs_realtime: bool = False
 ) -> Classification:
     return Classification(
-        difficulty=diff, sensitivity=sens, rationale="test", needs_tools=needs_tools
+        difficulty=diff, sensitivity=sens, rationale="test", needs_realtime=needs_realtime
     )
 
 
-def test_tools_primary_populated_when_needs_tools() -> None:
+def test_tools_primary_populated_when_needs_realtime() -> None:
     matrix = _matrix_with_tools(tools_chain=("tools",))
     decision = decide(
-        _classification_with_tools("standard", "technical-public", needs_tools=True),
+        _classification_with_tools("standard", "technical-public", needs_realtime=True),
         matrix,
     )
     assert decision.tools_primary is not None
@@ -201,7 +201,7 @@ def test_tools_primary_populated_when_needs_tools() -> None:
 def test_tools_primary_none_when_no_tools_needed() -> None:
     matrix = _matrix_with_tools(tools_chain=("tools",))
     decision = decide(
-        _classification_with_tools("standard", "technical-public", needs_tools=False),
+        _classification_with_tools("standard", "technical-public", needs_realtime=False),
         matrix,
     )
     assert decision.tools_primary is None
@@ -210,7 +210,7 @@ def test_tools_primary_none_when_no_tools_needed() -> None:
 def test_tools_primary_none_when_no_tools_chain() -> None:
     matrix = _matrix()  # no tools_chain
     decision = decide(
-        _classification_with_tools("standard", "technical-public", needs_tools=True),
+        _classification_with_tools("standard", "technical-public", needs_realtime=True),
         matrix,
     )
     assert decision.tools_primary is None
@@ -219,7 +219,7 @@ def test_tools_primary_none_when_no_tools_chain() -> None:
 def test_tools_primary_skips_cloud_for_biometric() -> None:
     matrix = _matrix_with_tools(tools_chain=("tools", "local"))
     decision = decide(
-        _classification_with_tools("standard", "biometric", needs_tools=True),
+        _classification_with_tools("standard", "biometric", needs_realtime=True),
         matrix,
     )
     # Cloud "tools" provider must be skipped for biometric; local fallback used.
@@ -236,7 +236,7 @@ def test_tools_primary_none_when_budget_exhausted() -> None:
         tools_chain=matrix.tools_chain,
     )
     decision = decide(
-        _classification_with_tools("standard", "technical-public", needs_tools=True),
+        _classification_with_tools("standard", "technical-public", needs_realtime=True),
         m,
         budget=Budget(daily_tokens_used=200, daily_token_cap=100),
     )
