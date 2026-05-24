@@ -266,10 +266,12 @@ class Orchestrator:
                     temperature=temperature,
                 )
             else:
-                # Pure chat / static knowledge: no tool schemas — avoids Scout
-                # emitting phantom tool calls Groq rejects with HTTP 400.
+                # Pure chat / static knowledge: no tool schemas — and rebuild
+                # the system prompt without tool advertisements so Scout
+                # doesn't emit text-formatted phantom tool calls.
+                chat_messages = _rebuild_messages_without_tools(messages, persona_ctx)
                 immediate_response = await provider.chat(
-                    messages,
+                    chat_messages,
                     model=model,
                     max_tokens=max_tokens,
                     temperature=temperature,
@@ -396,10 +398,12 @@ class Orchestrator:
             )
         else:
             # Pure chat / static knowledge / model override: native streaming,
-            # no tool schemas. Passing schemas to Scout for pure chat caused
-            # phantom web_search tool calls → Groq HTTP 400 (2026-05-23).
+            # no tool schemas. Rebuild the system prompt WITHOUT tool
+            # advertisements so Scout doesn't emit text-formatted tool calls
+            # (`<function=web_search(...)>`) observed 2026-05-23 on "y ethereum".
+            chat_messages = _rebuild_messages_without_tools(messages, persona_ctx)
             chunks = provider.chat_stream(
-                messages,
+                chat_messages,
                 model=stream_model,
                 max_tokens=max_tokens,
                 temperature=temperature,
@@ -797,3 +801,27 @@ def _inject_realtime_data(messages: list[ChatMessage], tool_result: str) -> list
         content=template.format(original=original, tool_result=tool_result),
     )
     return enriched
+
+
+def _rebuild_messages_without_tools(
+    messages: list[ChatMessage], persona_ctx: PersonaContext
+) -> list[ChatMessage]:
+    """Replace the system prompt in `messages` with a tool-less variant.
+
+    Pure-chat turns shouldn't see tool advertisements — when Scout/Llama-4
+    reads "you have web_search available" in the system prompt but the API
+    doesn't accept tool calls, it emits `<function=web_search(...)>>` as
+    plain text (observed 2026-05-23 on "y ethereum"). Strip the tools list
+    so the chat-only persona variant kicks in.
+
+    `messages[0]` must be the existing system message — we replace it
+    in-place and copy the rest verbatim.
+    """
+    from dataclasses import replace as _dc_replace
+
+    chat_ctx = _dc_replace(persona_ctx, tools=())
+    new_system = ChatMessage(role="system", content=assemble_system_prompt(chat_ctx))
+    if not messages or messages[0].role != "system":
+        # No system message to replace — just prepend.
+        return [new_system, *messages]
+    return [new_system, *messages[1:]]

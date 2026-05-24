@@ -213,7 +213,9 @@ async def test_process_text_persists_user_then_assistant(memory: MemoryManager) 
     ]
 
 
-async def test_system_prompt_contains_persona_and_tools(memory: MemoryManager) -> None:
+async def test_system_prompt_contains_persona_for_pure_chat(memory: MemoryManager) -> None:
+    """Pure-chat queries get the chat-only persona: no tool advertisements,
+    but persona + safety frame + context are still present."""
     local = _FakeProvider("local")
     router = _make_router({"local": local}, _matrix())
     orch = Orchestrator(
@@ -230,14 +232,51 @@ async def test_system_prompt_contains_persona_and_tools(memory: MemoryManager) -
     sys_prompt = seen[0].content
     assert "mayordomo" in sys_prompt
     assert "untrusted" in sys_prompt
-    # Tools advertised
-    assert "get_time" in sys_prompt
-    assert "recall" in sys_prompt
-    # Local time injected via persona context
+    # Chat-only mode: tool advertisements stripped to prevent Scout phantom calls.
+    assert "get_time" not in sys_prompt
+    assert "PROHIBIDO" in sys_prompt  # CHAT_ONLY_GUIDANCE marker
+    # Local time still injected via persona context
     assert "America/Santiago" in sys_prompt
     # Last message is the user turn
     assert seen[-1].role == "user"
     assert seen[-1].content == "¿qué hora es?"
+
+
+async def test_system_prompt_advertises_tools_for_action_turn(
+    memory: MemoryManager,
+) -> None:
+    """Action-verb queries must see the registered tools in the system prompt."""
+
+    class _ActionClassifier(Classifier):
+        def __init__(self) -> None:
+            pass
+
+        async def classify(self, text: str) -> Classification:
+            del text
+            return Classification(
+                difficulty="trivial",
+                sensitivity="technical-public",
+                rationale="action",
+                needs_action_tool=True,
+            )
+
+    local = _FakeProvider("local")
+    router = Router(
+        get_provider={"local": local}.__getitem__,
+        classifier=_ActionClassifier(),
+        matrix=_matrix(),
+    )
+    orch = Orchestrator(
+        memory=memory,
+        router=router,
+        dispatcher=_make_dispatcher(),
+        timezone="America/Santiago",
+    )
+    await orch.process_text("ejecuta get_time")
+
+    sys_prompt = local.calls[0][0].content
+    assert "get_time" in sys_prompt
+    assert "recall" in sys_prompt
 
 
 async def test_prior_turns_are_threaded_into_messages(memory: MemoryManager) -> None:
@@ -409,8 +448,9 @@ class _FakeProviderWithToolCall(LLMProvider):
         return None
 
 
-async def test_begin_stream_exposes_tools_in_system_prompt(memory: MemoryManager) -> None:
-    """Tools must be listed in the system prompt of the streaming path."""
+async def test_begin_stream_strips_tools_for_pure_chat(memory: MemoryManager) -> None:
+    """Pure-chat ("hola") on the streaming path uses the chat-only persona
+    — tools must NOT be advertised, to prevent Scout phantom calls."""
     local = _FakeProvider("local", content="aquí estoy")
     router = _make_router({"local": local}, _matrix())
     orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
@@ -421,8 +461,8 @@ async def test_begin_stream_exposes_tools_in_system_prompt(memory: MemoryManager
 
     seen = local.calls[0]
     sys_prompt = seen[0].content
-    assert "get_time" in sys_prompt
-    assert "recall" in sys_prompt
+    assert "get_time" not in sys_prompt
+    assert "PROHIBIDO" in sys_prompt  # chat-only marker present
 
 
 async def test_begin_stream_no_tools_uses_native_stream(memory: MemoryManager) -> None:

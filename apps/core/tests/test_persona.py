@@ -95,6 +95,34 @@ def test_no_tools_renders_explicit_none() -> None:
     assert "ninguna en este turno" in prompt
 
 
+def test_no_tools_uses_chat_only_guidance() -> None:
+    """When no tools are advertised, the prompt must include the explicit
+    "do NOT emit text function calls" rule instead of TOOL_USE_GUIDANCE.
+
+    Regression for 2026-05-23: Scout emitted `<function=web_search(...)>>`
+    in plain text on pure-chat turns because the system prompt still
+    invited tool use.
+    """
+    ctx = PersonaContext(now_utc=datetime(2026, 5, 7, 12, 0, tzinfo=UTC))
+    prompt = assemble_system_prompt(ctx)
+    assert "PROHIBIDO" in prompt
+    assert "<function=" in prompt  # the forbidden pattern is named explicitly
+    # Tool-mode guidance must be absent.
+    assert "function-calling" not in prompt
+
+
+def test_with_tools_uses_tool_use_guidance() -> None:
+    tool: Tool[Any, Any] = _FakeTool()
+    ctx = PersonaContext(
+        now_utc=datetime(2026, 5, 7, 12, 0, tzinfo=UTC),
+        tools=[tool],
+    )
+    prompt = assemble_system_prompt(ctx)
+    assert "function-calling" in prompt
+    # Chat-only marker must be absent in tool mode.
+    assert "PROHIBIDO" not in prompt
+
+
 def test_recent_turns_count_is_surfaced() -> None:
     ctx = PersonaContext(
         now_utc=datetime(2026, 5, 7, 12, 0, tzinfo=UTC),
