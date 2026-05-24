@@ -7,14 +7,14 @@ import struct
 import wave
 from unittest.mock import patch
 
-from jarvis_host.player import AudioPlayer, _decode_wav
+from jarvis_host.player import AudioPlayer, _decode_wav, _resolve_output_device
 
 
-def _make_wav(samples: list[int], rate: int = 16_000) -> bytes:
+def _make_wav(samples: list[int], rate: int = 16_000, channels: int = 1) -> bytes:
     pcm = struct.pack(f"<{len(samples)}h", *samples)
     buf = io.BytesIO()
     with wave.open(buf, "wb") as wf:
-        wf.setnchannels(1)
+        wf.setnchannels(channels)
         wf.setsampwidth(2)
         wf.setframerate(rate)
         wf.writeframes(pcm)
@@ -22,54 +22,88 @@ def _make_wav(samples: list[int], rate: int = 16_000) -> bytes:
 
 
 class TestDecodeWav:
-    def test_returns_pcm_and_rate(self) -> None:
+    def test_returns_pcm_rate_and_channels(self) -> None:
         wav = _make_wav([0, 100, -100], rate=16_000)
-        pcm, rate = _decode_wav(wav)
+        pcm, rate, n_ch = _decode_wav(wav)
         assert rate == 16_000
+        assert n_ch == 1
         expected = struct.pack("<3h", 0, 100, -100)
         assert pcm == expected
 
     def test_custom_rate(self) -> None:
         wav = _make_wav([0], rate=44_100)
-        _, rate = _decode_wav(wav)
+        _, rate, _ = _decode_wav(wav)
         assert rate == 44_100
+
+    def test_reports_stereo(self) -> None:
+        wav = _make_wav([0, 0, 100, 100], rate=44_100, channels=2)
+        _, _, n_ch = _decode_wav(wav)
+        assert n_ch == 2
+
+
+class TestResolveOutputDevice:
+    def test_none_passes_through(self) -> None:
+        assert _resolve_output_device(None) is None
+
+    def test_valid_output_device_passes_through(self) -> None:
+        fake_info = {"name": "speakers", "max_output_channels": 2}
+        with patch("sounddevice.query_devices", return_value=fake_info):
+            assert _resolve_output_device(5) == 5
+
+    def test_zero_output_channels_falls_back_to_default(self) -> None:
+        """Devices like 'spdif' or 'sysdefault' advertise 0 output channels —
+        sending audio to them triggers PortAudio error -9998."""
+        fake_info = {"name": "spdif", "max_output_channels": 0}
+        with patch("sounddevice.query_devices", return_value=fake_info):
+            assert _resolve_output_device(9) is None
+
+    def test_query_failure_falls_back_to_default(self) -> None:
+        with patch("sounddevice.query_devices", side_effect=RuntimeError("no device")):
+            assert _resolve_output_device(99) is None
 
 
 class TestAudioPlayer:
     async def test_play_calls_sounddevice(self) -> None:
-        from unittest.mock import MagicMock
-
-        player = AudioPlayer(device=None)
+        with patch("jarvis_host.player._resolve_output_device", return_value=None):
+            player = AudioPlayer(device=None)
         wav = _make_wav([0, 1000, -1000, 0])
 
-        mock_sd = MagicMock()
-        with (
-            patch.dict("sys.modules", {"sounddevice": mock_sd}),
-            patch("jarvis_host.player._play_blocking") as mock_play,
-        ):
+        with patch("jarvis_host.player._play_blocking") as mock_play:
             await player.play(wav)
 
         mock_play.assert_called_once()
-        call_args = mock_play.call_args[0]
-        pcm_arg, rate_arg, device_arg = call_args
-        import struct
-
+        pcm_arg, rate_arg, n_ch_arg, device_arg = mock_play.call_args[0]
         expected = struct.pack("<4h", 0, 1000, -1000, 0)
         assert pcm_arg == expected
         assert rate_arg == 16_000
+        assert n_ch_arg == 1
         assert device_arg is None
 
     async def test_play_passes_device(self) -> None:
-        player = AudioPlayer(device=2)
+        with patch("jarvis_host.player._resolve_output_device", return_value=2):
+            player = AudioPlayer(device=2)
         wav = _make_wav([0])
 
         with patch("jarvis_host.player._play_blocking") as mock_play:
             await player.play(wav)
 
-        assert mock_play.call_args[0][2] == 2
+        assert mock_play.call_args[0][3] == 2
+
+    async def test_play_falls_back_when_device_has_no_output(self) -> None:
+        """If the configured device has 0 output channels, AudioPlayer must
+        substitute None (system default) at construction time."""
+        with patch("jarvis_host.player._resolve_output_device", return_value=None):
+            player = AudioPlayer(device=9)  # would have been spdif
+        wav = _make_wav([0])
+
+        with patch("jarvis_host.player._play_blocking") as mock_play:
+            await player.play(wav)
+
+        assert mock_play.call_args[0][3] is None
 
     async def test_play_passes_sample_rate(self) -> None:
-        player = AudioPlayer()
+        with patch("jarvis_host.player._resolve_output_device", return_value=None):
+            player = AudioPlayer()
         wav = _make_wav([0], rate=22_050)
 
         with patch("jarvis_host.player._play_blocking") as mock_play:
