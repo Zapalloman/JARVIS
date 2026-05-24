@@ -292,3 +292,67 @@ async def test_llm_classifier_accepts_legacy_needs_tools_key() -> None:
     )
     result = await Classifier(provider).classify("busca el precio del bitcoin")
     assert result.needs_realtime is True
+
+
+# ── needs_action_tool detection ─────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        # Spanish — local action verbs
+        "guarda esto en mis notas",
+        "escribe un email para Javier",
+        "ejecuta el script de backup",
+        "abre el archivo config.yaml",
+        "envía un mensaje a mi hermano",
+        "agenda una reunión para mañana",
+        "recuérdame comprar leche",
+        "descarga el reporte mensual",
+        # English
+        "save this to my notes",
+        "write a file with this content",
+        "schedule a meeting for tomorrow",
+        "send an email to Javier",
+        "launch firefox",
+    ],
+)
+async def test_rule_classifier_detects_action_phrases(phrase: str) -> None:
+    result = await RuleBasedClassifier().classify(phrase)
+    assert result.needs_action_tool is True, f"expected needs_action_tool=True for {phrase!r}"
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        # Pure chat — no action verb
+        "hola",
+        "cómo estás",
+        "qué opinas de la IA",
+        "explícame qué es un algoritmo",
+        # Realtime queries but no action — opencode handles them, not local tools
+        "¿cuál es el precio del Bitcoin?",
+        "qué temperatura hace en Santiago",
+        "noticias de hoy",
+    ],
+)
+async def test_rule_classifier_no_action_for_chat_or_realtime(phrase: str) -> None:
+    result = await RuleBasedClassifier().classify(phrase)
+    assert result.needs_action_tool is False, f"expected needs_action_tool=False for {phrase!r}"
+
+
+async def test_llm_classifier_parses_needs_action_tool() -> None:
+    provider = _StubProvider(
+        content='{"difficulty": "standard", "sensitivity": "technical-public", '
+        '"rationale": "save action", "needs_action_tool": true}'
+    )
+    result = await Classifier(provider).classify("guarda esto")
+    assert result.needs_action_tool is True
+
+
+async def test_llm_classifier_missing_needs_action_tool_defaults_false() -> None:
+    provider = _StubProvider(
+        content='{"difficulty": "trivial", "sensitivity": "technical-public", "rationale": "x"}'
+    )
+    result = await Classifier(provider).classify("hola")
+    assert result.needs_action_tool is False

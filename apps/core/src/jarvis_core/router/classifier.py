@@ -71,12 +71,20 @@ class Classification:
     today's weather, latest news). The orchestrator routes these to opencode
     which is forced to fetch from real APIs. False for static knowledge
     (definitions, history, math, code) — Scout answers from training data.
+
+    `needs_action_tool` is True when the query asks Jarvis to *do* something
+    via a local tool (write a file, launch an app, save a note). Pure-chat
+    turns where both flags are False are streamed without any tool schemas
+    at all — passing schemas to Scout (Llama 4 via Groq) triggers phantom
+    tool calls to web_search-like names that don't exist, which Groq rejects
+    with HTTP 400 (observed 2026-05-23).
     """
 
     difficulty: Difficulty
     sensitivity: Sensitivity
     rationale: str
     needs_realtime: bool = False
+    needs_action_tool: bool = False
 
 
 # Match the first balanced-looking JSON object. We don't need a real JSON
@@ -238,6 +246,45 @@ _SEARCH_VERBS: Final[frozenset[str]] = frozenset(
 
 _REALTIME_KEYWORDS: Final[frozenset[str]] = _REALTIME_TEMPORAL | _REALTIME_NOUNS | _SEARCH_VERBS
 
+# Local action verbs: writing to workspace, launching apps, scheduling.
+# These need the Scout tool loop (file_write, app_launch, schedule_*) and
+# would *not* benefit from opencode delegation. Kept distinct from search
+# verbs so that "guarda esto en mis notas" routes to the local tool loop
+# instead of opencode.
+_ACTION_VERBS: Final[frozenset[str]] = frozenset(
+    [
+        # Spanish — imperative action
+        "guarda",
+        "guárdalas",
+        "guárdalo",
+        "escribe",
+        "ejecuta",
+        "abre",
+        "lee",
+        "envía",
+        "mándame",
+        "manda",
+        "agenda",
+        "recuérdame",
+        "programa",
+        "descarga",
+        "crea",
+        "muéstrame",
+        # English
+        "save",
+        "write",
+        "run",
+        "execute",
+        "open",
+        "send",
+        "schedule",
+        "remind",
+        "create",
+        "download",
+        "launch",
+    ]
+)
+
 # Conversation-only signals: if the message is purely one of these, tools are
 # unlikely even if an action keyword appears (e.g. "cómo estás buscando trabajo").
 _CHAT_ONLY_PHRASES: Final[frozenset[str]] = frozenset(
@@ -296,10 +343,14 @@ class RuleBasedClassifier:
         lower = text.lower()
         words = set(re.findall(r"\b\w+\b", lower))
 
-        # Short chat-only messages: skip realtime detection even if a marker appears.
-        is_chat_only = words <= _CHAT_ONLY_PHRASES or len(words) <= 2
+        # Single-word utterances ("hola", "ok", "sí") OR a pure subset of
+        # chat-only phrases ("hola gracias", "ok claro") skip realtime/action
+        # detection. Two-word commands like "launch firefox" or "search BTC"
+        # must still classify normally.
+        is_chat_only = words <= _CHAT_ONLY_PHRASES or len(words) <= 1
 
         needs_realtime = (not is_chat_only) and bool(words & _REALTIME_KEYWORDS)
+        needs_action_tool = (not is_chat_only) and bool(words & _ACTION_VERBS)
 
         # Multi-word personal patterns checked first (higher precision)
         for phrase in _PERSONAL_KEYWORDS:
@@ -309,6 +360,7 @@ class RuleBasedClassifier:
                     sensitivity="personal-sensitive",
                     rationale="rule: personal keyword detected",
                     needs_realtime=needs_realtime,
+                    needs_action_tool=needs_action_tool,
                 )
 
         # Single-word technical/hard patterns
@@ -318,6 +370,7 @@ class RuleBasedClassifier:
                 sensitivity="technical-public",
                 rationale="rule: technical/coding keyword detected",
                 needs_realtime=needs_realtime,
+                needs_action_tool=needs_action_tool,
             )
 
         return Classification(
@@ -325,6 +378,7 @@ class RuleBasedClassifier:
             sensitivity="technical-public",
             rationale="rule: default",
             needs_realtime=needs_realtime,
+            needs_action_tool=needs_action_tool,
         )
 
 
@@ -371,9 +425,12 @@ def _parse(content: str) -> Classification:
     # Accept both new and legacy keys so older classifier prompts keep working.
     raw_rt = data.get("needs_realtime", data.get("needs_tools"))
     needs_realtime = bool(raw_rt) if isinstance(raw_rt, bool) else False
+    raw_action = data.get("needs_action_tool")
+    needs_action_tool = bool(raw_action) if isinstance(raw_action, bool) else False
     return Classification(
         difficulty=difficulty,
         sensitivity=sensitivity,
         rationale=rationale,
         needs_realtime=needs_realtime,
+        needs_action_tool=needs_action_tool,
     )

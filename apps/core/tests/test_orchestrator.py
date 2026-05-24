@@ -392,9 +392,7 @@ class _FakeProviderWithToolCall(LLMProvider):
                 provider=self.name,
                 finish_reason="tool_calls",
                 usage=usage,
-                tool_calls=[
-                    ToolCallRequest(id="call-1", name=self._tool_name, arguments="{}")
-                ],
+                tool_calls=[ToolCallRequest(id="call-1", name=self._tool_name, arguments="{}")],
             )
         # Subsequent call (after tool result injected): return final text
         return ChatResponse(
@@ -458,14 +456,35 @@ async def test_begin_stream_with_tools_no_tool_call(memory: MemoryManager) -> No
 async def test_begin_stream_tool_call_is_executed_and_result_used(
     memory: MemoryManager,
 ) -> None:
-    """LLM requests a tool → tool executes → final response references the result."""
-    fake = _FakeProviderWithToolCall(
-        tool_name="get_time", tool_result_reply="Son las 12:00, señor"
+    """LLM requests a tool → tool executes → final response references the result.
+
+    Uses an action-verb query ("ejecuta get_time") so the classifier sets
+    needs_action_tool=True and the orchestrator routes through the tool loop
+    instead of skipping straight to native streaming.
+    """
+    fake = _FakeProviderWithToolCall(tool_name="get_time", tool_result_reply="Son las 12:00, señor")
+
+    class _ActionClassifier(Classifier):
+        def __init__(self) -> None:
+            pass
+
+        async def classify(self, text: str) -> Classification:
+            del text
+            return Classification(
+                difficulty="trivial",
+                sensitivity="technical-public",
+                rationale="action",
+                needs_action_tool=True,
+            )
+
+    router = Router(
+        get_provider={"local": fake}.__getitem__,
+        classifier=_ActionClassifier(),
+        matrix=_matrix(),
     )
-    router = _make_router({"local": fake}, _matrix())
     orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
 
-    handle = await orch.begin_stream("¿qué hora es?")
+    handle = await orch.begin_stream("ejecuta get_time")
     chunks = [c async for c in handle]
     full = "".join(chunks)
 
