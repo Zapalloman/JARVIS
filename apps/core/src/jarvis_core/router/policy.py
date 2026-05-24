@@ -82,8 +82,9 @@ class RoutingDecision:
     classification: Classification
     primary: ProviderChoice
     fallbacks: tuple[ProviderChoice, ...] = ()
-    # Non-None when classification.needs_tools=True and a tools_chain is configured.
-    # The orchestrator uses this provider for the tool loop instead of the chat primary.
+    # Non-None when classification.needs_realtime=True and a tools_chain is configured.
+    # Legacy: kept for matrix-driven tool routing. With opencode delegation
+    # active, the orchestrator bypasses this and calls cli_agent directly.
     tools_primary: ProviderChoice | None = None
 
 
@@ -96,7 +97,7 @@ class RoutingMatrix:
     classifier_provider: str
     classifier_model: str | None = None
     default_budget: Budget = field(default_factory=Budget)
-    # Ordered provider chain used for tool-executing turns (needs_tools=True).
+    # Ordered provider chain used for tool-executing turns (needs_realtime=True).
     # When empty, tool turns fall back to the normal chat chain.
     tools_chain: tuple[str, ...] = ()
 
@@ -149,7 +150,7 @@ def decide(
     choices = tuple(_make_choice(name, matrix, classification) for name in filtered)
 
     tools_primary: ProviderChoice | None = None
-    if classification.needs_tools and matrix.tools_chain:
+    if classification.needs_realtime and matrix.tools_chain:
         for name in matrix.tools_chain:
             meta = matrix.providers.get(name)
             if meta is None:

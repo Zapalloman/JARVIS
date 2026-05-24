@@ -65,12 +65,18 @@ Return a single JSON object with exactly these keys:
 
 @dataclass(frozen=True)
 class Classification:
-    """Two-axis tagging of a single request."""
+    """Two-axis tagging of a single request.
+
+    `needs_realtime` is True when the query asks for live data (current prices,
+    today's weather, latest news). The orchestrator routes these to opencode
+    which is forced to fetch from real APIs. False for static knowledge
+    (definitions, history, math, code) — Scout answers from training data.
+    """
 
     difficulty: Difficulty
     sensitivity: Sensitivity
     rationale: str
-    needs_tools: bool = False
+    needs_realtime: bool = False
 
 
 # Match the first balanced-looking JSON object. We don't need a real JSON
@@ -157,67 +163,80 @@ _HARD_KEYWORDS: Final[frozenset[str]] = frozenset(
     ]
 )
 
-# Keywords that strongly imply the *content* of the request will include
-# personal data (email bodies, calendar events, credentials, PII). Phrases
-# that only name a *workspace destination* under local control ("mis notas",
-# "mis archivos", "mis documentos") were intentionally removed: writing to or
-# reading from the local workspace does not by itself ship personal data to a
-# cloud provider, and treating them as personal-sensitive made the consent
-# gate fire on every workspace-touching turn (see 2026-05-19 handoff).
-_TOOLS_KEYWORDS: Final[frozenset[str]] = frozenset(
+# Real-time data signals: temporal markers + content nouns + search verbs.
+# When any of these match, the query needs LIVE data from the internet —
+# the LLM's training data is months old and will produce wrong answers
+# (proven 2026-05-23: Kimi returned stale BTC/ETH prices, Gemini invented
+# a Santiago temperature). The orchestrator routes these to opencode CLI
+# which is forced to actually search via the wrapper in cli_agent.py.
+#
+# Pure action verbs (guarda, escribe, ejecuta) NOT included: those need
+# the local Scout tool loop (file_write, etc.), not the realtime path.
+_REALTIME_TEMPORAL: Final[frozenset[str]] = frozenset(
     [
-        # Spanish action verbs (imperative / infinitive)
-        "busca",
-        "buscar",
-        "encuentra",
-        "dame",
-        "dime",
-        "guarda",
-        "escribe",
-        "ejecuta",
-        "abre",
-        "lee",
-        "envía",
-        "mándame",
-        "agenda",
-        "recuérdame",
-        "programa",
-        "descarga",
-        "crea",
-        "lista",
-        "muéstrame",
-        # English action verbs
-        "search",
-        "find",
-        "save",
-        "write",
-        "run",
-        "execute",
-        "open",
-        "read",
-        "send",
-        "schedule",
-        "remind",
-        "fetch",
-        "get",
-        "check",
-        "browse",
-        "create",
-        "download",
-        "list",
-        "show",
-        # Real-time content nouns: these imply live data regardless of verb form.
-        # "¿cuál es el clima hoy?" has no action verb but clearly needs a tool call.
-        "noticias",
-        "clima",
+        # Spanish — temporal "now/today/latest" markers
+        "actual",
+        "actuales",
+        "hoy",
+        "ahora",
+        "último",
+        "última",
+        "últimos",
+        "últimas",
+        "reciente",
+        "recientes",
+        "vigente",
+        # English
+        "current",
+        "today",
+        "now",
+        "latest",
+        "recent",
+        "live",
+    ]
+)
+
+_REALTIME_NOUNS: Final[frozenset[str]] = frozenset(
+    [
+        # Spanish — inherently live content
+        "precio",
+        "precios",
         "cotización",
+        "cotizaciones",
+        "clima",
         "temperatura",
         "pronóstico",
+        "noticia",
+        "noticias",
+        "marcador",
+        # English
         "news",
         "weather",
         "forecast",
+        "score",
+        "scores",
+        "stock",
+        "stocks",
+        "price",
+        "prices",
     ]
 )
+
+_SEARCH_VERBS: Final[frozenset[str]] = frozenset(
+    [
+        # Spanish — explicit lookup intent
+        "busca",
+        "buscar",
+        "encuentra",
+        # English
+        "search",
+        "find",
+        "fetch",
+        "lookup",
+    ]
+)
+
+_REALTIME_KEYWORDS: Final[frozenset[str]] = _REALTIME_TEMPORAL | _REALTIME_NOUNS | _SEARCH_VERBS
 
 # Conversation-only signals: if the message is purely one of these, tools are
 # unlikely even if an action keyword appears (e.g. "cómo estás buscando trabajo").
@@ -277,10 +296,10 @@ class RuleBasedClassifier:
         lower = text.lower()
         words = set(re.findall(r"\b\w+\b", lower))
 
-        # Short chat-only messages: skip tool detection even if an action word appears.
+        # Short chat-only messages: skip realtime detection even if a marker appears.
         is_chat_only = words <= _CHAT_ONLY_PHRASES or len(words) <= 2
 
-        needs_tools = (not is_chat_only) and bool(words & _TOOLS_KEYWORDS)
+        needs_realtime = (not is_chat_only) and bool(words & _REALTIME_KEYWORDS)
 
         # Multi-word personal patterns checked first (higher precision)
         for phrase in _PERSONAL_KEYWORDS:
@@ -289,7 +308,7 @@ class RuleBasedClassifier:
                     difficulty="standard",
                     sensitivity="personal-sensitive",
                     rationale="rule: personal keyword detected",
-                    needs_tools=needs_tools,
+                    needs_realtime=needs_realtime,
                 )
 
         # Single-word technical/hard patterns
@@ -298,14 +317,14 @@ class RuleBasedClassifier:
                 difficulty="hard",
                 sensitivity="technical-public",
                 rationale="rule: technical/coding keyword detected",
-                needs_tools=needs_tools,
+                needs_realtime=needs_realtime,
             )
 
         return Classification(
             difficulty="standard",
             sensitivity="technical-public",
             rationale="rule: default",
-            needs_tools=needs_tools,
+            needs_realtime=needs_realtime,
         )
 
 
@@ -349,11 +368,12 @@ def _parse(content: str) -> Classification:
     if notes:
         suffix = "; ".join(notes)
         rationale = f"{rationale} [parser: {suffix}]" if rationale else f"parser: {suffix}"
-    raw_tools = data.get("needs_tools")
-    needs_tools = bool(raw_tools) if isinstance(raw_tools, bool) else False
+    # Accept both new and legacy keys so older classifier prompts keep working.
+    raw_rt = data.get("needs_realtime", data.get("needs_tools"))
+    needs_realtime = bool(raw_rt) if isinstance(raw_rt, bool) else False
     return Classification(
         difficulty=difficulty,
         sensitivity=sensitivity,
         rationale=rationale,
-        needs_tools=needs_tools,
+        needs_realtime=needs_realtime,
     )

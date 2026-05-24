@@ -187,84 +187,108 @@ async def test_rule_classifier_workspace_phrases_are_not_personal(
     assert result.sensitivity != "personal-sensitive"
 
 
-# ── needs_tools detection ──────────────────────────────────────────────
+# ── needs_realtime detection ────────────────────────────────────────────
 
 
 @pytest.mark.parametrize(
     "phrase",
     [
-        # Action-verb triggers (ES)
+        # Search verbs — explicit lookup intent
         "busca el precio del bitcoin",
-        "dime cuál es el Wordle de hoy",
-        "dame las noticias de SpaceX",
-        "guarda esto en mis notas",
         "buscar vuelos a Madrid",
-        "ejecuta el script de backup",
-        "abre el archivo config.yaml",
-        "descarga el reporte mensual",
-        # Action-verb triggers (EN)
+        "encuentra restaurantes cerca",
         "search for the current BTC price",
         "find the latest SpaceX news",
         "fetch the weather in Santiago",
-        "schedule a meeting for tomorrow",
-        "send an email to Javier",
-        # Real-time content nouns — no action verb needed
-        "¿cuál es el clima de Santiago hoy?",
-        "cuál es la cotización del dólar",
+        # Temporal markers — "now/today/latest"
+        "dime cuál es el Wordle de hoy",
+        "¿cuál es el Wordle de hoy?",
+        "qué pasó ahora con el dólar",
+        "noticias actuales sobre Apple",
+        "la última versión de Python",
+        "what is happening now in Ukraine",
+        "today's stock movement",
+        # Realtime content nouns
+        "¿cuál es el clima de Santiago?",
+        "cotización del dólar",
         "dame el pronóstico del tiempo",
-        "las noticias de hoy sobre SpaceX",
+        "las noticias sobre SpaceX",
         "what's the weather in London?",
+        "stock price of NVDA",
+        # Combined signals
         "latest news about OpenAI",
         "weather forecast for tomorrow",
     ],
 )
-async def test_rule_classifier_detects_tool_phrases(phrase: str) -> None:
+async def test_rule_classifier_detects_realtime_phrases(phrase: str) -> None:
     result = await RuleBasedClassifier().classify(phrase)
-    assert result.needs_tools is True, f"expected needs_tools=True for {phrase!r}"
+    assert result.needs_realtime is True, f"expected needs_realtime=True for {phrase!r}"
 
 
 @pytest.mark.parametrize(
     "phrase",
     [
+        # Pure chat
         "hola",
         "cómo estás",
         "gracias",
         "ok",
         "perfecto",
+        # Static knowledge — LLM can answer from training
         "qué opinas de la IA?",
         "explícame qué es un algoritmo",
         "cuál es la capital de Chile?",
-        # Wordle without action verb: no keyword hit, should stay False.
-        # Users should use "dime cuál es el Wordle de hoy" to trigger tools.
-        "¿cuál es el Wordle de hoy?",
+        "cómo funciona la fotosíntesis",
+        "qué es la termodinámica",
+        # Action-only verbs — these need local tools (file_write, app_launch)
+        # via Scout, NOT opencode realtime. Should classify as needs_realtime=False.
+        "guarda esto en mis notas",
+        "ejecuta el script de backup",
+        "abre el archivo config.yaml",
+        "descarga el reporte mensual",
+        "schedule a meeting for tomorrow",
+        "send an email to Javier",
+        # Historical — clearly not realtime
+        "quién ganó la segunda guerra mundial",
+        "en qué año cayó el muro de Berlín",
     ],
 )
-async def test_rule_classifier_chat_only_no_tools(phrase: str) -> None:
+async def test_rule_classifier_static_no_realtime(phrase: str) -> None:
     result = await RuleBasedClassifier().classify(phrase)
-    assert result.needs_tools is False, f"expected needs_tools=False for {phrase!r}"
+    assert result.needs_realtime is False, f"expected needs_realtime=False for {phrase!r}"
 
 
-async def test_llm_classifier_parses_needs_tools_true() -> None:
+async def test_llm_classifier_parses_needs_realtime_true() -> None:
     provider = _StubProvider(
         content='{"difficulty": "standard", "sensitivity": "technical-public", '
-        '"rationale": "busca precio", "needs_tools": true}'
+        '"rationale": "busca precio", "needs_realtime": true}'
     )
     result = await Classifier(provider).classify("busca el precio del bitcoin")
-    assert result.needs_tools is True
+    assert result.needs_realtime is True
 
 
-async def test_llm_classifier_parses_needs_tools_false() -> None:
+async def test_llm_classifier_parses_needs_realtime_false() -> None:
     provider = _StubProvider(
         content='{"difficulty": "trivial", "sensitivity": "technical-public", '
-        '"rationale": "saludo", "needs_tools": false}'
+        '"rationale": "saludo", "needs_realtime": false}'
     )
     result = await Classifier(provider).classify("hola")
-    assert result.needs_tools is False
+    assert result.needs_realtime is False
 
 
-async def test_llm_classifier_missing_needs_tools_defaults_false() -> None:
+async def test_llm_classifier_missing_needs_realtime_defaults_false() -> None:
     provider = _StubProvider(
         content='{"difficulty": "trivial", "sensitivity": "technical-public", "rationale": "x"}'
     )
     result = await Classifier(provider).classify("hola")
-    assert result.needs_tools is False
+    assert result.needs_realtime is False
+
+
+async def test_llm_classifier_accepts_legacy_needs_tools_key() -> None:
+    """Backward-compat: older classifier prompts still emit needs_tools."""
+    provider = _StubProvider(
+        content='{"difficulty": "standard", "sensitivity": "technical-public", '
+        '"rationale": "legacy", "needs_tools": true}'
+    )
+    result = await Classifier(provider).classify("busca el precio del bitcoin")
+    assert result.needs_realtime is True

@@ -237,24 +237,38 @@ class Orchestrator:
                         "override provider %r not in registry; using normal routing",
                         override.provider_override,
                     )
-            # Tool turn: delegate to opencode CLI agent for real-time data.
-            if tool_schemas and decision.classification.needs_tools and not override.has_model:
-                from jarvis_core.tools.cli_agent import run_opencode
+            # Realtime turn: delegate to opencode CLI agent for live data.
+            if tool_schemas and decision.classification.needs_realtime and not override.has_model:
+                from jarvis_core.tools.cli_agent import NO_DATA, run_opencode
 
-                _log.info("process_text tool turn: delegating to cli-agent")
-                tool_result = await run_opencode(override.cleaned_text)
-                # Enrich last user message with tool result, reformat via Scout.
+                _log.info("process_text realtime turn: delegating to cli-agent")
+                tool_result = await run_opencode(override.cleaned_text, timezone=self._timezone)
                 enriched = list(messages)
-                if enriched and enriched[-1].role == "user":
-                    orig = enriched[-1].content
-                    enriched[-1] = ChatMessage(
-                        role="user",
-                        content=(
-                            f"{orig}\n\n"
-                            f"[Dato obtenido en tiempo real: {tool_result}]\n"
-                            "Responde con este dato preciso, sin inventar ni aproximar."
-                        ),
-                    )
+                if tool_result == NO_DATA:
+                    # opencode could not fetch real data — force a refusal so
+                    # Scout doesn't invent a fallback from training.
+                    if enriched and enriched[-1].role == "user":
+                        orig = enriched[-1].content
+                        enriched[-1] = ChatMessage(
+                            role="user",
+                            content=(
+                                f"{orig}\n\n"
+                                "[IMPORTANTE: la búsqueda en tiempo real falló. "
+                                "Responde brevemente que no pudiste verificar el dato "
+                                "ahora mismo, sin inventar, sin aproximar.]"
+                            ),
+                        )
+                else:
+                    if enriched and enriched[-1].role == "user":
+                        orig = enriched[-1].content
+                        enriched[-1] = ChatMessage(
+                            role="user",
+                            content=(
+                                f"{orig}\n\n"
+                                f"[Dato obtenido en tiempo real: {tool_result}]\n"
+                                "Responde con este dato preciso, sin inventar ni aproximar."
+                            ),
+                        )
                 immediate_response = await provider.chat(
                     enriched,
                     model=model,
@@ -362,10 +376,10 @@ class Orchestrator:
         usage_sink: list[Usage] = []
         tool_schemas = [tool_to_openai_schema(t) for t in tool_list]
 
-        if tool_schemas and decision.classification.needs_tools and not override.has_model:
-            # Tool turn: delegate to opencode CLI agent (battle-tested tools,
+        if tool_schemas and decision.classification.needs_realtime and not override.has_model:
+            # Realtime turn: delegate to opencode CLI agent (battle-tested tools,
             # real-time data via bash/curl). Scout then reformats in Jarvis voice.
-            _log.info("stream tool turn: delegating to cli-agent (opencode)")
+            _log.info("stream realtime turn: delegating to cli-agent (opencode)")
             chunks: AsyncGenerator[str, None] = self._cli_agent_stream(
                 query=override.cleaned_text,
                 messages=messages,
@@ -444,29 +458,41 @@ class Orchestrator:
         temperature: float | None,
         usage_sink: list[Usage],
     ) -> AsyncGenerator[str, None]:
-        """Delegate tool execution to opencode, then reformat via Scout.
+        """Delegate realtime data fetching to opencode, then reformat via Scout.
 
-        Runs `opencode run <query>` to get real-time data, injects the result
-        back into the conversation, and lets Scout produce the final response
-        in Jarvis's voice. This avoids our own tool infrastructure entirely.
+        Runs `opencode run <wrapped query>` to fetch live data. If opencode
+        returns the NO_DATA sentinel, instructs Scout to refuse cleanly
+        instead of inventing a value. Otherwise injects the data and lets
+        Scout phrase the response in Jarvis's voice.
         """
-        from jarvis_core.tools.cli_agent import run_opencode
+        from jarvis_core.tools.cli_agent import NO_DATA, run_opencode
 
-        tool_result = await run_opencode(query)
+        tool_result = await run_opencode(query, timezone=self._timezone)
 
-        # Inject the real-time tool result into the last user message so Scout
-        # can respond with accurate data in Jarvis's persona.
         enriched_messages = list(messages)
-        if enriched_messages and enriched_messages[-1].role == "user":
-            original = enriched_messages[-1].content
-            enriched_messages[-1] = ChatMessage(
-                role="user",
-                content=(
-                    f"{original}\n\n"
-                    f"[Dato obtenido en tiempo real: {tool_result}]\n"
-                    "Responde con este dato preciso, sin inventar ni aproximar."
-                ),
-            )
+        if tool_result == NO_DATA:
+            if enriched_messages and enriched_messages[-1].role == "user":
+                original = enriched_messages[-1].content
+                enriched_messages[-1] = ChatMessage(
+                    role="user",
+                    content=(
+                        f"{original}\n\n"
+                        "[IMPORTANTE: la búsqueda en tiempo real falló. "
+                        "Responde brevemente que no pudiste verificar el dato "
+                        "ahora mismo, sin inventar, sin aproximar.]"
+                    ),
+                )
+        else:
+            if enriched_messages and enriched_messages[-1].role == "user":
+                original = enriched_messages[-1].content
+                enriched_messages[-1] = ChatMessage(
+                    role="user",
+                    content=(
+                        f"{original}\n\n"
+                        f"[Dato obtenido en tiempo real: {tool_result}]\n"
+                        "Responde con este dato preciso, sin inventar ni aproximar."
+                    ),
+                )
 
         response = await provider.chat(
             enriched_messages,
@@ -475,7 +501,11 @@ class Orchestrator:
             temperature=temperature,
         )
         usage_sink.append(response.usage)
-        yield response.content or tool_result
+        yield response.content or (
+            "No pude verificar ese dato ahora mismo, señor."
+            if tool_result == NO_DATA
+            else tool_result
+        )
 
     async def persist_stream(self, handle: StreamHandle) -> None:
         """Persist a completed streaming turn to memory.
@@ -505,7 +535,7 @@ class Orchestrator:
         schemas so it never attempts a tool call. Kimi K2.6 runs the full
         tool loop in background and its result arrives via `BridgeHandle`.
 
-        When needs_tools=False (pure-chat turn routed through this path),
+        When needs_realtime=False (pure-chat turn routed through this path),
         falls back to the standard route_with_bridge path.
         """
         # classify + decide first so we know if tools_primary is available
@@ -513,7 +543,7 @@ class Orchestrator:
             messages, consent_granted=consent_granted
         )
 
-        if decision.tools_primary is None or not decision.classification.needs_tools:
+        if decision.tools_primary is None or not decision.classification.needs_realtime:
             # Pure-chat turn that happens to have tool schemas registered —
             # use the normal bridge (Scout does everything, no tool loop needed).
             reply = await self._router.route_with_bridge(
