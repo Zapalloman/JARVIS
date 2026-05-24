@@ -21,14 +21,25 @@ from typing import Any
 log = logging.getLogger(__name__)
 
 
-# Matches a run of non-terminator characters followed by .!?\n (incl. ¿¡).
-# Used to slice an incoming token stream into complete sentences for TTS.
-_SENTENCE_RE = re.compile(r"[^.!?\n]*[.!?\n]+")
+# Slice a token stream into complete sentences for TTS. A `.` is only a
+# sentence terminator when it is NOT between two digits — without this guard,
+# Spanish numbers like "76.829,60" get split as "76." + "829,60." and EdgeTTS
+# pauses awkwardly inside the number (reported 2026-05-23).
+_SENTENCE_RE = re.compile(r"[^!?\n]*?(?:(?<!\d)\.(?!\d)|[!?\n])+")
 _MARKDOWN_RE = re.compile(r"[`*_]+")
+
+# Spanish thousands separator: digit.digit → digit-digit (silent). We strip it
+# because EdgeTTS treats the `.` as a sentence boundary and pauses.
+_THOUSANDS_DOT_RE = re.compile(r"(\d)\.(\d)")
 
 
 def extract_sentences(buffer: str) -> tuple[list[str], str]:
-    """Pull complete sentences from *buffer*. Returns (sentences, leftover)."""
+    """Pull complete sentences from *buffer*. Returns (sentences, leftover).
+
+    A `.` inside a number ("76.829") is treated as part of the number, not a
+    sentence terminator — without this, streamed prices/dates fragment into
+    half-sentences and TTS reads them with broken cadence.
+    """
     sentences: list[str] = []
     pos = 0
     for m in _SENTENCE_RE.finditer(buffer):
@@ -38,8 +49,19 @@ def extract_sentences(buffer: str) -> tuple[list[str], str]:
 
 
 def strip_for_tts(text: str) -> str:
-    """Remove markdown noise so TTS does not literally read asterisks/backticks."""
-    return _MARKDOWN_RE.sub("", text).strip()
+    """Make `text` TTS-friendly: drop markdown noise and number formatting.
+
+    Spanish numbers like "$76.829,60" trip EdgeTTS — the `.` sounds like
+    a sentence boundary. We collapse digit.digit to digitdigit so the TTS
+    reads "setenta y seis mil ochocientos veintinueve coma sesenta" smoothly.
+    """
+    text = _MARKDOWN_RE.sub("", text)
+    # Apply the thousands-dot collapse repeatedly so "1.234.567" → "1234567".
+    prev = None
+    while text != prev:
+        prev = text
+        text = _THOUSANDS_DOT_RE.sub(r"\1\2", text)
+    return text.strip()
 
 
 class VoiceState(StrEnum):

@@ -163,9 +163,16 @@ def _make_classifier() -> Classifier:
             pass
 
         async def classify(self, text: str) -> Classification:
+            # These tests exercise the tool-loop path: assert needs_action_tool
+            # so the orchestrator routes through _run_tool_loop. The pure-chat
+            # path is exercised explicitly via test_pure_chat_skips_tool_loop_entirely
+            # using the rule-based classifier (no action verb in the query).
             del text
             return Classification(
-                difficulty="trivial", sensitivity="technical-public", rationale="test"
+                difficulty="trivial",
+                sensitivity="technical-public",
+                rationale="test",
+                needs_action_tool=True,
             )
 
     return _Fixed()
@@ -225,10 +232,11 @@ def _make_orch(
     *,
     tools: list[Tool[Any, Any]] | None = None,
     max_tool_rounds: int = 5,
+    classifier: Classifier | None = None,
 ) -> Orchestrator:
     router = Router(
         get_provider={"local": provider}.__getitem__,
-        classifier=_make_classifier(),
+        classifier=classifier or _make_classifier(),
         matrix=_make_matrix(),
     )
     dispatcher = ToolDispatcher()
@@ -245,10 +253,16 @@ def _make_orch(
 # ── Tests ─────────────────────────────────────────────────────────────
 
 
+# All process_text calls below use action-verb prompts ("ejecuta", "guarda", etc.)
+# so the classifier sets needs_action_tool=True and the orchestrator routes through
+# the tool loop. Pure-chat queries skip the tool loop on purpose (2026-05-23 fix
+# for Scout phantom web_search calls).
+
+
 async def test_no_tool_calls_returns_response(memory: MemoryManager) -> None:
     provider = _ScriptedProvider("local", responses=[_plain_response("hola")])
     orch = _make_orch(provider, memory)
-    out = await orch.process_text("prueba")
+    out = await orch.process_text("ejecuta prueba")
     assert out.immediate == "hola"
     assert len(provider.calls) == 1
 
@@ -262,7 +276,7 @@ async def test_tool_call_dispatched_and_result_injected(memory: MemoryManager) -
         ],
     )
     orch = _make_orch(provider, memory, tools=[_EchoTool()])
-    out = await orch.process_text("test tools")
+    out = await orch.process_text("ejecuta test tools")
 
     assert out.immediate == "eco recibido"
     # Two LLM calls: one with tool call, one with the result
@@ -277,7 +291,7 @@ async def test_tool_call_dispatched_and_result_injected(memory: MemoryManager) -
 async def test_tool_schemas_passed_on_first_call(memory: MemoryManager) -> None:
     provider = _ScriptedProvider("local", responses=[_plain_response("ok")])
     orch = _make_orch(provider, memory, tools=[_EchoTool()])
-    await orch.process_text("test schema")
+    await orch.process_text("ejecuta test schema")
     _, tools_arg = provider.calls[0]
     assert tools_arg is not None
     names = [t["function"]["name"] for t in tools_arg]
@@ -293,7 +307,7 @@ async def test_tool_error_caught_returned_as_string(memory: MemoryManager) -> No
         ],
     )
     orch = _make_orch(provider, memory, tools=[_AlwaysErrorTool()])
-    out = await orch.process_text("fallo")
+    out = await orch.process_text("ejecuta fallo")
 
     assert out.immediate == "entendido, hubo un error"
     second_messages = provider.calls[1][0]
@@ -311,7 +325,7 @@ async def test_loop_exhaustion_forces_plain_reply(memory: MemoryManager) -> None
         responses=[always_tool, always_tool, final_plain],
     )
     orch = _make_orch(provider, memory, tools=[_EchoTool()], max_tool_rounds=2)
-    out = await orch.process_text("bucle")
+    out = await orch.process_text("ejecuta bucle")
 
     assert out.immediate == "forzado"
     # 2 tool-call rounds + 1 final = 3 calls
@@ -327,10 +341,38 @@ async def test_tool_call_id_wired_in_result_message(memory: MemoryManager) -> No
         ],
     )
     orch = _make_orch(provider, memory, tools=[_EchoTool()])
-    await orch.process_text("id test")
+    await orch.process_text("ejecuta id test")
     second_messages = provider.calls[1][0]
     tool_msgs = [m for m in second_messages if m.role == "tool"]
     assert tool_msgs[0].tool_call_id == "call_xyz"
+
+
+async def test_pure_chat_skips_tool_loop_entirely(memory: MemoryManager) -> None:
+    """Regression: pure-chat queries must NOT see tool schemas, even when tools
+    are registered. Passing schemas to Scout/Llama-4 triggers phantom
+    web_search tool calls Groq rejects (HTTP 400, 2026-05-23)."""
+
+    class _ChatClassifier(Classifier):
+        def __init__(self) -> None:
+            pass
+
+        async def classify(self, text: str) -> Classification:
+            del text
+            return Classification(
+                difficulty="trivial",
+                sensitivity="technical-public",
+                rationale="pure chat",
+                # Both flags False — should skip tool loop and call provider.chat directly.
+            )
+
+    provider = _ScriptedProvider("local", responses=[_plain_response("¡hola!")])
+    orch = _make_orch(provider, memory, tools=[_EchoTool()], classifier=_ChatClassifier())
+    out = await orch.process_text("hola Jarvis, ¿cómo estás?")
+    assert out.immediate == "¡hola!"
+    assert len(provider.calls) == 1
+    # No tool schemas on this call.
+    _, tools_arg = provider.calls[0]
+    assert tools_arg is None
 
 
 # ── tool_to_openai_schema ─────────────────────────────────────────────

@@ -5,7 +5,14 @@ from __future__ import annotations
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from jarvis_tui.voice import VoiceController, VoiceState
+import pytest
+
+from jarvis_tui.voice import (
+    VoiceController,
+    VoiceState,
+    extract_sentences,
+    strip_for_tts,
+)
 
 # ── VoiceState ────────────────────────────────────────────────────────────────
 
@@ -145,3 +152,66 @@ async def test_play_response_handles_tts_exception_gracefully() -> None:
 
     # Must not raise.
     await vc.play_response("texto", language="es")
+
+
+# ── extract_sentences — period-in-number guard ────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("buffer", "expected_sentences", "expected_leftover"),
+    [
+        # Spanish thousands separator must NOT split the sentence.
+        (
+            "El precio es 76.829,60 dólares.",
+            ["El precio es 76.829,60 dólares."],
+            "",
+        ),
+        # Multiple thousands separators in one number.
+        (
+            "Son 1.234.567,89 unidades. ¿Algo más?",
+            ["Son 1.234.567,89 unidades.", "¿Algo más?"],
+            "",
+        ),
+        # Pure-text periods still split normally.
+        (
+            "Hola. ¿Cómo estás?",
+            ["Hola.", "¿Cómo estás?"],
+            "",
+        ),
+        # Incomplete number — must NOT emit a sentence yet (regression for
+        # streaming case where "76." arrives before "829,60").
+        (
+            "El precio es 76.",
+            [],
+            "El precio es 76.",
+        ),
+    ],
+)
+def test_extract_sentences_preserves_numbers(
+    buffer: str, expected_sentences: list[str], expected_leftover: str
+) -> None:
+    sentences, leftover = extract_sentences(buffer)
+    assert sentences == expected_sentences
+    assert leftover == expected_leftover
+
+
+# ── strip_for_tts — number normalization ──────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        # Thousands period dropped so EdgeTTS does not pause inside the number.
+        ("$76.829,60 dólares", "$76829,60 dólares"),
+        # Multiple thousands separators in one number.
+        ("Son 1.234.567 unidades", "Son 1234567 unidades"),
+        # Period at end of sentence is preserved.
+        ("Bien, señor.", "Bien, señor."),
+        # Markdown noise still stripped.
+        ("**negrita** y `código`", "negrita y código"),
+        # Mixed: markdown + thousands separator.
+        ("**$1.234**", "$1234"),
+    ],
+)
+def test_strip_for_tts(raw: str, expected: str) -> None:
+    assert strip_for_tts(raw) == expected

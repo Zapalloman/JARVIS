@@ -239,49 +239,38 @@ class Orchestrator:
                     )
             # Realtime turn: delegate to opencode CLI agent for live data.
             if tool_schemas and decision.classification.needs_realtime and not override.has_model:
-                from jarvis_core.tools.cli_agent import NO_DATA, run_opencode
+                from jarvis_core.tools.cli_agent import run_opencode
 
                 _log.info("process_text realtime turn: delegating to cli-agent")
                 tool_result = await run_opencode(override.cleaned_text, timezone=self._timezone)
-                enriched = list(messages)
-                if tool_result == NO_DATA:
-                    # opencode could not fetch real data — force a refusal so
-                    # Scout doesn't invent a fallback from training.
-                    if enriched and enriched[-1].role == "user":
-                        orig = enriched[-1].content
-                        enriched[-1] = ChatMessage(
-                            role="user",
-                            content=(
-                                f"{orig}\n\n"
-                                "[IMPORTANTE: la búsqueda en tiempo real falló. "
-                                "Responde brevemente que no pudiste verificar el dato "
-                                "ahora mismo, sin inventar, sin aproximar.]"
-                            ),
-                        )
-                else:
-                    if enriched and enriched[-1].role == "user":
-                        orig = enriched[-1].content
-                        enriched[-1] = ChatMessage(
-                            role="user",
-                            content=(
-                                f"{orig}\n\n"
-                                f"[Dato obtenido en tiempo real: {tool_result}]\n"
-                                "Responde con este dato preciso, sin inventar ni aproximar."
-                            ),
-                        )
+                enriched = _inject_realtime_data(messages, tool_result)
                 immediate_response = await provider.chat(
                     enriched,
                     model=model,
                     max_tokens=max_tokens,
                     temperature=temperature,
                 )
-            else:
+            elif (
+                tool_schemas
+                and decision.classification.needs_action_tool
+                and not override.has_model
+            ):
+                # Local action turn (file_write etc.): Scout tool loop.
                 immediate_response = await self._run_tool_loop(
                     messages=messages,
                     provider=provider,
                     model=model,
                     tool_schemas=tool_schemas,
                     session_id=sid,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                )
+            else:
+                # Pure chat / static knowledge: no tool schemas — avoids Scout
+                # emitting phantom tool calls Groq rejects with HTTP 400.
+                immediate_response = await provider.chat(
+                    messages,
+                    model=model,
                     max_tokens=max_tokens,
                     temperature=temperature,
                 )
@@ -376,7 +365,9 @@ class Orchestrator:
         usage_sink: list[Usage] = []
         tool_schemas = [tool_to_openai_schema(t) for t in tool_list]
 
-        if tool_schemas and decision.classification.needs_realtime and not override.has_model:
+        needs_rt = decision.classification.needs_realtime
+        needs_action = decision.classification.needs_action_tool
+        if tool_schemas and needs_rt and not override.has_model:
             # Realtime turn: delegate to opencode CLI agent (battle-tested tools,
             # real-time data via bash/curl). Scout then reformats in Jarvis voice.
             _log.info("stream realtime turn: delegating to cli-agent (opencode)")
@@ -389,8 +380,10 @@ class Orchestrator:
                 temperature=temperature,
                 usage_sink=usage_sink,
             )
-        elif tool_schemas:
-            # Tool schemas present but not a tool turn (or model override active).
+        elif tool_schemas and needs_action and not override.has_model:
+            # Action turn (file_write, app_launch, schedule_*): Scout tool loop
+            # with the registered local tools.
+            _log.info("stream action turn: tool-loop with %d tools", len(tool_schemas))
             chunks = self._tool_aware_stream(
                 messages=messages,
                 provider=provider,
@@ -402,6 +395,9 @@ class Orchestrator:
                 usage_sink=usage_sink,
             )
         else:
+            # Pure chat / static knowledge / model override: native streaming,
+            # no tool schemas. Passing schemas to Scout for pure chat caused
+            # phantom web_search tool calls → Groq HTTP 400 (2026-05-23).
             chunks = provider.chat_stream(
                 messages,
                 model=stream_model,
@@ -468,31 +464,7 @@ class Orchestrator:
         from jarvis_core.tools.cli_agent import NO_DATA, run_opencode
 
         tool_result = await run_opencode(query, timezone=self._timezone)
-
-        enriched_messages = list(messages)
-        if tool_result == NO_DATA:
-            if enriched_messages and enriched_messages[-1].role == "user":
-                original = enriched_messages[-1].content
-                enriched_messages[-1] = ChatMessage(
-                    role="user",
-                    content=(
-                        f"{original}\n\n"
-                        "[IMPORTANTE: la búsqueda en tiempo real falló. "
-                        "Responde brevemente que no pudiste verificar el dato "
-                        "ahora mismo, sin inventar, sin aproximar.]"
-                    ),
-                )
-        else:
-            if enriched_messages and enriched_messages[-1].role == "user":
-                original = enriched_messages[-1].content
-                enriched_messages[-1] = ChatMessage(
-                    role="user",
-                    content=(
-                        f"{original}\n\n"
-                        f"[Dato obtenido en tiempo real: {tool_result}]\n"
-                        "Responde con este dato preciso, sin inventar ni aproximar."
-                    ),
-                )
+        enriched_messages = _inject_realtime_data(messages, tool_result)
 
         response = await provider.chat(
             enriched_messages,
@@ -773,3 +745,55 @@ def _compact_detail(data: dict[str, Any]) -> str | None:
         return json.dumps(data, default=str, ensure_ascii=False)[:500]
     except Exception:
         return None
+
+
+# Anti-mix injection used by both realtime paths. Empirically (2026-05-23) a
+# softer wrapper ("[Dato obtenido en tiempo real: X] Responde con este dato
+# preciso") still let Scout cite a training-data value first and then
+# correct itself ("$3,716.79 dólares, no; ... $2,114.79 dólares"). Hard
+# rules + numbered constraints suppress that pattern.
+_REALTIME_INJECTION = (
+    "{original}\n\n"
+    "[DATO EN TIEMPO REAL — VERIFICADO EXTERNAMENTE — USA ESTE VALOR EXACTO]\n"
+    "{tool_result}\n\n"
+    "INSTRUCCIONES ESTRICTAS:\n"
+    "1. Responde en UNA frase corta en el idioma del señor.\n"
+    "2. Usa el valor de arriba TAL CUAL — no ajustes, no redondees, no añadas "
+    "otros números desde tu memoria entrenada.\n"
+    '3. Prohibido decir "aproximadamente", "alrededor de", "según mi '
+    'entrenamiento", "también podría ser", "no;" — esta ES la fuente única.'
+)
+
+_REALTIME_REFUSAL_INJECTION = (
+    "{original}\n\n"
+    "[IMPORTANTE: la búsqueda en tiempo real falló. No hay dato verificado.]\n"
+    "INSTRUCCIONES ESTRICTAS:\n"
+    "1. Responde en UNA frase corta diciéndole al señor que no pudiste "
+    "verificar ese dato ahora mismo.\n"
+    "2. Prohibido inventar números, fechas, precios o cualquier dato "
+    "específico desde tu memoria entrenada — el señor te pidió el valor actual, "
+    "no uno viejo.\n"
+    '3. No te disculpes en exceso. Algo como "no pude verificarlo en este momento, '
+    'señor" basta.'
+)
+
+
+def _inject_realtime_data(messages: list[ChatMessage], tool_result: str) -> list[ChatMessage]:
+    """Replace the last user message with the realtime-injection variant.
+
+    `tool_result` may be the NO_DATA sentinel — in that case the refusal
+    injection is used instead. The returned list is a new copy; `messages`
+    is not mutated.
+    """
+    from jarvis_core.tools.cli_agent import NO_DATA
+
+    enriched = list(messages)
+    if not enriched or enriched[-1].role != "user":
+        return enriched
+    original = enriched[-1].content
+    template = _REALTIME_REFUSAL_INJECTION if tool_result == NO_DATA else _REALTIME_INJECTION
+    enriched[-1] = ChatMessage(
+        role="user",
+        content=template.format(original=original, tool_result=tool_result),
+    )
+    return enriched
