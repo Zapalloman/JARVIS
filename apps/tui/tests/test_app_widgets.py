@@ -30,7 +30,9 @@ class TestHeaderTitle:
         w._redraw()
         # Should call update with the brightest cyan and no suffix.
         rendered = w.update.call_args[0][0]
-        assert "JARVIS" in rendered
+        # The brand uses spaced-out lettering ("J A R V I S") for the
+        # spread-out HUD look — match by the leading glyph + first letter.
+        assert HeaderTitle._BASE_TEXT in rendered
         assert HeaderTitle._BREATH_FRAMES[0] in rendered  # brightest cyan
         assert "[dim]" not in rendered  # no suffix yet
 
@@ -54,7 +56,7 @@ class TestHeaderTitle:
         assert "groq-fast" in rendered
         assert "[dim]" in rendered
         # Base text still present.
-        assert "JARVIS" in rendered
+        assert HeaderTitle._BASE_TEXT in rendered
 
     def test_set_suffix_empty_omits_dim_block(self) -> None:
         w = _make_header()

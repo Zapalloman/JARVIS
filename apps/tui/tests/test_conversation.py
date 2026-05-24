@@ -17,11 +17,11 @@ from jarvis_tui.widgets.conversation import ConversationPane
     ("text", "cursor_visible", "expected_contains", "expected_excludes"),
     [
         # Cursor visible: half-block glyph rendered dimmed at the end.
-        ("hola", True, ["jarvis:", "hola", "▌", "[dim]"], []),
+        ("hola", True, ["jarvis", "hola", "▌", "[dim]"], []),
         # Cursor hidden: replaced with a single space (keeps render width stable).
-        ("hola", False, ["jarvis:", "hola"], ["▌", "[dim]"]),
+        ("hola", False, ["jarvis", "hola"], ["▌"]),
         # Empty text (just after begin_assistant_message): cursor still rendered.
-        ("", True, ["jarvis:", "▌"], []),
+        ("", True, ["jarvis", "▌"], []),
         # Mid-sentence with punctuation that previously broke things.
         ("76.829,60 dólares", True, ["76.829,60 dólares", "▌"], []),
     ],
@@ -37,6 +37,15 @@ def test_format_streaming_markup(
         assert needle in out, f"expected {needle!r} in {out!r}"
     for forbidden in expected_excludes:
         assert forbidden not in out, f"expected {forbidden!r} NOT in {out!r}"
+
+
+def test_jarvis_label_uses_brand_cyan() -> None:
+    """The assistant label should render in the brand cyan colour, distinct
+    from the amber "tú" label, so the reader can scan the conversation
+    visually instead of decoding words."""
+    out = ConversationPane._format_streaming_markup("ok", cursor_visible=False)
+    assert "#4fc3f7" in out
+    assert "jarvis" in out
 
 
 def test_hidden_cursor_keeps_render_width_stable() -> None:

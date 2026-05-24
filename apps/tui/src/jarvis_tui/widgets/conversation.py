@@ -16,29 +16,59 @@ _CURSOR_GLYPH = "▌"
 _CURSOR_BLINK_S = 0.45
 
 
+# Speaker label colors — distinct so the eye can scan the conversation at a
+# glance instead of decoding the word each time. Amber for the human turn,
+# cyan for the assistant matches the rest of the persona's MCU palette.
+_USER_LABEL = "[bold #ffb74d]tú[/bold #ffb74d]"
+_ASSISTANT_LABEL = "[bold #4fc3f7]jarvis[/bold #4fc3f7]"
+
+
 class MessageWidget(Static):
     """One rendered message bubble (user or assistant)."""
 
     def __init__(self, role: str, content: str) -> None:
-        label = "tú" if role == "user" else "jarvis"
+        label = _USER_LABEL if role == "user" else _ASSISTANT_LABEL
         css_class = f"msg-{role}"
-        markup = f"[bold]{label}:[/bold]  {content}"
+        markup = f"{label}   {content}"
         super().__init__(markup, classes=css_class)
 
 
+_SPLASH_TEXT = (
+    "\n\n"
+    "[#4fc3f7 bold]                          ◈[/#4fc3f7 bold]\n"
+    "[#4fc3f7 bold]                       J A R V I S[/#4fc3f7 bold]\n"
+    "[dim #546e7a]              buenas noches, señor — esperando instrucciones[/dim #546e7a]\n"
+    "\n"
+    "[dim #455a64]                    ╴ ╴ ╴ ╴ ╴ ╴ ╴ ╴ ╴ ╴ ╴ ╴[/dim #455a64]\n"
+    "\n"
+    '[dim #546e7a]              "¿qué hora es?"   ·   "busca el precio del bitcoin"[/dim #546e7a]\n'
+    '[dim #546e7a]              "guarda esto en mis notas"   ·   ctrl+v para voz[/dim #546e7a]\n'
+)
+
+
 class ConversationPane(VerticalScroll):
-    """Scrollable container that accumulates message widgets."""
+    """Scrollable container that accumulates message widgets.
+
+    Wrapped in a rounded cyan border with the title "conversación" so the
+    main panel is always visible at rest (without an active animation).
+    When empty, shows an ASCII splash with suggestion prompts so the
+    screen never looks dead.
+    """
 
     DEFAULT_CSS = """
     ConversationPane {
         height: 1fr;
         background: #0a0e14;
         padding: 1 2;
+        border: round #1c2833;
         scrollbar-color: #263238;
         scrollbar-color-hover: #37474f;
     }
+    ConversationPane:focus {
+        border: round #4fc3f7;
+    }
     ConversationPane .msg-user {
-        color: #b0bec5;
+        color: #cfd8dc;
         margin-bottom: 1;
     }
     ConversationPane .msg-assistant {
@@ -53,7 +83,14 @@ class ConversationPane(VerticalScroll):
         color: #ffe082;
         margin-bottom: 1;
     }
+    ConversationPane .splash {
+        color: #546e7a;
+        height: auto;
+        content-align: center middle;
+    }
     """
+
+    BORDER_TITLE = "conversación"
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -62,11 +99,24 @@ class ConversationPane(VerticalScroll):
         self._streaming_text: str = ""
         self._cursor_visible: bool = True
         self._cursor_task: asyncio.Task[None] | None = None
+        self._splash: Static | None = None
 
     def compose(self) -> ComposeResult:
         return iter([])
 
+    def on_mount(self) -> None:
+        # Splash is shown until the first real message arrives; it gives the
+        # empty pane visible content so the panel doesn't look broken.
+        self._splash = Static(_SPLASH_TEXT, classes="splash")
+        self.mount(self._splash)
+
+    def _hide_splash(self) -> None:
+        if self._splash is not None:
+            self._splash.remove()
+            self._splash = None
+
     def add_user_message(self, text: str) -> None:
+        self._hide_splash()
         widget = MessageWidget("user", text)
         self._messages.append(widget)
         self.mount(widget)
@@ -74,6 +124,7 @@ class ConversationPane(VerticalScroll):
 
     def begin_assistant_message(self) -> None:
         """Start a new (empty) assistant bubble; fill via append_chunk."""
+        self._hide_splash()
         widget = MessageWidget("assistant", "")
         self._messages.append(widget)
         self._streaming_widget = widget
@@ -102,17 +153,19 @@ class ConversationPane(VerticalScroll):
             self._cursor_task = None
         # Final render without the cursor so the bubble looks settled.
         if self._streaming_widget is not None:
-            self._streaming_widget.update(f"[bold]jarvis:[/bold]  {self._streaming_text}")
+            self._streaming_widget.update(f"{_ASSISTANT_LABEL}   {self._streaming_text}")
         self._streaming_widget = None
         self._streaming_text = ""
         self._cursor_visible = True  # reset for next turn
 
     def add_error(self, text: str) -> None:
+        self._hide_splash()
         widget = Static(f"[bold red]error:[/bold red]  {text}", classes="msg-error")
         self.mount(widget)
         self.scroll_end(animate=False)
 
     def add_system_message(self, text: str) -> None:
+        self._hide_splash()
         widget = Static(f"[bold yellow]⚠[/bold yellow]  {text}", classes="msg-system")
         self.mount(widget)
         self.scroll_end(animate=False)
@@ -125,6 +178,9 @@ class ConversationPane(VerticalScroll):
         self._streaming_widget = None
         self._streaming_text = ""
         self.remove_children()
+        # Re-show the splash so the freshly-cleared pane is never empty-looking.
+        self._splash = Static(_SPLASH_TEXT, classes="splash")
+        self.mount(self._splash)
 
     # ── streaming render helpers ──────────────────────────────────────
 
@@ -144,7 +200,7 @@ class ConversationPane(VerticalScroll):
         width stable so text doesn't reflow on every blink.
         """
         cursor = f"[dim]{_CURSOR_GLYPH}[/dim]" if cursor_visible else " "
-        return f"[bold]jarvis:[/bold]  {text}{cursor}"
+        return f"{_ASSISTANT_LABEL}   {text}{cursor}"
 
     async def _blink_cursor(self) -> None:
         try:
