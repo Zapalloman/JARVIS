@@ -33,7 +33,7 @@ from textual.reactive import reactive
 from textual.widgets import Input, Static
 
 from jarvis_tui.voice import VoiceController, VoiceState, extract_sentences
-from jarvis_tui.widgets import ConversationPane, LogDrawer
+from jarvis_tui.widgets import ConversationPane, LogDrawer, SystemPanel
 
 # Lazy imports from jarvis_core so the TUI can import fast at startup.
 _orch_type: type[Any] | None = None
@@ -481,6 +481,10 @@ class JarvisApp(App[None]):
             yield VoiceIndicator(id="voice-indicator")
             yield ClockWidget(id="header-clock")
         yield ScanlineBar(id="scanline")
+        # Right-docked HUD telemetry panel (must yield BEFORE the conversation
+        # so Textual docks it first and the conversation flows into the
+        # remaining width).
+        yield SystemPanel(id="system-panel")
         # Main conversation area
         yield ConversationPane(id="conversation")
         yield ThinkingWidget(id="thinking")
@@ -641,6 +645,14 @@ class JarvisApp(App[None]):
             with contextlib.suppress(Exception):
                 self.query_one("#header-title", HeaderTitle).set_suffix(provider_hint)
 
+            # Seed the HUD panel with provider + tool list now that everything
+            # is wired up. The panel re-renders itself on a 0.4s timer for
+            # voice state, so we only push event-driven values here.
+            with contextlib.suppress(Exception):
+                panel = self.query_one("#system-panel", SystemPanel)
+                panel.set_provider(provider_hint)
+                panel.set_tools([t.name for t in dispatcher.list_tools()])
+
             # Autostart continuous voice mode now that the orchestrator is ready.
             # User can still toggle with ctrl+v.
             self._boot_voice(continuous=True)
@@ -655,6 +667,8 @@ class JarvisApp(App[None]):
         state = self._voice.state if self._voice is not None else VoiceState.OFF
         with contextlib.suppress(Exception):
             self.query_one("#voice-indicator", VoiceIndicator).set_voice_state(state)
+        with contextlib.suppress(Exception):
+            self.query_one("#system-panel", SystemPanel).set_voice_state(state)
 
     @work(exclusive=False, thread=False)
     async def _boot_voice(self, auto_ptt: bool = False, continuous: bool = False) -> None:
@@ -819,6 +833,25 @@ class JarvisApp(App[None]):
             self.query_one("#meta-bar", MetaBar).set_turn(
                 provider, cls, tokens, override_label=meta_override
             )
+            # Mirror to the HUD panel so the right side reflects the latest
+            # turn instead of going stale.
+            with contextlib.suppress(Exception):
+                panel = self.query_one("#system-panel", SystemPanel)
+                panel.set_provider(provider, model="—")
+                mode = (
+                    "realtime"
+                    if needs_rt
+                    else ("action" if handle.decision.classification.needs_action_tool else "chat")
+                )
+                panel.set_turn(
+                    classification=(
+                        f"{handle.decision.classification.difficulty}/"
+                        f"{handle.decision.classification.sensitivity}"
+                    ),
+                    mode=mode,
+                    tokens=tokens,
+                )
+                panel.set_session(handle.session_id)
             log.push(
                 f"session={handle.session_id[:8]}  provider={provider}  "
                 f"tokens={tokens or '?'}"
