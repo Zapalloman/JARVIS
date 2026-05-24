@@ -30,7 +30,7 @@ from textual import on, work
 from textual.app import App, ComposeResult
 from textual.binding import BindingType
 from textual.reactive import reactive
-from textual.widgets import Input, Label, Static
+from textual.widgets import Input, Static
 
 from jarvis_tui.voice import VoiceController, VoiceState, extract_sentences
 from jarvis_tui.widgets import ConversationPane, LogDrawer
@@ -46,6 +46,125 @@ def _get_orchestrator_class() -> type[Any]:
 
         _orch_type = Orchestrator
     return _orch_type
+
+
+class HeaderTitle(Static):
+    """Header title with a subtle breathing pulse on the brand glyph.
+
+    Cycles the cyan accent through 6 brightness levels on a ~4s loop so the
+    "◈ JARVIS" lockup feels alive without being distracting. Optional suffix
+    (provider hint) is rendered dimmed alongside the title and stays static
+    while the glyph breathes.
+    """
+
+    # Six steps of the same hue, ramping down then back up — gives a smooth
+    # in-and-out feel without a hard restart. Hex chosen empirically against
+    # the #0f1923 header background.
+    _BREATH_FRAMES: ClassVar[tuple[str, ...]] = (
+        "#4fc3f7",
+        "#42b3e6",
+        "#358dc5",
+        "#27679b",
+        "#358dc5",
+        "#42b3e6",
+    )
+    _BASE_TEXT = "◈  JARVIS"
+
+    def __init__(self, **kwargs: Any) -> None:
+        # Render the brightest frame up front so the widget has non-None
+        # content before Textual measures it for the first layout pass.
+        initial = (
+            f"[bold {HeaderTitle._BREATH_FRAMES[0]}]"
+            f"{HeaderTitle._BASE_TEXT}"
+            f"[/bold {HeaderTitle._BREATH_FRAMES[0]}]"
+        )
+        super().__init__(initial, **kwargs)
+        self._frame_idx = 0
+        self._suffix = ""
+
+    def on_mount(self) -> None:
+        # 0.7s per frame x 6 frames = ~4.2s breath cycle.
+        self.set_interval(0.7, self._tick)
+
+    def set_suffix(self, text: str) -> None:
+        """Update the dimmed suffix shown after the title (e.g. provider hint)."""
+        self._suffix = text
+        self._redraw()
+
+    def _tick(self) -> None:
+        self._frame_idx = (self._frame_idx + 1) % len(self._BREATH_FRAMES)
+        self._redraw()
+
+    def _redraw(self) -> None:
+        color = self._BREATH_FRAMES[self._frame_idx]
+        suffix = f"   [dim]{self._suffix}[/dim]" if self._suffix else ""
+        self.update(f"[bold {color}]{self._BASE_TEXT}[/bold {color}]{suffix}")
+
+
+class ScanlineBar(Static):
+    """Thin horizontal accent line under the header with a slow sweep.
+
+    A 6-char bright cyan segment travels left to right across an otherwise
+    dim line. The full traversal takes ~16s so the motion is subtle — it
+    reads as "alive" without competing with the header breath or thinking
+    spinner. Inspired by Marvel-HUD style scanlines but kept terminal-modern.
+    """
+
+    DEFAULT_CSS = """
+    ScanlineBar {
+        height: 1;
+        background: #0f1923;
+        dock: top;
+        padding: 0;
+    }
+    """
+
+    _BASE_COLOR = "#1c2833"
+    _SWEEP_COLOR = "#4fc3f7"
+    # 200 chars is wider than any sane terminal — Textual clips, so a single
+    # buffer string works for any width without re-querying on resize.
+    _LINE_WIDTH = 200
+    _SWEEP_WIDTH = 6
+    _TICK_S = 0.08
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(
+            f"[{self._BASE_COLOR}]{'─' * self._LINE_WIDTH}[/{self._BASE_COLOR}]",
+            **kwargs,
+        )
+        # Sweep starts off-screen on the left, slides across, exits on the right.
+        self._pos = -self._SWEEP_WIDTH
+
+    def on_mount(self) -> None:
+        self.set_interval(self._TICK_S, self._tick)
+
+    def _tick(self) -> None:
+        self._pos += 1
+        if self._pos >= self._LINE_WIDTH:
+            self._pos = -self._SWEEP_WIDTH
+        self.update(self._compose_line(self._pos))
+
+    @classmethod
+    def _compose_line(cls, pos: int) -> str:
+        """Pure function: return the rendered markup for a sweep at `pos`.
+
+        Extracted so unit tests can verify the boundary cases (off-screen
+        left, partial entry, fully visible, partial exit) without driving
+        an asyncio loop.
+        """
+        sweep_start = max(0, pos)
+        sweep_end = min(cls._LINE_WIDTH, pos + cls._SWEEP_WIDTH)
+        sweep_len = max(0, sweep_end - sweep_start)
+        if sweep_len == 0:
+            return f"[{cls._BASE_COLOR}]{'─' * cls._LINE_WIDTH}[/{cls._BASE_COLOR}]"
+        left = "─" * sweep_start
+        sweep = "━" * sweep_len
+        right = "─" * (cls._LINE_WIDTH - sweep_end)
+        return (
+            f"[{cls._BASE_COLOR}]{left}[/{cls._BASE_COLOR}]"
+            f"[bold {cls._SWEEP_COLOR}]{sweep}[/bold {cls._SWEEP_COLOR}]"
+            f"[{cls._BASE_COLOR}]{right}[/{cls._BASE_COLOR}]"
+        )
 
 
 class ThinkingWidget(Static):
@@ -161,7 +280,12 @@ class MetaBar(Static):
 
 
 class VoiceIndicator(Static):
-    """Live microphone/voice state shown in the header bar."""
+    """Live microphone/voice state shown in the header bar.
+
+    Each VoiceState has its own ASCII animation cycle. A single asyncio
+    task drives the active animation; switching states cancels the old
+    task and starts a new one. OFF clears the widget.
+    """
 
     DEFAULT_CSS = """
     VoiceIndicator {
@@ -171,16 +295,80 @@ class VoiceIndicator(Static):
     }
     """
 
-    _LABELS: ClassVar[dict[str, str]] = {
-        VoiceState.OFF: "",
-        VoiceState.LISTENING: "[green dim]◎ mic[/green dim]",
-        VoiceState.CAPTURING: "[yellow bold]● grabando[/yellow bold]",
-        VoiceState.PROCESSING: "[cyan dim]◌ mic[/cyan dim]",
-        VoiceState.SPEAKING: "[blue bold]♪ hablando[/blue bold]",
+    # Per state: (frame sequence, seconds per frame, color/style tag).
+    # Empty frame tuple → static (no animation), just renders once.
+    _ANIMATIONS: ClassVar[dict[str, tuple[tuple[str, ...], float, str]]] = {
+        VoiceState.OFF: ((), 0.0, ""),
+        VoiceState.LISTENING: (
+            ("· · ·  mic", "● · ·  mic", "· ● ·  mic", "· · ●  mic"),
+            0.4,
+            "green dim",
+        ),
+        VoiceState.CAPTURING: (
+            ("● grabando", "○ grabando"),
+            0.25,
+            "yellow bold",
+        ),
+        VoiceState.PROCESSING: (
+            ("◐  procesando", "◓  procesando", "◑  procesando", "◒  procesando"),
+            0.15,
+            "cyan",
+        ),
+        VoiceState.SPEAKING: (
+            ("▁▃▅▃▁ hablando", "▂▄▆▄▂ hablando", "▃▅▇▅▃ hablando", "▂▄▆▄▂ hablando"),
+            0.12,
+            "blue bold",
+        ),
     }
 
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__("", **kwargs)
+        self._state: VoiceState = VoiceState.OFF
+        self._frame_idx: int = 0
+        self._task: asyncio.Task[None] | None = None
+
     def set_voice_state(self, state: VoiceState) -> None:
-        self.update(self._LABELS.get(state, ""))
+        if state == self._state and self._task is not None:
+            return
+        self._state = state
+        self._frame_idx = 0
+        if self._task is not None:
+            self._task.cancel()
+            self._task = None
+        frames, interval, _color = self._ANIMATIONS.get(state, ((), 0.0, ""))
+        if not frames:
+            self.update("")
+            return
+        self._render_current()
+        self._task = asyncio.ensure_future(self._run_animation(interval))
+
+    async def _run_animation(self, interval: float) -> None:
+        try:
+            while True:
+                await asyncio.sleep(interval)
+                frames, _interval, _color = self._ANIMATIONS[self._state]
+                if not frames:
+                    return
+                self._frame_idx = (self._frame_idx + 1) % len(frames)
+                self._render_current()
+        except asyncio.CancelledError:
+            pass
+
+    def _render_current(self) -> None:
+        self.update(self._format_frame(self._state, self._frame_idx))
+
+    @classmethod
+    def _format_frame(cls, state: VoiceState, frame_idx: int) -> str:
+        """Pure function: return the markup that would be rendered for
+        (state, frame_idx). Extracted so unit tests can exercise the render
+        logic without driving an asyncio loop."""
+        frames, _interval, color = cls._ANIMATIONS.get(state, ((), 0.0, ""))
+        if not frames:
+            return ""
+        frame = frames[frame_idx % len(frames)]
+        if color:
+            return f"[{color}]{frame}[/{color}]"
+        return frame
 
 
 class JarvisApp(App[None]):
@@ -279,9 +467,10 @@ class JarvisApp(App[None]):
     def compose(self) -> ComposeResult:
         # Header bar
         with Static(id="header-bar"):
-            yield Label("◈  JARVIS", id="header-title")
+            yield HeaderTitle(id="header-title")
             yield VoiceIndicator(id="voice-indicator")
             yield ClockWidget(id="header-clock")
+        yield ScanlineBar(id="scanline")
         # Main conversation area
         yield ConversationPane(id="conversation")
         yield ThinkingWidget(id="thinking")
@@ -436,9 +625,7 @@ class JarvisApp(App[None]):
                 else (matrix.classifier_model or matrix.classifier_provider)
             )
             with contextlib.suppress(Exception):
-                self.query_one("#header-title", Label).update(
-                    f"◈  JARVIS   [dim]{provider_hint}[/dim]"
-                )
+                self.query_one("#header-title", HeaderTitle).set_suffix(provider_hint)
 
             # Autostart continuous voice mode now that the orchestrator is ready.
             # User can still toggle with ctrl+v.
