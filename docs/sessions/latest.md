@@ -1,1 +1,1 @@
-2026-05-23-realtime-opencode-delegation.md
+2026-05-23b-tui-polish-and-hud.md

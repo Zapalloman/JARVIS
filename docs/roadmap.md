@@ -192,6 +192,26 @@ Done in a single session. Output: this document, `docs/architecture.md`, 11 ADRs
 
 **Note on aesthetics:** the visual polish is intentionally part of the contract — Jarvis should *feel* alive at the terminal. The web UI (Phase 4.2 / 4.5) is a separate concern and lower priority than this TUI.
 
+### 1.7b — TUI visual polish pass (Stark HUD vibe) ✅ (done 2026-05-23)
+
+**Goal:** the v1 TUI worked but felt minimalist — in a still screenshot only motion animations gave it life. User asked for "more MCU vibe" (image inspiration: Stark Industries HUD with multi-panel telemetry). Make the screen visibly structured at rest.
+
+**Shipped:**
+- HeaderTitle: "◆  J A R V I S" spaced-out lockup with 6-frame breathing cycle (`#82e9ff` → `#0288d1`), 3-row bordered header.
+- ScanlineBar: thin 6-char bright cyan sweep traveling across a dim base on a ~16s cycle.
+- VoiceIndicator: per-state ASCII animations (listening dots, capturing pulse, processing spinner, speaking waveform).
+- ConversationPane: rounded cyan border + "conversación" title + ASCII splash placeholder with suggestion prompts when empty.
+- Speaker labels: amber `tú` / cyan `jarvis`, bold, distinct at a glance.
+- Streaming cursor: blinking dim `▌` at end of in-flight assistant messages.
+- Input bar: rounded border (dim → bright cyan on focus) + `▌` chevron in placeholder.
+- **SystemPanel** (right-docked, 34 cols): live HUD with three sections — SISTEMA (provider, model, voz state, tokens, sesión), RUTEO (clase, modo), HERRAMIENTAS (registered tool list). Auto-refreshes voice state on a 0.4s timer; orchestrator pushes provider/turn/session values event-driven.
+
+**Bug caught during the work:** defining `_render()` on a Static subclass shadows Textual's internal `_render()` (which is supposed to return the renderable). Renamed local helpers to `_redraw` / `_compose_line` / `_format_frame` / `_format_panel`. All pure render functions are unit-tested without driving asyncio loops.
+
+**Tests:** 62 TUI + 109 host-client + 541 core = **712 total**. New: 22 TUI tests (HeaderTitle frames, VoiceIndicator states, ScanlineBar boundaries, streaming cursor, SystemPanel rendering).
+
+**Commits:** `d20f801`, `4969031`, `007be31`.
+
 **Phase 1 exit:** the brain is alive. The user talks to it by text in a polished TUI and it does the right thing.
 
 > ✅ Phase 1 complete. All sub-phases shipped. `apps/core/` + `apps/tui/` fully functional.
