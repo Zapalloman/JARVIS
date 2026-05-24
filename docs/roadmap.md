@@ -302,24 +302,35 @@ Calendar, mail, drive integrations using the existing MCP connectors. Per-tool c
 `KnowledgeSearchTool` registered in dispatcher. `SentenceTransformerEmbedder` (lazy, falls back to `StubEmbedder` if torch absent).
 354 tests green. ST-13 deferred to Hub PC (needs PyTorch for semantic search).
 
-### 3f — Bridge architecture for tool turns (L, planned 2026-05-21)
-**Goal:** Resolver KI-12 (Llama 4 Scout inestable en tool-calling) sin pelear más con persona/descriptions. Delegar tool loops a un modelo que sí sabe (Kimi K2.6 vía Moonshot), manteniendo Scout para chat puro (gratis, rápido).
+### 3f — Realtime via opencode delegation (L) ✅ (done 2026-05-23)
+**Goal original:** resolver KI-12 (Scout inestable en tool-calling) sin pelear más con persona/descriptions.
 
-**Diseño:**
-- Nuevo provider `moonshot-kimi` en `config/providers.yaml` apuntando a `https://api.moonshot.ai/v1` (OpenAI-compatible) con `default_model: kimi-k2.6`. Verificado live 2026-05-20: tool_calls limpios, ~$0.003/turno, 6s latencia.
-- Classifier (`apps/core/src/jarvis_core/router/classifier.py`) gana dimensión `needs_tools: bool` por keywords (busca, guarda, ejecuta, agenda, search, save, run, schedule…).
-- Routing matrix (`config/router.yaml`) gana sub-dimensión `no_tools` / `needs_tools` dentro de cada `(difficulty × sensitivity)`. Turnos `needs_tools=true` rutean a `moonshot-kimi` con `groq-fast` como fallback degradado.
-- Orchestrator usa `Router.route_with_bridge()` (ya existe — `apps/core/src/jarvis_core/router/bridge.py`) para turnos `needs_tools`: Scout responde inmediato ("Claro señor, ahora lo busco…"), Kimi K2.6 corre tool loop en background, callback empuja resultado al TTS cuando termina.
-- Para `code_run` u operaciones largas: bridge sin TTS al final, solo notification ("Tarea completada, señor").
-- Persona enseña a Scout las frases puente cuando ve un turno que se va a delegar.
+**Pivot vs plan original:** se descartó Moonshot/Kimi como tool executor después de live testing — `moonshot-kimi` daba tool_calls limpios pero los datos seguían siendo stale (web_search usaba ddgs cacheado). Se reemplazó por **delegación a opencode CLI** (GitHub Copilot backend, $0.00) con wrapper anti-hallucination que fuerza búsqueda real + timezone disambiguation.
 
-**Exit criteria:**
-- ST-16 #1/#2/#3 pasan limpios (Bitcoin sin drift, Wordle estructurado, SpaceX→notas con contenido real).
-- TUI muestra "procesando…" durante el background heavy y habla resultado cuando llega.
-- 455+ tests green; tests nuevos en classifier (needs_tools), policy (matrix routing), orchestrator (bridge wiring para tools).
-- Costo medido por turno con tool ≤ $0.01.
+**Arquitectura final (3-way routing):**
+- `Classification` gana DOS flags ortogonales: `needs_realtime` (precios, clima, noticias, "actual", "hoy") y `needs_action_tool` (guardar, ejecutar, abrir, send/schedule).
+- `needs_realtime=True` → `cli_agent.run_opencode(query, timezone=...)` con wrapper estricto + `NO_DATA` sentinel para refusal.
+- `needs_action_tool=True` → tool-loop con dispatcher local (file_write, app_launch, recall, knowledge_search).
+- Ambos False → `provider.chat_stream` SIN tool schemas + persona variant `CHAT_ONLY_GUIDANCE` que prohíbe text-formatted tool calls.
+- Dispatcher reducido 18 → 9 tools (eliminados web_search/web_fetch/browser_*/code_run/shell_run — opencode los cubre con APIs reales).
 
-**Plan detallado:** ver `docs/sessions/2026-05-20-kimi-bridge-architecture.md` § How to retake — pasos 2-7 con tiempos estimados.
+**Bugs encontrados y arreglados durante el live testing 2026-05-23:**
+1. Scout emitía phantom `web_search` JSON cuando recibía tool schemas en chat puro → 3-way routing.
+2. Scout mezclaba training data con opencode data en respuesta ("$3,716.79 dólares, no; ... $2,114.79") → `_inject_realtime_data` con directiva numerada all-caps.
+3. opencode/Gemini sin timezone resolvía "Santiago" a Spain (32°C) en vez de Chile (7°C) → user_context block en directive.
+4. EdgeTTS pausaba dentro de "76.829,60" (interpreta `.` como fin de frase) → `_SENTENCE_RE` ignora `.` entre dígitos + `strip_for_tts` colapsa thousands separator.
+5. Whisper alucinaba "Subtítulos por Amara.org" sobre silencio → `transcript_filter.is_whisper_hallucination` deny-list.
+6. PortAudio -9998 con `JARVIS_SPEAKER_DEVICE=9` (spdif, 0 canales out) → `_resolve_output_device` fallback automático.
+
+**Exit criteria — TODOS verificados live por usuario 2026-05-23:**
+- "qué temperatura en Santiago" → "7°C con neblina, señor" (era 35°C inventado) ✅
+- "precio del Bitcoin" → $76,793.51 USD (1¢ de diferencia, dentro de tolerancia) ✅
+- "Wordle de hoy" → palabra real del día ✅
+- "y ethereum" (chat puro corto) → "no puedo verificar ese dato en este momento, señor" (no más raw function calls) ✅
+- TTS sin pausas raras dentro de números ✅
+- 679 tests verdes (538 core + 109 host-client + 32 tui).
+
+**Commits:** `2f5e648`, `62a4a6d`, `0e25230`, `32c944c`.
 
 **Phase 3 exit:** Jarvis does the things — schedules, sends, reads, runs.
 
