@@ -145,3 +145,16 @@ def test_no_recent_turns_renders_session_nueva() -> None:
 def test_prompt_contains_key_phrases(field: str) -> None:
     ctx = PersonaContext(now_utc=datetime(2026, 5, 7, 12, 0, tzinfo=UTC))
     assert field in assemble_system_prompt(ctx)
+
+
+def test_persona_tolerates_mispronounced_name() -> None:
+    """STT (Whisper small/cpu) often mishears "Jarvis" as Yarvis/Yarbis/etc.
+    The persona must instruct the model to NOT correct those mispronunciations
+    so the conversation flows naturally."""
+    ctx = PersonaContext(now_utc=datetime(2026, 5, 7, 12, 0, tzinfo=UTC))
+    prompt = assemble_system_prompt(ctx)
+    # Common STT variants observed in /tmp/jarvis-tui.log on 2026-05-23
+    for variant in ["Yarvis", "Yarbis", "Jervis"]:
+        assert variant in prompt, f"expected persona to whitelist STT variant {variant!r}"
+    # And an explicit "don't correct" instruction.
+    assert "NUNCA corrijas" in prompt

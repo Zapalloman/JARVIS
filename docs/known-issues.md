@@ -79,9 +79,9 @@ Mismo síntoma; KI-09 es la versión actualizada con root cause concreto (stream
 
 ## Verificar antes de cada avance de fase
 
-- [ ] `uv run pytest -q` en `apps/core/` → 541+ passed
+- [ ] `uv run pytest -q` en `apps/core/` → 542+ passed
 - [ ] `uv run pytest -q` en `apps/host-client/` → 109+ passed
-- [ ] `uv run pytest -q` en `apps/tui/` → 29+ passed
+- [ ] `uv run pytest -q` en `apps/tui/` → 62+ passed
 - [ ] `uv run mypy src/` en `apps/core/` → 0 errores nuevos
 - [ ] Pre-commit clean: `git add . && git commit` no falla por ruff/mypy
 - [ ] `uv run jarvis-tui` arranca, autostartea voz, "qué hora es" responde Santiago, `ctrl+c` sale sin assertion PortAudio.
