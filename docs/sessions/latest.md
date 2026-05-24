@@ -1,1 +1,1 @@
-2026-05-20-kimi-bridge-architecture.md
+2026-05-23-realtime-opencode-delegation.md
