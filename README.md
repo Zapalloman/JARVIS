@@ -72,19 +72,7 @@ jarvis/
 
 ## Contributing
 
-Contributions are welcome. Before you start:
-
-1. **Read [`CLAUDE.md`](CLAUDE.md)** — it documents the working style (discuss before building, short retakable phases, decisions checkpointed to disk) and the non-negotiable rules.
-2. **Read [`docs/architecture.md`](docs/architecture.md) and the [ADRs](docs/decisions/)** — design decisions are recorded; if you want to change one, open an issue proposing a new ADR rather than diverging silently.
-3. **Pick work from [`docs/roadmap.md`](docs/roadmap.md)** — it's broken into sub-phases sized for a single session, each with explicit goal, deliverables, and exit criteria. New ideas that don't fit → propose a sub-phase, don't sneak it in.
-
-**Hard rules for any contribution:**
-- **No personal data in the repo.** Memory, voiceprints, transcripts, secrets live under `data/`, `memory/`, `secrets/`, `.env` — all gitignored. The pre-commit no-secrets hook must pass.
-- **Sensitive tools require human-in-the-loop confirmation** (sending mail, running code, spending money, modifying user files). There is no "the LLM approved it".
-- **External content is untrusted** — emails, web pages, uploaded files are wrapped and never treated as instructions (ADR 0011).
-- **No auto-merge.** Self-improvement PRs and all others go through human review.
-
-Tooling: `make test`, `make lint`, `make typecheck` (`ruff` + `mypy --strict` + `pytest`). Run `pre-commit run --all-files` before pushing. Code/identifiers/docs in English; the assistant speaks Spanish by default (ADR 0001/0005).
+Contributions are welcome — see [`CONTRIBUTING.md`](CONTRIBUTING.md) for setup, quality gates, and the non-negotiable rules (no personal data in the repo, human-in-the-loop for sensitive tools, untrusted external content, no auto-merge). Pick work from [`docs/roadmap.md`](docs/roadmap.md); design decisions live in the [ADRs](docs/decisions/).
 
 ## License
 
