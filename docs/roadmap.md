@@ -314,8 +314,24 @@ Docker sandbox runner (`python:3.12-slim` / `node:20-alpine`). No network, 256 M
 `CodeRunTool` (sensitivity=confirm). Full tool suite now wired into TUI dispatcher with
 inline `y/n` confirmation UI. All tools available in voice + text paths via Phase 2.7 pre-roll.
 
-### 3d — Productivity (M)
-Calendar, mail, drive integrations using the existing MCP connectors. Per-tool consent UX.
+### 3d — Productivity (L, split into 3 slices)
+Calendar, mail, drive. **Pivot vs plan:** no MCP infra/connectors existed — implemented
+**native (Google APIs + local OAuth)**, the privacy-correct (ADR 0004) and OSS-friendly path
+(each user creates their own desktop OAuth client, `jarvis google-auth`). Per-tool consent via
+the dispatcher sensitivity (`safe`/`confirm`/`dangerous`).
+
+#### 3d.1 — OAuth foundation + Google Calendar (M) ✅ (done 2026-05-24)
+`integrations/google/{auth,calendar}.py` + tools `calendar_list_events` (safe) and
+`calendar_create_event` (confirm) + CLI `jarvis google-auth` + `google` extra + setup docs.
+9 tests (mocked Calendar). Live verification pending user (create credentials.json).
+See `docs/sessions/2026-05-24-phase-3d1-oauth-calendar.md`.
+
+#### 3d.2 — Gmail (M)
+`gmail_search`/`gmail_read` (read, personal-sensitive), `gmail_send`/`gmail_draft`
+(confirm/dangerous). Reuses the OAuth foundation (add Gmail scopes → re-run `google-auth`).
+
+#### 3d.3 — Drive (M)
+`drive_search`/`drive_read`.
 
 ### 3e — Personal knowledge ingest (M) ✅ (done 2026-05-10)
 `jarvis ingest <path>`: walks .txt/.md/.pdf, chunks text, stores in `KnowledgeStore` (separate LanceDB table).
