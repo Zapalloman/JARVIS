@@ -1,0 +1,68 @@
+# Google integration (Calendar / Gmail / Drive)
+
+Jarvis talks to your Google account **directly** with your own OAuth client.
+Nothing goes through a third party — the only parties are your Hub and Google
+(per ADR 0004, personal data stays local-first). Because Jarvis is open
+source, it can't ship a shared client secret, so each user creates their own
+OAuth client once. This is the same model `rclone`, `gcalcli`, etc. use.
+
+> **Scope shipped so far:** Google **Calendar** (list events + create event).
+> Gmail and Drive land in later sub-phases (3d.2 / 3d.3).
+
+## 1. Create an OAuth client (one time, ~10 min)
+
+1. Go to <https://console.cloud.google.com/> and create a project (e.g. `jarvis`).
+2. **APIs & Services → Library** → enable **Google Calendar API**.
+3. **APIs & Services → OAuth consent screen**:
+   - User type: **External**.
+   - Fill app name + your email. Add your Google account under **Test users**
+     (the app stays in "testing", which is fine for personal use).
+4. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
+   - Application type: **Desktop app**.
+   - Download the JSON.
+
+## 2. Install the credential
+
+Put the downloaded file here (this folder is gitignored — secrets never enter
+the repo):
+
+```
+secrets/google_credentials.json
+```
+
+Override the path with `JARVIS_GOOGLE_CREDENTIALS` in `.env` if you prefer
+another location.
+
+Make sure the Google extra is installed:
+
+```bash
+cd apps/core && uv sync --extra google
+```
+
+## 3. Authorize (one time)
+
+```bash
+cd apps/core && uv run jarvis google-auth
+```
+
+A browser opens, you grant access, and the token is saved to
+`secrets/google_token.json` (gitignored, refreshed automatically). Re-run this
+command if you revoke access or change scopes.
+
+## 4. Use it
+
+In the TUI or CLI, just ask:
+
+- "¿qué tengo en la agenda?" / "lista mis próximos eventos" → `calendar_list_events` (read-only).
+- "agéndame dentista el lunes a las 3pm" → `calendar_create_event` (asks for confirmation first).
+
+If you haven't completed setup, the tools reply with the exact command to run.
+
+## Privacy notes (ADR 0004)
+
+- Calendar/Gmail/Drive content is **personal-sensitive**. API calls go only
+  between your Hub and Google.
+- If Jarvis needs a **cloud LLM** to reason over that content (e.g. summarize a
+  long thread), the existing redaction + per-session consent gate applies
+  (`JARVIS_STRICT_LOCAL_FOR_PERSONAL=true` disables all such cloud escalation).
+- The OAuth token lives in `secrets/` and is never committed.

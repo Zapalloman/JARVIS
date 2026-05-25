@@ -544,6 +544,8 @@ class JarvisApp(App[None]):
             # encrypted memory, app launcher, time).
             from jarvis_core.tools.builtins import (
                 AppLaunchTool,
+                CalendarCreateEventTool,
+                CalendarListEventsTool,
                 CodingAgentStatusTool,
                 CodingAgentTool,
                 FileReadTool,
@@ -638,6 +640,16 @@ class JarvisApp(App[None]):
             dispatcher.register(CodingAgentTool())
             dispatcher.register(CodingAgentStatusTool())
             dispatcher.register(ListCodingBackendsTool())
+            # Google Calendar (3d.1) — local-access tool, kept in-process (not
+            # delegated to opencode). Surfaces a setup error until google-auth.
+            from jarvis_core.integrations.google.calendar import CalendarClient
+
+            _cal = CalendarClient(
+                credentials_path=settings.google_credentials_path,
+                token_path=settings.google_token_path,
+            )
+            dispatcher.register(CalendarListEventsTool(_cal))
+            dispatcher.register(CalendarCreateEventTool(_cal))
 
             self._orch = Orchestrator(
                 memory=memory,

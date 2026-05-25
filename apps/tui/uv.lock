@@ -1371,6 +1371,9 @@ requires-dist = [
     { name = "ddgs", specifier = ">=9.0" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "faster-whisper", marker = "extra == 'audio'", specifier = ">=1.0" },
+    { name = "google-api-python-client", marker = "extra == 'google'", specifier = ">=2.100" },
+    { name = "google-auth", marker = "extra == 'google'", specifier = ">=2.30" },
+    { name = "google-auth-oauthlib", marker = "extra == 'google'", specifier = ">=1.2" },
     { name = "groq", marker = "extra == 'audio'", specifier = ">=0.9" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "lancedb", specifier = ">=0.13" },
@@ -1399,7 +1402,7 @@ requires-dist = [
     { name = "types-pyyaml", marker = "extra == 'dev'", specifier = ">=6" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
 ]
-provides-extras = ["audio", "dev"]
+provides-extras = ["audio", "google", "dev"]
 
 [[package]]
 name = "jarvis-host"

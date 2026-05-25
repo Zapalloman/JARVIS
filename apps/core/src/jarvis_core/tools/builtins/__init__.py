@@ -18,6 +18,10 @@ from jarvis_core.tools.builtins.coding_agent import (
 )
 from jarvis_core.tools.builtins.file_ops import FileReadTool, FileWriteTool
 from jarvis_core.tools.builtins.get_time import GetTimeTool
+from jarvis_core.tools.builtins.google_calendar import (
+    CalendarCreateEventTool,
+    CalendarListEventsTool,
+)
 from jarvis_core.tools.builtins.knowledge_search import KnowledgeSearchTool
 from jarvis_core.tools.builtins.recall import RecallTool
 from jarvis_core.tools.builtins.shell import ShellRunTool
@@ -26,12 +30,14 @@ from jarvis_core.tools.builtins.web_search import WebSearchTool
 
 __all__ = [
     "AppLaunchTool",
-    "CodeRunTool",
     "BrowserClickTool",
     "BrowserCloseTool",
     "BrowserExtractTool",
     "BrowserFillTool",
     "BrowserOpenTool",
+    "CalendarCreateEventTool",
+    "CalendarListEventsTool",
+    "CodeRunTool",
     "CodingAgentStatusTool",
     "CodingAgentTool",
     "FileReadTool",

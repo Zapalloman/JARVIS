@@ -48,6 +48,11 @@ audio = [
     "piper-tts>=0.0.4",
     "speechbrain>=1.0",
 ]
+google = [
+    "google-api-python-client>=2.100",
+    "google-auth>=2.30",
+    "google-auth-oauthlib>=1.2",
+]
 dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
@@ -119,6 +124,9 @@ module = [
     "sentence_transformers", "sentence_transformers.*",
     "pypdf", "pypdf.*",
     "playwright", "playwright.*",
+    "google", "google.*",
+    "googleapiclient", "googleapiclient.*",
+    "google_auth_oauthlib", "google_auth_oauthlib.*",
 ]
 ignore_missing_imports = true
 
