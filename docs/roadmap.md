@@ -395,8 +395,67 @@ A standalone web view (no chat input by default) whose only job is to *look* lik
 
 ## Phase 5 — Self-improvement
 
+> **Why Router v2 lives here.** The original LLM-based classifier (`router/classifier.py`,
+> the `Classifier` class) was a *generative chat model asked to emit JSON*. It failed in two
+> ways now documented in the code: malformed JSON / wrong enums (→ tolerant parser + a `hard` +
+> `personal-sensitive` safe-default band-aid) and phantom tool calls when Scout received tool
+> schemas (→ the 3-way split in 3f). Both are symptoms of using a *generative* model for a
+> *discriminative* task. 3b.3 pivoted to the keyword `RuleBasedClassifier` (active today: 0ms,
+> 0 cost) which works but is brittle to paraphrase. Router v2 replaces the chat-LLM idea for
+> good with a real lightweight **text classifier**, and — crucially — it belongs in Phase 5
+> because it both *feeds* the self-improvement loop (its training data is the audit log; its
+> "no capability for this" signal is a gap ticket) and is *improved by* it.
+
+### 5.0 — Router v2: hybrid classifier + difficulty→model execution tiers (L)
+
+**Goal:** A fast, reliable request classifier (not a chat LLM) whose only job is to map input →
+category, and a mapping from that category to a *concrete model fixed before execution* — applied
+not just to the chat path (already done via the matrix) but to the **CLI-delegation paths**
+(`run_opencode`, the coding-agent backends), which today ignore difficulty and use a default model.
+
+**Deliverables:**
+- **Hybrid classifier** in `router/`:
+  - Keep `RuleBasedClassifier` as the zero-cost fast path for unambiguous cases.
+  - New embedding-based classifier: reuse `SentenceTransformerEmbedder` (Phase 3e) to embed the
+    input once (~<50ms CPU), then a small linear/kNN head over a labeled example set returns
+    `difficulty` + a **confidence score**. Ambiguous / rule-misses fall through to it; low
+    confidence falls back to the safe default. Degrades to rules-only when torch is absent
+    (same `find_spec` pattern as the rest of the codebase — never a hard dep).
+  - **No JSON parsing anywhere** — that was the old failure mode. The classifier returns a
+    distribution over a fixed label set, not free text.
+  - Seed dataset (~100–300 labeled ES+EN examples) bootstrapped from `RuleBasedClassifier`
+    outputs + manual correction; stored under `data/` (gitignored), not the repo.
+- **Execution tiers** in `config/router.yaml` (config, not code):
+  ```yaml
+  execution_tiers:
+    light:   {backend: opencode, model: google/gemini-flash}   # trivial/standard
+    heavy:   {backend: opencode, model: moonshotai/kimi-k2}     # hard
+    premium: {backend: claude,   model: claude-sonnet-4-6}      # explicit "do it well"
+  ```
+  Difficulty selects the tier; the resolved model is passed into `run_opencode` (currently
+  hardcodes no `--model`, `cli_agent.py:151`) and the coding-agent backends (already accept
+  `model=`). The model is pinned **before** the task runs, as intended.
+- Audit: log `(input, predicted difficulty, confidence, chosen tier+model, outcome)` so the
+  classifier can be retrained from real usage — this is the data source for continuous improvement.
+
+**Exit criteria:**
+- A held-out test set of labeled prompts classifies at materially higher accuracy than the
+  keyword rules alone (target set with the user when the dataset exists).
+- A "hard" coding request demonstrably routes to the heavy/premium model and a trivial one to
+  the light model, **both via the CLI path**, with the model fixed before execution.
+- Classifier adds <50ms median latency on the Hub PC; falls back to rules cleanly with torch absent.
+- No JSON-parse fallback path exists anymore.
+
+**Depends on:** 3e (embedder), 3f (3-way routing it refines), 6.1 (structured logs help, soft).
+
 ### 5.1 — Failure / gap detector (M)
 Watches structured logs for recurring errors and unmet capability requests. Issues an internal "improvement ticket" when patterns cross a threshold.
+
+**Capability-gap source (router-driven):** one ticket source is the Router v2 (5.0) emitting a
+"no dedicated tool for this" signal. When a request needs live/structured data that *should* be a
+first-class API tool (time, weather, calendar, stocks, …) but Jarvis only has generic
+opencode web-search, the router records the gap; recurring gaps cross the threshold and file a
+ticket. This is the substrate for 5.5.
 
 ### 5.2 — Improvement agent (L)
 Claude in agent mode, given a worktree of the repo, the ticket, and a sandbox. Produces a branch with a fix and a description.
@@ -407,7 +466,30 @@ Runs tests, lint, type-check, and a small smoke matrix. Only passes the PR if al
 ### 5.4 — PR flow + notification (S)
 Opens the PR on GitHub, notifies the user (mobile push). User reviews and merges. **No auto-merge.**
 
-**Phase 5 exit:** Jarvis files PRs against itself, the user reviews them.
+### 5.5 — On-demand capability synthesis (L)
+
+**Goal:** Close the loop the user described: when Jarvis is asked for something it has no dedicated
+tool for and keeps falling back to generic web search, it proposes — via the normal PR flow — a new
+first-class API tool, so next time the request is served by an exact, cheap, deterministic call
+instead of scraping the web.
+
+**Deliverables:**
+- A **capability registry** the router consults before delegating: maps intent categories
+  (time, weather, calendar, currency, news, …) → either an existing tool or `MISSING`.
+- Wiring: a `MISSING` hit on a recurring intent files a 5.1 ticket scoped as "add an API tool for X".
+- The 5.2 agent works against a tool-authoring template (the `Tool` ABC + sensitivity class +
+  tests + registration), so generated tools fit the dispatcher contract.
+- The new tool ships only through 5.3 validation + 5.4 PR review. **No auto-merge, no silent
+  capability growth** — every new power Jarvis grants itself is a human-approved PR (ADR / rule 5).
+
+**Exit criteria:** Demo — ask for a capability Jarvis lacks a dedicated tool for (e.g. a specific
+public API), observe a gap ticket, the agent's branch adding the tool with passing tests, and a PR
+the user can review and merge. After merge, the same request uses the new tool, not web search.
+
+**Depends on:** 5.0 (capability signal), 5.1, 5.2, 5.3, 5.4. Conceptually also 3d (the productivity
+API tools are the prototype shape a synthesized tool imitates).
+
+**Phase 5 exit:** Jarvis files PRs against itself — fixes *and* new capabilities — the user reviews them.
 
 ---
 
