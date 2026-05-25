@@ -50,6 +50,9 @@ select = [
     "E", "W", "F", "I", "B", "UP", "RUF", "C4", "N", "PT", "SIM", "ASYNC",
 ]
 ignore = []
+# Box-drawing diagonals are intentional ASCII-art glyphs in the TUI widgets
+# (e.g. the neural orb's radial filaments); they read as confusable with "/".
+allowed-confusables = ["╱", "╲"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["N802"]
