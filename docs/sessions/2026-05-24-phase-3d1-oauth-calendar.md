@@ -47,9 +47,10 @@ un proyecto open-source **sin** sacrificar privacidad (ADR 0004).
 - [x] Tests verdes con Google mockeado (9 nuevos).
 - [x] Docs de setup escritas.
 - [x] Sin secretos en el repo (`secrets/` gitignored; pre-commit no-secrets verde).
-- [ ] **Verificación live** (eventos reales) — pendiente del usuario: crear el
-  `credentials.json` en Google Cloud y correr `jarvis google-auth`. El código +
-  tests quedan completos con mocks.
+- [x] **Verificación live ✅ (2026-05-24)** — el usuario creó su OAuth desktop
+  client, corrió `jarvis google-auth` (tras agregarse como test user en el consent
+  screen) y se probó contra su calendario real: `list_events` leyó 5 eventos;
+  `create_event` creó "Prueba Jarvis" 2026-05-25 15:00 (America/Santiago).
 
 ## Tests
 - Core: **551 passed**, 4 skipped (+9 de Calendar). ruff + mypy limpios en lo nuevo.

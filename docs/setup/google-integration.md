@@ -58,6 +58,16 @@ In the TUI or CLI, just ask:
 
 If you haven't completed setup, the tools reply with the exact command to run.
 
+## Troubleshooting
+
+- **`Error 403: access_denied` / "Jarvis has not completed the Google
+  verification process"** — your app is in *testing* mode and the Google
+  account you're authorizing with isn't an approved tester. Fix: OAuth consent
+  screen → **Audience / Test users** → add your own email → save → wait ~1 min →
+  re-run `jarvis google-auth`. Authorize with that same account.
+- **`jarvis google-auth` just chats back instead of running** — you're on an old
+  build; the shorthand now recognizes every subcommand. `git pull` / rebuild.
+
 ## Privacy notes (ADR 0004)
 
 - Calendar/Gmail/Drive content is **personal-sensitive**. API calls go only
