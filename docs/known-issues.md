@@ -32,10 +32,8 @@ Phase 2 completa. STT (Groq), TTS (EdgeTTS streaming sentence-by-sentence), cont
 ### ~~KI-03 — Personalidad: ajustes pendientes del usuario~~ ✅ RESUELTO (2026-05-18)
 Modismos chilenos eliminados. Regla de brevedad explícita (1-2 frases por defecto). Voz TTS masculina (`es-ES-AlvaroNeural`). D9 en memoria + `CLAUDE.md` actualizados.
 
-### KI-04 — Cost tracking acumulativo no implementado
-**Detalle:** La MetaBar muestra tokens por turno (`Ntok`) pero no el costo monetario acumulado por sesión. Con Groq como primary el costo es ~0 (tier gratis generoso), pero conviene tener visibilidad para tareas hard que vayan a OpenRouter/Kimi.
-**Archivo:** `apps/tui/src/jarvis_tui/app.py` — agregar acumulador + tabla de precios por modelo.
-**Prioridad:** Baja.
+### ~~KI-04 — Cost tracking acumulativo no implementado~~ ✅ RESUELTO (2026-05-24)
+**Fix shipped:** `SystemPanel` (sección SISTEMA) ahora muestra `costo $X` acumulado por sesión con tabla de precios por modelo (`_PRICES_PER_1K`, Groq=$0) + un sparkline `turnos` de tokens de los últimos 14 turnos. Sub-cent se imprime con 4 decimales.
 
 ### KI-05 — `jarvis-tui` requiere `uv run` + `cd`
 **Detalle:** Para lanzar el TUI hay que hacer `cd apps/tui && uv run jarvis-tui`. No hay alias global ni servicio.
@@ -66,14 +64,18 @@ Mismo síntoma; KI-09 es la versión actualizada con root cause concreto (stream
 **Fix shipped:** `player._resolve_output_device()` consulta `sd.query_devices(idx)` al construir `AudioPlayer` y si `max_output_channels==0` cae a `None` (default del sistema) con un warning único — en vez de explotar por cada frase de TTS.
 **`.env` actualizado:** `JARVIS_SPEAKER_DEVICE=14` (pulse, 32 canales out).
 
-### KI-14 — Whisper alucina "Subtítulos por Amara.org" sobre silencio ✅ RESUELTO (2026-05-23)
-**Detalle:** Whisper small/cpu insertaba "Subtítulos por la comunidad de Amara.org" como transcripción cuando había ruido o silencio largo (4 ocurrencias en log 2026-05-23). Cada una disparaba un turn falso al orchestrator.
-**Fix shipped:** `apps/host-client/src/jarvis_host/transcript_filter.py` con deny-list de phrases conocidas (ES + EN + YouTube training leaks). El loop suelta la transcripción y emite `__status__:warn:transcripción descartada (silencio detectado)`.
+### ~~KI-14 — Whisper alucina sobre silencio/ruido~~ ✅ RESUELTO (2026-05-24)
+**Detalle:** Whisper small/cpu insertaba frases de su entrenamiento (Amara.org, outros de YouTube "nos vemos en el próximo vídeo / hasta la próxima", "¡Suscríbete!", "¡Belá!") sobre ruido de sala. Cada una disparaba un turn falso.
+**Root cause real (diagnosticado con logs 2026-05-24):** el modelo **local small/cpu es demasiado débil** — alucina Y transcribe mal voz real ("Jarvis"→"Yorvi"). El gate de confianza (`no_speech_prob`/`avg_logprob`) **no separa**: las alucinaciones tienen `no_speech_prob` bajísimo (0.03–0.29) y `avg_logprob` solapado con voz real.
+**Fix shipped (en capas):**
+1. `whisper.py`: `condition_on_previous_text=False` + `hallucination_silence_threshold=2.0` + captura de `no_speech_prob`/`avg_logprob` por segmento (loggeados para tuning).
+2. `transcript_filter.is_low_confidence()` (gate genérico, solo atrapa silencio puro) + deny-list extendido.
+3. **El fix real: `JARVIS_STT_BACKEND=groq`** → whisper-large-v3-turbo en la nube. Alucinaciones desaparecen, calidad sube, bilingüe funciona. Verificado live por el usuario 2026-05-24.
 
-### KI-11 — Ambient stream STT sin language hint 🟡 NUEVO
-**Detalle:** `apps/host-client/src/jarvis_host/ambient/transcript_stream.py:139` llama `self._stt.transcribe(wav)` sin idioma. Whisper autodetect funciona bien para audios largos (modo meeting) pero podría alucinar en silencios. No tocado intencionalmente porque ambient es multilingual.
-**Archivo:** `apps/host-client/src/jarvis_host/ambient/transcript_stream.py`
-**Prioridad:** Baja — revalidar si hay reportes de transcripciones extrañas en sesiones ambient.
+### KI-11 — Ambient stream STT sin language hint 🟡
+**Detalle:** `apps/host-client/src/jarvis_host/ambient/transcript_stream.py:139` llama `self._stt.transcribe(wav)` sin idioma. Whisper autodetect funciona bien para audios largos (modo meeting) pero podría alucinar en silencios.
+**Update 2026-05-24:** el path de **requests** (no ambient) ahora usa Groq large-v3 con `JARVIS_STT_LANGUAGE=` vacío → auto-detect bilingüe fiable. El ambient stream sigue con su propio path; revalidar si hay transcripciones extrañas en sesiones ambient (y considerar moverlo también a Groq).
+**Prioridad:** Baja.
 
 ---
 
