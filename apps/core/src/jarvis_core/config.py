@@ -75,6 +75,18 @@ class Settings(BaseSettings):
         description="Path to the encrypted voiceprint file.",
     )
 
+    # ── Google integration (Calendar/Gmail/Drive) ─────────────────────
+    google_credentials_path: Path = Field(
+        default=REPO_ROOT / "secrets" / "google_credentials.json",
+        validation_alias="JARVIS_GOOGLE_CREDENTIALS",
+        description="OAuth client (desktop) credentials.json downloaded from Google Cloud.",
+    )
+    google_token_path: Path = Field(
+        default=REPO_ROOT / "secrets" / "google_token.json",
+        validation_alias="JARVIS_GOOGLE_TOKEN",
+        description="Stored OAuth token (created by `jarvis google-auth`). Gitignored.",
+    )
+
     # ── Wake word ─────────────────────────────────────────────────
     wakeword_model: str = Field(
         default="hey_jarvis_v0.1",

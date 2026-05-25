@@ -63,6 +63,8 @@ from jarvis_core.tools.builtins import (
     BrowserExtractTool,
     BrowserFillTool,
     BrowserOpenTool,
+    CalendarCreateEventTool,
+    CalendarListEventsTool,
     CodeRunTool,
     CodingAgentStatusTool,
     CodingAgentTool,
@@ -184,6 +186,16 @@ def _build_dispatcher(confirm_provider: ConfirmationProvider | None) -> ToolDisp
     d.register(CodingAgentTool())
     d.register(CodingAgentStatusTool())
     d.register(ListCodingBackendsTool())
+    # Google Calendar (3d.1). Always registered; if the user hasn't run
+    # `jarvis google-auth` the tools surface a clear setup error at call time.
+    from jarvis_core.integrations.google.calendar import CalendarClient
+
+    cal = CalendarClient(
+        credentials_path=settings.google_credentials_path,
+        token_path=settings.google_token_path,
+    )
+    d.register(CalendarListEventsTool(cal))
+    d.register(CalendarCreateEventTool(cal))
     return d
 
 
@@ -389,6 +401,25 @@ def ingest(
         return 0 if not result.errors else 1
 
     raise SystemExit(asyncio.run(_run()))
+
+
+@app.command(name="google-auth")
+def google_auth() -> None:
+    """Autorizar Google (Calendar/Gmail/Drive) — flujo OAuth de una sola vez.
+
+    Requiere un OAuth client 'desktop' en secrets/google_credentials.json.
+    Guía de setup: docs/setup/google-integration.md.
+    """
+    from jarvis_core.integrations.google.auth import GoogleAuthError, run_oauth_flow
+
+    settings = get_settings()
+    try:
+        print("Abriendo el navegador para autorizar el acceso a Google…", file=sys.stderr)
+        run_oauth_flow(settings.google_credentials_path, settings.google_token_path)
+    except GoogleAuthError as exc:
+        print(f"✗ {exc}", file=sys.stderr)
+        raise typer.Exit(1) from exc
+    print(f"✓ Token guardado en {settings.google_token_path}", file=sys.stderr)
 
 
 def main() -> None:
