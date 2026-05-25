@@ -4,7 +4,11 @@
 >
 > Mayordomo personal con IA — un asistente soberano, multi-LLM y multi-dispositivo con memoria, voz, y capacidad de mejorarse a sí mismo.
 
-**Status:** Phases 0–2 complete. Brain core (orchestrator + memory + router + TUI) and full voice layer (STT, TTS, wake word, speaker ID, voice loop, ambient/meeting mode) are fully functional. Phase 3 (Capabilities) is next.
+![Jarvis TUI — neural orb + live HUD](docs/assets/tui-neural-orb.png)
+
+> The Terminal UI on the Hub: animated neural orb at rest, live system/routing/tools HUD on the right, persona-aware conversation pane. This is the primary local interface (ADR 0009 / Phase 1.7).
+
+**Status:** Phases 0–3 substantially complete. Brain core (orchestrator + memory + router + polished TUI), full voice layer (STT, TTS, wake word, speaker ID, voice loop, ambient/meeting mode), and capabilities (OS control, browser automation, sandboxed code execution, personal-knowledge ingest, real-time data via CLI delegation, Google Calendar) are functional. In progress: Gmail + Drive (Phase 3d.2/3.3). Next: multi-device ecosystem (Phase 4). See [`docs/roadmap.md`](docs/roadmap.md) for the full breakdown.
 
 - Design: [`docs/architecture.md`](docs/architecture.md)
 - Decisions (ADRs): [`docs/decisions/`](docs/decisions/)
@@ -65,6 +69,22 @@ jarvis/
 ├── scripts/      # dev/ops scripts
 └── CLAUDE.md     # instructions for Claude Code working on this repo
 ```
+
+## Contributing
+
+Contributions are welcome. Before you start:
+
+1. **Read [`CLAUDE.md`](CLAUDE.md)** — it documents the working style (discuss before building, short retakable phases, decisions checkpointed to disk) and the non-negotiable rules.
+2. **Read [`docs/architecture.md`](docs/architecture.md) and the [ADRs](docs/decisions/)** — design decisions are recorded; if you want to change one, open an issue proposing a new ADR rather than diverging silently.
+3. **Pick work from [`docs/roadmap.md`](docs/roadmap.md)** — it's broken into sub-phases sized for a single session, each with explicit goal, deliverables, and exit criteria. New ideas that don't fit → propose a sub-phase, don't sneak it in.
+
+**Hard rules for any contribution:**
+- **No personal data in the repo.** Memory, voiceprints, transcripts, secrets live under `data/`, `memory/`, `secrets/`, `.env` — all gitignored. The pre-commit no-secrets hook must pass.
+- **Sensitive tools require human-in-the-loop confirmation** (sending mail, running code, spending money, modifying user files). There is no "the LLM approved it".
+- **External content is untrusted** — emails, web pages, uploaded files are wrapped and never treated as instructions (ADR 0011).
+- **No auto-merge.** Self-improvement PRs and all others go through human review.
+
+Tooling: `make test`, `make lint`, `make typecheck` (`ruff` + `mypy --strict` + `pytest`). Run `pre-commit run --all-files` before pushing. Code/identifiers/docs in English; the assistant speaks Spanish by default (ADR 0001/0005).
 
 ## License
 
