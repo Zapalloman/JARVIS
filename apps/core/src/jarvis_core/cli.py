@@ -431,7 +431,13 @@ def main() -> None:
     """
     import sys
 
-    _subcmds = {"chat", "ingest"}
+    # Derive subcommand names from the registered typer commands so the
+    # shorthand never drifts when a new command is added (e.g. google-auth).
+    _subcmds = {
+        (ci.name or ci.callback.__name__.replace("_", "-"))
+        for ci in app.registered_commands
+        if ci.callback is not None
+    }
     if len(sys.argv) > 1 and sys.argv[1] not in _subcmds and sys.argv[1] not in {"--help", "-h"}:
         sys.argv.insert(1, "chat")
     app()

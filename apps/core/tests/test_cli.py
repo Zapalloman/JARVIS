@@ -279,3 +279,20 @@ def test_typer_app_help_lists_chat_command() -> None:
     result = runner.invoke(app, ["--help"])
     assert result.exit_code == 0
     assert "chat" in result.output or "TEXT" in result.output
+
+
+def test_google_auth_is_a_subcommand_not_chat() -> None:
+    """Regression: `jarvis google-auth` must run the command, not be treated
+    as a chat message. The shorthand router in main() derives its subcommand
+    set from the registered commands, so a new command can never drift out of
+    it (this is what broke google-auth the first time)."""
+    derived = {
+        (ci.name or ci.callback.__name__.replace("_", "-"))
+        for ci in app.registered_commands
+        if ci.callback is not None
+    }
+    assert {"chat", "ingest", "google-auth"} <= derived
+    # And the command itself is reachable.
+    result = CliRunner().invoke(app, ["google-auth", "--help"])
+    assert result.exit_code == 0
+    assert "OAuth" in result.output
