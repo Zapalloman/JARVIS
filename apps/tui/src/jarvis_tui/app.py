@@ -33,7 +33,7 @@ from textual.reactive import reactive
 from textual.widgets import Input, Static
 
 from jarvis_tui.voice import VoiceController, VoiceState, extract_sentences
-from jarvis_tui.widgets import ConversationPane, LogDrawer, SystemPanel
+from jarvis_tui.widgets import ConversationPane, LogDrawer, NeuralCore, SystemPanel
 
 # Lazy imports from jarvis_core so the TUI can import fast at startup.
 _orch_type: type[Any] | None = None
@@ -378,6 +378,10 @@ class JarvisApp(App[None]):
     CSS = """
     Screen { background: #0a0e14; }
 
+    /* The neural orb is the centerpiece; the conversation transcript is a
+       compact pane beneath it (scrolls for long answers). */
+    #conversation { height: 34%; }
+
     /* Header: 3 rows total (top+bottom border + content row) so the title
        has visual weight instead of getting lost in a single line. */
     #header-bar {
@@ -466,6 +470,9 @@ class JarvisApp(App[None]):
         self._processing = False
         self._idle: asyncio.Event = asyncio.Event()
         self._idle.set()  # not processing at startup
+        # Drives the neural orb during text turns (no voice controller running):
+        # PROCESSING while the LLM thinks, SPEAKING while the reply streams.
+        self._text_turn_state: VoiceState | None = None
         self._bg_tasks: set[asyncio.Task[Any]] = set()
         self._voice: VoiceController | None = None
         self._ptt_active: bool = False
@@ -485,7 +492,10 @@ class JarvisApp(App[None]):
         # so Textual docks it first and the conversation flows into the
         # remaining width).
         yield SystemPanel(id="system-panel")
-        # Main conversation area
+        # Jarvis's physical presence: the always-on animated neural orb fills
+        # the central space and stays centered; the conversation transcript
+        # sits beneath it.
+        yield NeuralCore(id="neural-core")
         yield ConversationPane(id="conversation")
         yield ThinkingWidget(id="thinking")
         yield LogDrawer(id="log-drawer")
@@ -665,10 +675,27 @@ class JarvisApp(App[None]):
 
     def _refresh_voice_indicator(self) -> None:
         state = self._voice.state if self._voice is not None else VoiceState.OFF
+        # The header indicator + HUD "voz" reflect the real audio state.
         with contextlib.suppress(Exception):
             self.query_one("#voice-indicator", VoiceIndicator).set_voice_state(state)
         with contextlib.suppress(Exception):
             self.query_one("#system-panel", SystemPanel).set_voice_state(state)
+        # The orb reflects the AI's cognitive state, which also applies to
+        # text turns (thinking / responding) when no voice loop is running.
+        with contextlib.suppress(Exception):
+            self.query_one("#neural-core", NeuralCore).set_voice_state(self._neural_state())
+
+    def _neural_state(self) -> VoiceState:
+        """Combine real voice state with text-turn activity for the orb."""
+        if self._voice is not None and self._voice.state != VoiceState.OFF:
+            return self._voice.state
+        return self._text_turn_state or VoiceState.OFF
+
+    def _drive_neural(self, state: VoiceState | None) -> None:
+        """Set the text-turn orb state and push it immediately (no 0.4s wait)."""
+        self._text_turn_state = state
+        with contextlib.suppress(Exception):
+            self.query_one("#neural-core", NeuralCore).set_voice_state(self._neural_state())
 
     @work(exclusive=False, thread=False)
     async def _boot_voice(self, auto_ptt: bool = False, continuous: bool = False) -> None:
@@ -778,6 +805,7 @@ class JarvisApp(App[None]):
         if override_hint:
             log.push(f"override activo: @{override_hint}", highlight=True)
         thinking.show()
+        self._drive_neural(VoiceState.PROCESSING)  # orb: "thinking"
 
         # Streaming TTS: when voice mode triggered the message, pipe
         # sentence-by-sentence into a queue so audio starts ~1s after the
@@ -800,6 +828,7 @@ class JarvisApp(App[None]):
 
             thinking.hide()
             conv.begin_assistant_message()
+            self._drive_neural(VoiceState.SPEAKING)  # orb: "responding"
 
             async for chunk in handle:
                 conv.append_chunk(chunk)
@@ -876,6 +905,9 @@ class JarvisApp(App[None]):
                 tts_task.add_done_callback(self._bg_tasks.discard)
             self._processing = False
             self._idle.set()
+            # Release the orb back to idle (or to live voice state if a voice
+            # loop is running and still speaking the reply aloud).
+            self._drive_neural(None)
 
     # ── Actions ────────────────────────────────────────────────────
 

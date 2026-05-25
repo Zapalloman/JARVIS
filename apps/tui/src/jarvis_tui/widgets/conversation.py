@@ -33,16 +33,11 @@ class MessageWidget(Static):
         super().__init__(markup, classes=css_class)
 
 
+# The neural orb above is now the visual presence, so the empty-state hint
+# here is intentionally compact — just a one-line nudge.
 _SPLASH_TEXT = (
-    "\n\n"
-    "[#4fc3f7 bold]                          ◈[/#4fc3f7 bold]\n"
-    "[#4fc3f7 bold]                       J A R V I S[/#4fc3f7 bold]\n"
-    "[dim #546e7a]              buenas noches, señor — esperando instrucciones[/dim #546e7a]\n"
-    "\n"
-    "[dim #455a64]                    ╴ ╴ ╴ ╴ ╴ ╴ ╴ ╴ ╴ ╴ ╴ ╴[/dim #455a64]\n"
-    "\n"
-    '[dim #546e7a]              "¿qué hora es?"   ·   "busca el precio del bitcoin"[/dim #546e7a]\n'
-    '[dim #546e7a]              "guarda esto en mis notas"   ·   ctrl+v para voz[/dim #546e7a]\n'
+    "[dim #546e7a]esperando instrucciones, señor   ·   "
+    '"¿qué hora es?"   ·   ctrl+v para voz[/dim #546e7a]'
 )
 
 

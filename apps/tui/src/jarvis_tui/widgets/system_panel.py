@@ -14,16 +14,44 @@ lives here — just rendering.
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from collections import deque
+from typing import Any
 
 from textual.widgets import Static
 
 from jarvis_tui.voice import VoiceState
 
+# Sparkline ramp + how many recent turns to plot.
+_SPARK = "▁▂▃▄▅▆▇█"
+_HISTORY = 14
+
+# Rough blended USD price per 1k tokens, matched by substring of the model
+# slug. Groq's free tier is ~0; cloud fallbacks are approximate and meant for
+# visibility, not billing. Edit as provider pricing changes.
+_PRICES_PER_1K: dict[str, float] = {
+    "scout": 0.0,
+    "llama": 0.0,  # Groq free tier
+    "deepseek": 0.0004,
+    "kimi": 0.0009,
+    "moonshot": 0.0009,
+    "gpt": 0.005,
+    "claude": 0.006,
+}
+
+
+def _price_per_1k(model: str) -> float:
+    """Look up the blended price per 1k tokens by model-slug substring."""
+    m = model.lower()
+    for key, price in _PRICES_PER_1K.items():
+        if key in m:
+            return price
+    return 0.0
+
+
 # Per voice state: pre-rendered Textual markup for the right-panel readout.
 # The header VoiceIndicator already animates a fuller waveform; here we just
 # want a compact identifier the eye can park on.
-_VOICE_LABELS: ClassVar[dict[str, str]] = {
+_VOICE_LABELS: dict[str, str] = {
     VoiceState.OFF: "[#455a64]◌ apagado[/#455a64]",
     VoiceState.LISTENING: "[#81c784]◎ escucha[/#81c784]",
     VoiceState.CAPTURING: "[#ffd54f bold]● captura[/#ffd54f bold]",
@@ -56,6 +84,8 @@ class SystemPanel(Static):
         self._mode: str = "—"
         self._tokens: int | None = None
         self._session_id: str = "—"
+        self._token_history: deque[int] = deque(maxlen=_HISTORY)
+        self._cost_usd: float = 0.0
 
     def on_mount(self) -> None:
         # Periodic re-render so voice state animations stay current even when
@@ -93,6 +123,9 @@ class SystemPanel(Static):
         self._classification = classification or "—"
         self._mode = mode or "—"
         self._tokens = tokens
+        if tokens:
+            self._token_history.append(tokens)
+            self._cost_usd += tokens / 1000.0 * _price_per_1k(self._model)
         self._refresh()
 
     def set_session(self, session_id: str | None) -> None:
@@ -111,6 +144,18 @@ class SystemPanel(Static):
             mode=self._mode,
             tokens=self._tokens,
             session_id=self._session_id,
+            token_history=list(self._token_history),
+            cost_usd=self._cost_usd,
+        )
+
+    @staticmethod
+    def _sparkline(values: list[int]) -> str:
+        """Render recent token counts as a unicode block sparkline."""
+        if not values:
+            return ""
+        hi = max(values) or 1
+        return "".join(
+            _SPARK[min(len(_SPARK) - 1, round(v / hi * (len(_SPARK) - 1)))] for v in values
         )
 
     @staticmethod
@@ -124,6 +169,8 @@ class SystemPanel(Static):
         mode: str,
         tokens: int | None,
         session_id: str,
+        token_history: list[int],
+        cost_usd: float,
     ) -> str:
         """Pure function: render the full panel markup.
 
@@ -132,6 +179,9 @@ class SystemPanel(Static):
         """
         voice_label = _VOICE_LABELS.get(voice, "—")
         tokens_str = f"{tokens}" if tokens else "—"
+        spark = SystemPanel._sparkline(token_history)
+        # Sub-cent spend prints more decimals so it never collapses to $0.00.
+        cost_str = f"${cost_usd:.4f}" if cost_usd < 0.01 else f"${cost_usd:.2f}"
 
         def label(name: str, value: str) -> str:
             return f"[#546e7a]{name:<9}[/#546e7a][#eceff1]{value}[/#eceff1]"
@@ -148,6 +198,9 @@ class SystemPanel(Static):
         lines.append(label("model", model))
         lines.append(f"[#546e7a]{'voz':<9}[/#546e7a]{voice_label}")
         lines.append(label("tokens", tokens_str))
+        if spark:
+            lines.append(f"[#546e7a]{'turnos':<9}[/#546e7a][#4fc3f7]{spark}[/#4fc3f7]")
+        lines.append(label("costo", cost_str))
         lines.append(label("sesión", session_id))
 
         lines.append("")
