@@ -63,6 +63,12 @@ class WhisperSTTEngine(STTEngine):
                 language=language,
                 beam_size=5,
                 vad_filter=True,
+                # Anti-hallucination: don't feed prior text back in (stops the
+                # model spiralling into stock YouTube/credit phrases over
+                # silence), and let faster-whisper skip silent stretches it
+                # flags as likely hallucinations.
+                condition_on_previous_text=False,
+                hallucination_silence_threshold=2.0,
             )
             segments = [
                 TranscriptionSegment(
@@ -70,6 +76,8 @@ class WhisperSTTEngine(STTEngine):
                     start=seg.start,
                     end=seg.end,
                     language=info.language,
+                    no_speech_prob=seg.no_speech_prob,
+                    avg_logprob=seg.avg_logprob,
                 )
                 for seg in segments_iter
             ]
