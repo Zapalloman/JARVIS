@@ -14,6 +14,10 @@ class TranscriptionSegment(BaseModel):
     start: float
     end: float
     language: str | None = None
+    # Confidence signals (when the engine exposes them) used to reject
+    # Whisper hallucinations over silence/noise. None = engine didn't report.
+    no_speech_prob: float | None = None
+    avg_logprob: float | None = None
 
 
 class Transcription(BaseModel):

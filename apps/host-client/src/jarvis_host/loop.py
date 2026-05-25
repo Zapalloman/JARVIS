@@ -342,13 +342,32 @@ class VoiceLoop:
             if self._text_sink is not None:
                 await self._text_sink("__status__:warn:sin transcripción (Groq devolvió vacío)")
             return
-        # Drop known Whisper silence-hallucinations (Amara.org subtitle credits
-        # etc.) before they reach the orchestrator. Without this every silent
-        # recording becomes a wasted LLM turn.
-        from jarvis_host.transcript_filter import is_whisper_hallucination
+        # Drop Whisper silence-hallucinations before they reach the
+        # orchestrator. Two guards: (1) a confidence gate on the model's own
+        # no_speech_prob / avg_logprob — phrase-independent, kills the whole
+        # class; (2) the known-phrase deny-list as a cheap backstop. Without
+        # these every silent recording becomes a wasted LLM turn.
+        from jarvis_host.transcript_filter import is_low_confidence, is_whisper_hallucination
 
-        if is_whisper_hallucination(text):
-            log.info("Dropping Whisper silence-hallucination: %r", text[:60])
+        # Worst-confidence segment drives the decision (any non-speech segment
+        # is enough to distrust the utterance). Logged so thresholds can be
+        # tuned from real data later.
+        worst_nsp = max(
+            (s.no_speech_prob for s in transcription.segments if s.no_speech_prob is not None),
+            default=None,
+        )
+        worst_logprob = min(
+            (s.avg_logprob for s in transcription.segments if s.avg_logprob is not None),
+            default=None,
+        )
+        log.info(
+            "STT confidence: no_speech_prob=%s avg_logprob=%s text=%r",
+            f"{worst_nsp:.2f}" if worst_nsp is not None else "—",
+            f"{worst_logprob:.2f}" if worst_logprob is not None else "—",
+            text[:60],
+        )
+        if is_low_confidence(worst_nsp, worst_logprob) or is_whisper_hallucination(text):
+            log.info("Dropping low-confidence/hallucinated transcription: %r", text[:60])
             if self._text_sink is not None:
                 await self._text_sink(
                     "__status__:warn:transcripción descartada (silencio detectado)"

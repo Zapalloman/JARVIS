@@ -33,12 +33,25 @@ _HALLUCINATION_FRAGMENTS: tuple[str, ...] = (
     "thanks for watching",
     "thank you for watching",
     "gracias por ver",
+    # YouTube outros — observed 2026-05-24 over room noise/silence
+    "nos vemos en el próximo vídeo",
+    "nos vemos en el próximo video",
+    "hasta la próxima",
+    "hola y gracias",
 )
 
 _HALLUCINATION_RE = re.compile(
     "|".join(re.escape(frag) for frag in _HALLUCINATION_FRAGMENTS),
     re.IGNORECASE,
 )
+
+# Confidence gate thresholds. faster-whisper suppresses a segment only when
+# no_speech_prob > 0.6 AND avg_logprob < -1.0, so genuine hallucinations slip
+# through by clearing just one. We reject on EITHER signal — stricter than the
+# model's internal gate — which kills the whole hallucination class instead of
+# chasing individual phrases. Conservative enough to keep real short speech.
+_MAX_NO_SPEECH_PROB = 0.60
+_MIN_AVG_LOGPROB = -1.0
 
 
 def is_whisper_hallucination(text: str) -> bool:
@@ -51,3 +64,19 @@ def is_whisper_hallucination(text: str) -> bool:
     if not text:
         return False
     return _HALLUCINATION_RE.search(text) is not None
+
+
+def is_low_confidence(
+    no_speech_prob: float | None,
+    avg_logprob: float | None,
+) -> bool:
+    """Return True if a segment's confidence signals indicate non-speech.
+
+    Generic (phrase-independent) hallucination guard: a high no-speech
+    probability or a very low average log-probability means the model was
+    almost certainly transcribing silence/noise rather than the owner.
+    Missing signals (None) never trigger a drop — we only act on real data.
+    """
+    if no_speech_prob is not None and no_speech_prob > _MAX_NO_SPEECH_PROB:
+        return True
+    return avg_logprob is not None and avg_logprob < _MIN_AVG_LOGPROB

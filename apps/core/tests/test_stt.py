@@ -23,11 +23,19 @@ from jarvis_core.stt.base import (
 # ── helpers ───────────────────────────────────────────────────────────────────
 
 
-def _make_fw_segment(text: str = " Hello world", start: float = 0.0, end: float = 1.5) -> MagicMock:
+def _make_fw_segment(
+    text: str = " Hello world",
+    start: float = 0.0,
+    end: float = 1.5,
+    no_speech_prob: float = 0.1,
+    avg_logprob: float = -0.3,
+) -> MagicMock:
     seg = MagicMock()
     seg.text = text
     seg.start = start
     seg.end = end
+    seg.no_speech_prob = no_speech_prob
+    seg.avg_logprob = avg_logprob
     return seg
 
 
@@ -138,6 +146,9 @@ async def test_whisper_transcribe_basic() -> None:
     assert len(result.segments) == 1
     assert result.segments[0].start == 0.0
     assert result.segments[0].end == 1.5
+    # Confidence signals must propagate for the host-side hallucination gate.
+    assert result.segments[0].no_speech_prob == 0.1
+    assert result.segments[0].avg_logprob == -0.3
 
 
 @pytest.mark.asyncio
