@@ -14,7 +14,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from jarvis_core.integrations.google.auth import DEFAULT_SCOPES, build_service, load_credentials
+from jarvis_core.integrations.google.auth import (
+    DEFAULT_SCOPES,
+    build_service,
+    execute_request,
+    load_credentials,
+)
 
 
 def _simplify(event: dict[str, Any]) -> dict[str, Any]:
@@ -61,7 +66,7 @@ class CalendarClient:
         """Upcoming events ordered by start time. ``time_min`` defaults to now (UTC)."""
         if time_min is None:
             time_min = datetime.now(UTC).isoformat()
-        resp = (
+        resp = execute_request(
             self._svc()
             .events()
             .list(
@@ -71,7 +76,6 @@ class CalendarClient:
                 singleEvents=True,
                 orderBy="startTime",
             )
-            .execute()
         )
         return [_simplify(e) for e in resp.get("items", [])]
 
@@ -95,5 +99,7 @@ class CalendarClient:
         if timezone:
             body["start"]["timeZone"] = timezone
             body["end"]["timeZone"] = timezone
-        created = self._svc().events().insert(calendarId=self._calendar_id, body=body).execute()
+        created = execute_request(
+            self._svc().events().insert(calendarId=self._calendar_id, body=body)
+        )
         return _simplify(created)

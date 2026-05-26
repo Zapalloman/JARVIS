@@ -21,7 +21,12 @@ from email.message import EmailMessage
 from pathlib import Path
 from typing import Any
 
-from jarvis_core.integrations.google.auth import DEFAULT_SCOPES, build_service, load_credentials
+from jarvis_core.integrations.google.auth import (
+    DEFAULT_SCOPES,
+    build_service,
+    execute_request,
+    load_credentials,
+)
 
 # Headers we ask Gmail to return for search results (cheap metadata-only get).
 _META_HEADERS = ("From", "To", "Subject", "Date")
@@ -92,15 +97,17 @@ class GmailClient:
         carries only ids).
         """
         msgs = self._messages()
-        resp = msgs.list(userId="me", q=query, maxResults=max_results).execute()
+        resp = execute_request(msgs.list(userId="me", q=query, maxResults=max_results))
         out: list[dict[str, Any]] = []
         for ref in resp.get("messages", []):
-            detail = msgs.get(
-                userId="me",
-                id=ref["id"],
-                format="metadata",
-                metadataHeaders=list(_META_HEADERS),
-            ).execute()
+            detail = execute_request(
+                msgs.get(
+                    userId="me",
+                    id=ref["id"],
+                    format="metadata",
+                    metadataHeaders=list(_META_HEADERS),
+                )
+            )
             headers = detail.get("payload", {}).get("headers", [])
             out.append(
                 {
@@ -115,7 +122,7 @@ class GmailClient:
 
     def read_message(self, *, message_id: str) -> dict[str, Any]:
         """Fetch one full message, projected to readable fields + plain-text body."""
-        detail = self._messages().get(userId="me", id=message_id, format="full").execute()
+        detail = execute_request(self._messages().get(userId="me", id=message_id, format="full"))
         payload = detail.get("payload", {})
         headers = payload.get("headers", [])
         body = _extract_plain_text(payload) or detail.get("snippet", "")
@@ -139,12 +146,12 @@ class GmailClient:
     def send_message(self, *, to: str, subject: str, body: str) -> dict[str, Any]:
         """Send an email immediately. Irreversible external action (`dangerous`)."""
         raw = self._build_raw(to=to, subject=subject, body=body)
-        sent = self._messages().send(userId="me", body={"raw": raw}).execute()
+        sent = execute_request(self._messages().send(userId="me", body={"raw": raw}))
         return {"id": sent.get("id"), "thread_id": sent.get("threadId")}
 
     def create_draft(self, *, to: str, subject: str, body: str) -> dict[str, Any]:
         """Save an email as a draft (not sent — recoverable, so `confirm`)."""
         raw = self._build_raw(to=to, subject=subject, body=body)
         drafts = self._svc().users().drafts()
-        draft = drafts.create(userId="me", body={"message": {"raw": raw}}).execute()
+        draft = execute_request(drafts.create(userId="me", body={"message": {"raw": raw}}))
         return {"id": draft.get("id"), "message_id": draft.get("message", {}).get("id")}
