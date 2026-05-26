@@ -13,6 +13,7 @@ import asyncio
 from typing import Any
 
 import pytest
+from pydantic import BaseModel
 
 from jarvis_tui.app import JarvisApp
 
@@ -97,3 +98,45 @@ async def test_already_resolved_future_returns_false() -> None:
     fut: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
     fut.set_result(True)
     assert _consume(_Fake(fut), "sí") is False
+
+
+# ── Integration: real app, real event loop ─────────────────────────────
+
+
+class _Args(BaseModel):
+    to: str = "javier@example.com"
+    subject: str = "x"
+
+
+class _ToolStub:
+    name = "gmail_send"
+
+
+async def test_tui_confirm_resolves_on_typed_y() -> None:
+    """End-to-end in the Textual harness: `_tui_confirm` blocks, the user types
+    `y`, the future resolves True. This is the gate the dispatcher awaits."""
+    app = JarvisApp()
+    async with app.run_test(headless=True) as pilot:
+        task: asyncio.Task[bool] = asyncio.ensure_future(
+            app._tui_confirm(_ToolStub(), _Args(), None)
+        )
+        await pilot.pause()  # let _tui_confirm create the future + print the gate
+        assert app._confirm_pending is not None
+        assert not app._confirm_pending.done()
+        await pilot.press("y")
+        await pilot.press("enter")
+        granted = await asyncio.wait_for(task, timeout=3)
+        assert granted is True
+
+
+async def test_tui_confirm_denies_on_typed_n() -> None:
+    app = JarvisApp()
+    async with app.run_test(headless=True) as pilot:
+        task: asyncio.Task[bool] = asyncio.ensure_future(
+            app._tui_confirm(_ToolStub(), _Args(), None)
+        )
+        await pilot.pause()
+        await pilot.press("n")
+        await pilot.press("enter")
+        granted = await asyncio.wait_for(task, timeout=3)
+        assert granted is False
