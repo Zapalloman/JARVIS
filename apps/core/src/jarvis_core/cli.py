@@ -285,6 +285,14 @@ async def _run(
     config_router: str | None,
 ) -> int:
     settings = get_settings()
+    # Honour a remembered one-time cloud-routing consent (granted via the TUI or
+    # the setting) so `jarvis "…"` stays autonomous without re-passing --consent.
+    if not consent_granted:
+        from jarvis_core.consent import is_personal_cloud_consented
+
+        consent_granted = settings.consent_personal_cloud or is_personal_cloud_consented(
+            settings.consent_state_path
+        )
     if not settings.master_key:
         print(
             "[error] JARVIS_MASTER_KEY no está definido — no puedo abrir la memoria cifrada.\n"

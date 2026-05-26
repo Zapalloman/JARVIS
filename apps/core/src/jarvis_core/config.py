@@ -34,6 +34,20 @@ class Settings(BaseSettings):
         validation_alias="JARVIS_STRICT_LOCAL_FOR_PERSONAL",
         description="If True, block any cloud egress for personal-sensitive data.",
     )
+    consent_personal_cloud: bool = Field(
+        default=False,
+        validation_alias="JARVIS_CONSENT_PERSONAL_CLOUD",
+        description=(
+            "Pre-grant consent to route personal-sensitive data to the cloud "
+            "(only relevant when strict-local is off). The clients also remember a "
+            "one-time interactive grant on disk (see consent_state_path)."
+        ),
+    )
+    consent_state_path: Path = Field(
+        default=REPO_ROOT / "data" / "consent.json",
+        validation_alias="JARVIS_CONSENT_STATE",
+        description="Where a one-time interactive cloud-routing consent is remembered.",
+    )
 
     # ── Crypto / pairing ───────────────────────────────────────────
     master_key: str | None = Field(default=None, validation_alias="JARVIS_MASTER_KEY")

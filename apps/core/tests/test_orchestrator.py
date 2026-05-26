@@ -34,7 +34,7 @@ from jarvis_core.memory.vector import LanceVectorStore, StubEmbedder
 from jarvis_core.orchestrator import Orchestrator, make_memory_audit_sink
 from jarvis_core.router.classifier import Classification, Classifier
 from jarvis_core.router.policy import Budget, ProviderMeta, RoutingMatrix
-from jarvis_core.router.router import Router
+from jarvis_core.router.router import ConsentRequiredError, Router
 from jarvis_core.tools.builtins import GetTimeTool, RecallTool
 from jarvis_core.tools.dispatcher import ToolDispatcher
 
@@ -550,3 +550,60 @@ async def test_begin_stream_persist_writes_assistant_turn(memory: MemoryManager)
     slice_ = await memory.get_context_slice(handle.session_id, max_turns=10)
     contents = [txt for _, txt in slice_]
     assert "guardado" in contents
+
+
+# ── Routing consent (ADR 0004) ────────────────────────────────────────
+
+
+class _PersonalClassifier(Classifier):
+    def __init__(self) -> None:
+        pass
+
+    async def classify(self, text: str) -> Classification:
+        del text
+        return Classification(
+            difficulty="standard",
+            sensitivity="personal-sensitive",
+            rationale="fake-personal",
+        )
+
+
+def _matrix_personal_to_cloud() -> RoutingMatrix:
+    """personal-sensitive routes only to a cloud provider → consent gate fires."""
+    return RoutingMatrix(
+        rules={
+            ("standard", "technical-public"): ("cloud",),
+            ("standard", "personal-sensitive"): ("cloud",),
+            ("standard", "biometric"): ("cloud",),
+        },
+        providers={"cloud": ProviderMeta(name="cloud", is_local=False, zero_retention=True)},
+        classifier_provider="cloud",
+        default_budget=Budget(daily_token_cap=None),
+    )
+
+
+async def test_begin_stream_consent_gate_does_not_persist_on_refusal(
+    memory: MemoryManager,
+) -> None:
+    """A consent-required route must raise *before* writing the user turn, so the
+    caller can prompt and retry without double-persisting it."""
+    cloud = _FakeProvider("cloud", content="hecho")
+    router = Router(
+        get_provider={"cloud": cloud}.__getitem__,
+        classifier=_PersonalClassifier(),
+        matrix=_matrix_personal_to_cloud(),
+        strict_local_for_personal=False,
+    )
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+    sid = await orch.ensure_session()
+
+    with pytest.raises(ConsentRequiredError):
+        await orch.begin_stream("lee mi correo", session_id=sid, consent_granted=False)
+    assert await memory.get_context_slice(sid, max_turns=10) == []
+
+    # Retry with consent: succeeds and persists exactly one user turn.
+    handle = await orch.begin_stream("lee mi correo", session_id=sid, consent_granted=True)
+    async for _ in handle:
+        pass
+    roles = [t.role for t, _ in await memory.get_context_slice(sid, max_turns=10)]
+    assert roles == ["user"]
