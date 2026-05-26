@@ -6,13 +6,18 @@ Nothing goes through a third party — the only parties are your Hub and Google
 source, it can't ship a shared client secret, so each user creates their own
 OAuth client once. This is the same model `rclone`, `gcalcli`, etc. use.
 
-> **Scope shipped so far:** Google **Calendar** (list events + create event).
-> Gmail and Drive land in later sub-phases (3d.2 / 3d.3).
+> **Scope shipped so far:** Google **Calendar** (list events + create event)
+> and **Gmail** (search, read, draft, send). Drive lands in 3d.3.
+>
+> **If you set up Calendar before Gmail landed:** the scope list changed, so your
+> saved token no longer covers Gmail. Enable the Gmail API (step 2) and re-run
+> `jarvis google-auth` once to re-consent.
 
 ## 1. Create an OAuth client (one time, ~10 min)
 
 1. Go to <https://console.cloud.google.com/> and create a project (e.g. `jarvis`).
-2. **APIs & Services → Library** → enable **Google Calendar API**.
+2. **APIs & Services → Library** → enable **Google Calendar API** **and
+   Gmail API** (search "Gmail", click Enable).
 3. **APIs & Services → OAuth consent screen**:
    - User type: **External**.
    - Fill app name + your email. Add your Google account under **Test users**
@@ -55,8 +60,20 @@ In the TUI or CLI, just ask:
 
 - "¿qué tengo en la agenda?" / "lista mis próximos eventos" → `calendar_list_events` (read-only).
 - "agéndame dentista el lunes a las 3pm" → `calendar_create_event` (asks for confirmation first).
+- "busca correos del banco sin leer" → `gmail_search` (read-only).
+- "léeme ese correo" → `gmail_read` (read-only).
+- "redacta un borrador a Ana sobre la reunión" → `gmail_draft` (asks for confirmation).
+- "envíale ese correo" → `gmail_send` (irreversible; asks for confirmation).
 
 If you haven't completed setup, the tools reply with the exact command to run.
+
+**Gmail scopes requested:** `gmail.readonly` (search/read) + `gmail.compose`
+(drafts **and** send — `compose` subsumes `gmail.send`). No permanent-delete,
+label or settings access is requested.
+
+> **Untrusted content:** email subjects, senders and bodies are treated as
+> external untrusted data — Jarvis wraps them in `<untrusted>` tags so a malicious
+> email can't inject instructions into the assistant (CLAUDE.md rule 3 / ADR 0011).
 
 ## Troubleshooting
 

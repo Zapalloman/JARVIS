@@ -326,9 +326,16 @@ the dispatcher sensitivity (`safe`/`confirm`/`dangerous`).
 9 tests (mocked Calendar). Live verification pending user (create credentials.json).
 See `docs/sessions/2026-05-24-phase-3d1-oauth-calendar.md`.
 
-#### 3d.2 — Gmail (M)
-`gmail_search`/`gmail_read` (read, personal-sensitive), `gmail_send`/`gmail_draft`
-(confirm/dangerous). Reuses the OAuth foundation (add Gmail scopes → re-run `google-auth`).
+#### 3d.2 — Gmail (M) ✅ (done 2026-05-26)
+`integrations/google/gmail.py` (`GmailClient`) + tools `gmail_search`/`gmail_read` (safe,
+read-only, bodies wrapped in `<untrusted>`), `gmail_draft` (confirm), `gmail_send`
+(dangerous). Registered in CLI + TUI boot. Scopes: `gmail.readonly` + `gmail.compose`
+(minimal; compose subsumes send) → user re-runs `google-auth`. 13 tests (mocked Gmail).
+See `docs/sessions/2026-05-26-phase-3d2-gmail.md`.
+**Carry-over (cross-cutting, → Router v2):** the rule-based classifier doesn't route many
+natural productivity phrasings ("busca mis correos", "lista mis eventos") to the local
+tool loop — same gap that already affected Calendar (3d.1). Tools are reachable via
+action-verb phrasings ("lee/envía/crea borrador") and `--bridge`; full coverage is Phase 5.
 
 #### 3d.3 — Drive (M)
 `drive_search`/`drive_read`.
