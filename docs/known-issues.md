@@ -118,7 +118,12 @@ Mismo síntoma; KI-09 es la versión actualizada con root cause concreto (stream
 **Decisión original (2026-05-26):** el usuario eligió "export texto + metadata, sin extracción de PDF" — esto es esa limitación, no un bug. Pero hace `drive_read` poco útil para el caso real más común (CVs, informes).
 **Opciones:** añadir extracción de texto para `.docx` (python-docx) y/o PDF (pypdf) al extra `google`; o documentar que solo soporta Docs nativos/texto.
 **Mitigación shipped (2026-05-26):** la nota de `drive_read` para binarios ahora es directiva ("NO resumas ni inventes su contenido — informa al señor que aún no puedes leer este tipo de archivo") + la regla anti-fabricación de [[KI-20]]. Así, ante un PDF/DOCX el modelo informa la limitación en vez de alucinar. La extracción real sigue pendiente.
+**Usabilidad shipped (2026-05-26):** `drive_read` ahora acepta `name` (nombre o fragmento) además de `file_id` — busca y lee la mejor coincidencia en un solo paso. Antes exigía el ID exacto (de `drive_search`), inviable por voz. Reduce el encadenado frágil search→read que Scout malformaba (ver [[KI-22]]).
 **Prioridad:** Media. Relacionado con [[KI-20]] (ambos rompieron el mismo flujo de "resume mi CV").
+
+### ~~KI-22 — Error 400 `tool_use_failed` crudo llegaba al usuario~~ ✅ RESUELTO (2026-05-26)
+**Síntoma:** "lee el archivo X" → el TUI mostraba `error: groq-fast chat failed: Error code: 400 - tool call validation failed... 'file_id': expected string, but got object`. Scout (Llama 4 Scout) emitió una tool call malformada (`drive_read` con `file_id` como objeto — una `drive_search` anidada); el `LLMProviderError` resultante no se capturaba en `_run_tool_loop` y el 400 crudo llegaba al usuario.
+**Fix shipped:** `_chat_with_tool_retry` en el orquestador — ante un error de validación de tool-call (`_is_tool_validation_error`: detecta `tool_use_failed`/`tool call validation failed`/`did not match schema`), reintenta una vez con tools y, si vuelve a fallar, hace un fallback sin tools para dar una respuesta en prosa coherente (la regla anti-fabricación de [[KI-20]] la mantiene honesta). Nunca un 400 crudo al usuario. Errores no relacionados con tools siguen propagándose. Combinado con `drive_read` por nombre ([[KI-21]]), el encadenado frágil casi desaparece. 2 tests nuevos.
 
 ---
 

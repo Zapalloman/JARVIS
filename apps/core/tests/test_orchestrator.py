@@ -23,6 +23,7 @@ from jarvis_core.llm.base import (
     ChatMessage,
     ChatResponse,
     LLMProvider,
+    LLMProviderError,
     ProviderHealth,
     Usage,
 )
@@ -607,3 +608,105 @@ async def test_begin_stream_consent_gate_does_not_persist_on_refusal(
         pass
     roles = [t.role for t, _ in await memory.get_context_slice(sid, max_turns=10)]
     assert roles == ["user"]
+
+
+class _ToolValidationProvider(LLMProvider):
+    """Raises a groq-style 400 tool_use_failed when called WITH tools.
+
+    Mimics Llama 4 Scout emitting a malformed tool call (e.g. file_id as an
+    object). The tool-less fallback call returns prose so the turn can recover.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(name="local", default_model="local-model")
+        self.with_tools = 0
+        self.without_tools = 0
+
+    async def chat(
+        self,
+        messages: list[ChatMessage],
+        *,
+        model: str | None = None,
+        max_tokens: int | None = None,
+        temperature: float | None = None,
+        tools: list[dict[str, Any]] | None = None,
+    ) -> ChatResponse:
+        if tools is not None:
+            self.with_tools += 1
+            raise LLMProviderError(
+                "local chat failed: Error code: 400 - tool call validation failed: "
+                "parameters for tool drive_read did not match schema ... tool_use_failed"
+            )
+        self.without_tools += 1
+        return ChatResponse(
+            content="No pude completar la acción, señor.",
+            model=model or self.default_model,
+            provider=self.name,
+            usage=Usage(prompt_tokens=0, completion_tokens=0, total_tokens=0),
+        )
+
+    async def health(self) -> ProviderHealth:
+        return ProviderHealth(ok=True)
+
+    async def aclose(self) -> None:
+        return None
+
+
+async def test_tool_loop_recovers_from_invalid_tool_call(memory: MemoryManager) -> None:
+    """A malformed tool call (400 tool_use_failed) must not crash the turn.
+
+    Regression for 2026-05-26: Scout emitted drive_read with file_id as an
+    object; the raw 400 reached the TUI. The loop now retries once, then falls
+    back to a tool-less plain reply.
+    """
+    prov = _ToolValidationProvider()
+    router = _make_router({"local": prov}, _matrix())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    resp = await orch._run_tool_loop(
+        messages=[ChatMessage(role="user", content="lee mi cv")],
+        provider=prov,
+        model=None,
+        tool_schemas=[{"type": "function", "function": {"name": "drive_read"}}],
+        session_id="s1",
+        max_tokens=None,
+        temperature=None,
+    )
+
+    assert resp.content == "No pude completar la acción, señor."
+    assert prov.with_tools == 2  # initial attempt + one retry, both with tools
+    assert prov.without_tools == 1  # tool-less fallback
+
+
+async def test_tool_loop_propagates_non_tool_errors(memory: MemoryManager) -> None:
+    """Errors unrelated to tool validation must still propagate (not swallowed)."""
+
+    class _Down(LLMProvider):
+        def __init__(self) -> None:
+            super().__init__(name="local", default_model="local-model")
+
+        async def chat(  # type: ignore[no-untyped-def]
+            self, messages, *, model=None, max_tokens=None, temperature=None, tools=None
+        ):
+            raise LLMProviderError("local chat failed: connection reset by peer")
+
+        async def health(self) -> ProviderHealth:
+            return ProviderHealth(ok=True)
+
+        async def aclose(self) -> None:
+            return None
+
+    prov = _Down()
+    router = _make_router({"local": prov}, _matrix())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    with pytest.raises(LLMProviderError, match="connection reset"):
+        await orch._run_tool_loop(
+            messages=[ChatMessage(role="user", content="x")],
+            provider=prov,
+            model=None,
+            tool_schemas=[{"type": "function", "function": {"name": "drive_read"}}],
+            session_id="s2",
+            max_tokens=None,
+            temperature=None,
+        )

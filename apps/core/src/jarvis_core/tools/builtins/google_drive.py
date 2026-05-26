@@ -72,14 +72,27 @@ class DriveSearchTool(Tool[DriveSearchArgs, dict[str, Any]]):
 
 
 class DriveReadArgs(BaseModel):
-    file_id: str = Field(description="ID del archivo (obtenido de drive_search).")
+    name: str | None = Field(
+        default=None,
+        description=(
+            "Nombre o fragmento del archivo a leer (ej. 'CV', 'contrato arriendo'). "
+            "NO necesitas el nombre exacto ni el ID: busco y leo el que mejor coincida. "
+            "Prefiere este campo cuando el señor pida un archivo por su nombre."
+        ),
+    )
+    file_id: str | None = Field(
+        default=None,
+        description="ID exacto del archivo (de drive_search), solo si ya lo tienes.",
+    )
 
 
 class DriveReadTool(Tool[DriveReadArgs, dict[str, Any]]):
     name = "drive_read"
     description = (
-        "Leer un archivo del Google Drive del señor por su ID (solo lectura). "
-        "Docs/Sheets/Slides se exportan a texto; binarios (PDF/imágenes) solo metadatos."
+        "Leer un archivo del Google Drive del señor por su NOMBRE o ID (solo lectura). "
+        "Pasa `name` con el nombre o un fragmento (no hace falta exacto) y leo la mejor "
+        "coincidencia en un solo paso. Docs/Sheets/Slides se exportan a texto; binarios "
+        "(PDF/imágenes) solo metadatos."
     )
     args_schema = DriveReadArgs
     sensitivity = "safe"
@@ -90,7 +103,20 @@ class DriveReadTool(Tool[DriveReadArgs, dict[str, Any]]):
     async def execute(self, args: DriveReadArgs, ctx: ToolContext) -> dict[str, Any]:
         del ctx
         try:
-            f = await asyncio.to_thread(self._client.read_file, file_id=args.file_id)
+            file_id = args.file_id
+            if not file_id:
+                if not args.name:
+                    raise ToolError("Indica el nombre (o el ID) del archivo a leer.")
+                matches = await asyncio.to_thread(
+                    self._client.search_files, query=args.name, max_results=1
+                )
+                if not matches:
+                    return {
+                        "found": False,
+                        "message": f"No encontré ningún archivo que coincida con '{args.name}'.",
+                    }
+                file_id = matches[0]["id"]
+            f = await asyncio.to_thread(self._client.read_file, file_id=file_id)
         except GoogleAuthError as exc:
             raise ToolError(str(exc)) from exc
         return {

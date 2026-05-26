@@ -34,7 +34,14 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from jarvis_core.llm.base import ChatMessage, ChatResponse, LLMProvider, ToolCallRequest, Usage
+from jarvis_core.llm.base import (
+    ChatMessage,
+    ChatResponse,
+    LLMProvider,
+    LLMProviderError,
+    ToolCallRequest,
+    Usage,
+)
 from jarvis_core.memory.manager import MemoryManager
 from jarvis_core.persona import PersonaContext, assemble_system_prompt
 from jarvis_core.router.bridge import BridgeHandle
@@ -622,12 +629,14 @@ class Orchestrator:
                 model or "<default>",
                 len(tool_schemas) if tool_schemas else 0,
             )
-            response = await provider.chat(
+            response = await self._chat_with_tool_retry(
+                provider,
                 working,
                 model=model,
                 max_tokens=max_tokens,
                 temperature=temperature,
-                tools=tool_schemas if tool_schemas else None,
+                tool_schemas=tool_schemas,
+                round_num=round_num,
             )
             _log.info(
                 "tool-loop round %d ← finish=%s tool_calls=%d content_len=%d preview=%r",
@@ -680,6 +689,57 @@ class Orchestrator:
             model=model,
             max_tokens=max_tokens,
             temperature=temperature,
+        )
+
+    async def _chat_with_tool_retry(
+        self,
+        provider: LLMProvider,
+        working: list[ChatMessage],
+        *,
+        model: str | None,
+        max_tokens: int | None,
+        temperature: float | None,
+        tool_schemas: list[dict[str, Any]],
+        round_num: int,
+    ) -> ChatResponse:
+        """Call the LLM with tools, recovering from malformed tool-call errors.
+
+        Some models (notably Llama 4 Scout on groq) occasionally emit a tool
+        call whose arguments don't match the schema (e.g. ``file_id`` as a
+        nested object). The provider surfaces this as a 400 ``tool_use_failed``.
+        Left uncaught it crashes the turn and the raw API error reaches the user.
+
+        Strategy: try with tools, retry once with tools (the error is
+        stochastic), then fall back to a tool-less plain reply so the user gets
+        a coherent message instead of a raw 400. The anti-fabrication persona
+        rule keeps that fallback honest ("no pude leerlo") rather than invented.
+        """
+        tools = tool_schemas or None
+        try:
+            return await provider.chat(
+                working, model=model, max_tokens=max_tokens, temperature=temperature, tools=tools
+            )
+        except LLMProviderError as exc:
+            if not _is_tool_validation_error(exc):
+                raise
+            _log.warning(
+                "tool-loop round %d: model emitted an invalid tool call (%s); retrying once",
+                round_num + 1,
+                exc,
+            )
+        try:
+            return await provider.chat(
+                working, model=model, max_tokens=max_tokens, temperature=temperature, tools=tools
+            )
+        except LLMProviderError as exc:
+            if not _is_tool_validation_error(exc):
+                raise
+            _log.warning(
+                "tool-loop round %d: invalid tool call again; falling back to a plain reply",
+                round_num + 1,
+            )
+        return await provider.chat(
+            working, model=model, max_tokens=max_tokens, temperature=temperature
         )
 
     async def _execute_tool_call(self, tc: ToolCallRequest, ctx: ToolContext) -> str:
@@ -738,6 +798,20 @@ def make_memory_audit_sink(
             )
 
     return _sink
+
+
+def _is_tool_validation_error(exc: Exception) -> bool:
+    """True when the provider error is a malformed tool-call rejection (400).
+
+    Matches the markers seen in groq/OpenAI-compatible 400s when the model
+    produces a tool call whose arguments don't match the schema.
+    """
+    text = str(exc).lower()
+    return (
+        "tool_use_failed" in text
+        or "tool call validation failed" in text
+        or "did not match schema" in text
+    )
 
 
 def _str_or_none(v: Any) -> str | None:

@@ -183,6 +183,35 @@ async def test_read_tool_wraps_content_and_name() -> None:
     assert out["name"] == "<untrusted>Mi Doc</untrusted>"
 
 
+@pytest.mark.asyncio
+async def test_read_tool_by_name_searches_then_reads() -> None:
+    # Voice-friendly path (KI: exact id/name infeasible by voice): name given,
+    # no file_id -> search the top match -> read it, all in one tool call.
+    svc = _mock_service(list_files=[_FILES[1]], meta=_FILES[1], media_bytes=b"contenido")
+    out = await DriveReadTool(_client(svc)).execute(
+        DriveReadTool.args_schema(name="notas"), ToolContext()
+    )
+    assert out["content"] == "<untrusted>contenido</untrusted>"
+    assert "notas" in svc.files.return_value.list.call_args.kwargs["q"]
+
+
+@pytest.mark.asyncio
+async def test_read_tool_by_name_reports_not_found() -> None:
+    svc = _mock_service(list_files=[])
+    out = await DriveReadTool(_client(svc)).execute(
+        DriveReadTool.args_schema(name="inexistente"), ToolContext()
+    )
+    assert out["found"] is False
+    assert "inexistente" in out["message"]
+
+
+@pytest.mark.asyncio
+async def test_read_tool_requires_name_or_id() -> None:
+    svc = _mock_service()
+    with pytest.raises(ToolError, match="nombre"):
+        await DriveReadTool(_client(svc)).execute(DriveReadTool.args_schema(), ToolContext())
+
+
 def test_tool_sensitivities_are_safe() -> None:
     assert DriveSearchTool.sensitivity == "safe"
     assert DriveReadTool.sensitivity == "safe"
