@@ -83,7 +83,7 @@ Mismo síntoma; KI-09 es la versión actualizada con root cause concreto (stream
 
 ### KI-17 — TUI: "No puedo enviar correos" sin compuerta (envío no ocurre) 🔴 ABIERTO
 **Síntoma (2026-05-26):** en el TUI, "envíame un correo a mí mismo" → Jarvis responde "No puedo enviar correos sin la configuración adecuada de Google", **sin** compuerta de confirmación y sin enviar.
-**Descartado con evidencia:** token OK, Gmail API habilitada, backend envía (id `19e631fb…`), compuerta funciona (pilot tests verdes), clasificador rutea a tools. El **CLI sí envía** (`echo y | uv run jarvis "envíame un correo…"` → "Se ha enviado").
+**Descartado con evidencia:** token OK, Gmail API habilitada, backend envía (id `19e631fb…`), compuerta funciona (pilot tests verdes), clasificador rutea a tools. El **CLI sí envía** (`echo y | uv run jarvis "envíame un correo…"` → "Se ha enviado"). **Nota:** ese comando se corre **desde `apps/core`** (ahí vive el script `jarvis`); desde `apps/tui` no es fiable — `apps/tui` solo define `jarvis-tui`.
 **Hipótesis:** (1) proceso del TUI no reiniciado (código viejo) — verificar con `pkill -f jarvis-tui` PRIMERO; (2) Scout no llama la tool en el path streaming y alucina un refusal (KI-12); (3) `gmail_draft` en vez de `gmail_send` → borradores que no llegan (mitigado en `bf0ad3d`).
 **Plan:** correr TUI con `JARVIS_LOG_LEVEL=DEBUG`, leer logs de `begin_stream`/`_run_tool_loop` (¿`needs_action_tool`? ¿`tool_calls` en round 1?). Detalle completo + pasos en `docs/sessions/2026-05-26-gmail-send-debug.md`.
 

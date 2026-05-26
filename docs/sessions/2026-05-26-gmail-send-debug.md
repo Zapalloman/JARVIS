@@ -84,11 +84,18 @@ backend (envía), ni la compuerta (los pilot tests pasan), ni el clasificador (r
    *Borradores* de Gmail (quedaron varios de los intentos). `bf0ad3d` debería empujar a send.
 
 ## Cómo probar (cuando retomes)
+> **Importante (auditado 2026-05-26):** el comando CLI `jarvis` es el entry point del
+> paquete **jarvis-core** (`apps/core/pyproject.toml [project.scripts]`). **Córrelo desde
+> `apps/core`.** `apps/tui` solo define `jarvis-tui`; `uv run jarvis` desde `apps/tui` no es
+> fiable (depende de un artefacto transitivo en su venv) — el usuario confirmó que ahí falla
+> y en `apps/core` funciona. El TUI se lanza con `jarvis-tui`; la CLI con `jarvis` desde core.
+
 ```bash
 pkill -f jarvis-tui
-cd apps/tui && uv run jarvis-tui            # o JARVIS_LOG_LEVEL=DEBUG uv run jarvis-tui
+cd apps/tui && uv run jarvis-tui            # TUI: o JARVIS_LOG_LEVEL=DEBUG uv run jarvis-tui
 # "envíame un correo de prueba a mí mismo" → debería salir compuerta gmail_send → y → envía
-# Alternativa que YA funciona (verificada):
+
+# Alternativa CLI que YA funciona (verificada) — SIEMPRE desde apps/core:
 cd apps/core && echo y | uv run jarvis "envíame un correo de prueba a mí mismo"
 ```
 
