@@ -551,6 +551,10 @@ class JarvisApp(App[None]):
                 FileReadTool,
                 FileWriteTool,
                 GetTimeTool,
+                GmailDraftTool,
+                GmailReadTool,
+                GmailSearchTool,
+                GmailSendTool,
                 KnowledgeSearchTool,
                 ListCodingBackendsTool,
                 RecallTool,
@@ -650,6 +654,17 @@ class JarvisApp(App[None]):
             )
             dispatcher.register(CalendarListEventsTool(_cal))
             dispatcher.register(CalendarCreateEventTool(_cal))
+            # Gmail (3d.2) — local-access tools; email content is untrusted.
+            from jarvis_core.integrations.google.gmail import GmailClient
+
+            _gmail = GmailClient(
+                credentials_path=settings.google_credentials_path,
+                token_path=settings.google_token_path,
+            )
+            dispatcher.register(GmailSearchTool(_gmail))
+            dispatcher.register(GmailReadTool(_gmail))
+            dispatcher.register(GmailDraftTool(_gmail))
+            dispatcher.register(GmailSendTool(_gmail))
 
             self._orch = Orchestrator(
                 memory=memory,

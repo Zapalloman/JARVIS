@@ -22,6 +22,12 @@ from jarvis_core.tools.builtins.google_calendar import (
     CalendarCreateEventTool,
     CalendarListEventsTool,
 )
+from jarvis_core.tools.builtins.google_gmail import (
+    GmailDraftTool,
+    GmailReadTool,
+    GmailSearchTool,
+    GmailSendTool,
+)
 from jarvis_core.tools.builtins.knowledge_search import KnowledgeSearchTool
 from jarvis_core.tools.builtins.recall import RecallTool
 from jarvis_core.tools.builtins.shell import ShellRunTool
@@ -43,6 +49,10 @@ __all__ = [
     "FileReadTool",
     "FileWriteTool",
     "GetTimeTool",
+    "GmailDraftTool",
+    "GmailReadTool",
+    "GmailSearchTool",
+    "GmailSendTool",
     "KnowledgeSearchTool",
     "ListCodingBackendsTool",
     "RecallTool",

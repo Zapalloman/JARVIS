@@ -16,10 +16,17 @@ import importlib
 from pathlib import Path
 from typing import Any
 
-# Scopes requested during the consent flow. Calendar events (read + write)
-# for phase 3d.1; Gmail/Drive scopes get appended as those sub-phases land.
-# Changing this list invalidates the saved token — the user re-runs google-auth.
-DEFAULT_SCOPES: tuple[str, ...] = ("https://www.googleapis.com/auth/calendar.events",)
+# Scopes requested during the consent flow. Drive scopes get appended when 3d.3
+# lands. Changing this list invalidates the saved token — the user re-runs
+# google-auth. Gmail uses the *minimal* set that still covers the 4 tools:
+# `gmail.readonly` (search/read) + `gmail.compose` (create drafts AND send —
+# compose subsumes gmail.send, so we don't request send separately). Neither
+# grants permanent delete or label/settings access.
+DEFAULT_SCOPES: tuple[str, ...] = (
+    "https://www.googleapis.com/auth/calendar.events",
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/gmail.compose",
+)
 
 
 class GoogleAuthError(RuntimeError):

@@ -71,6 +71,10 @@ from jarvis_core.tools.builtins import (
     FileReadTool,
     FileWriteTool,
     GetTimeTool,
+    GmailDraftTool,
+    GmailReadTool,
+    GmailSearchTool,
+    GmailSendTool,
     KnowledgeSearchTool,
     ListCodingBackendsTool,
     RecallTool,
@@ -196,6 +200,17 @@ def _build_dispatcher(confirm_provider: ConfirmationProvider | None) -> ToolDisp
     )
     d.register(CalendarListEventsTool(cal))
     d.register(CalendarCreateEventTool(cal))
+    # Gmail (3d.2). Same OAuth foundation; email bodies are untrusted content.
+    from jarvis_core.integrations.google.gmail import GmailClient
+
+    gmail = GmailClient(
+        credentials_path=settings.google_credentials_path,
+        token_path=settings.google_token_path,
+    )
+    d.register(GmailSearchTool(gmail))
+    d.register(GmailReadTool(gmail))
+    d.register(GmailDraftTool(gmail))
+    d.register(GmailSendTool(gmail))
     return d
 
 
