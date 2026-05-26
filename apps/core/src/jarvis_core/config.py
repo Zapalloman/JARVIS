@@ -89,6 +89,17 @@ class Settings(BaseSettings):
         description="Path to the encrypted voiceprint file.",
     )
 
+    # ── Owner identity ─────────────────────────────────────────────
+    owner_email: str | None = Field(
+        default=None,
+        validation_alias="JARVIS_OWNER_EMAIL",
+        description=(
+            "The owner's own email. Injected into the persona so requests like "
+            '"envíame a mí mismo" resolve to a real address instead of a placeholder. '
+            "Edit it in .env."
+        ),
+    )
+
     # ── Google integration (Calendar/Gmail/Drive) ─────────────────────
     google_credentials_path: Path = Field(
         default=REPO_ROOT / "secrets" / "google_credentials.json",
