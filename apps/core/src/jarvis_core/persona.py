@@ -116,6 +116,7 @@ class PersonaContext:
     timezone: str | None = None
     tools: Sequence[Tool[_Any, _Any]] = ()
     recent_turns: Sequence[tuple[str, str]] = ()  # (role, text), oldest-first
+    owner_email: str | None = None  # so "envíame a mí mismo" resolves to a real address
 
 
 CHAT_ONLY_GUIDANCE = """\
@@ -175,6 +176,13 @@ def _format_current_context(ctx: PersonaContext) -> str:
             lines.append(f"- Zona horaria solicitada inválida: {ctx.timezone}")
     else:
         lines.append(f"- Hora UTC: {utc_iso}")
+
+    if ctx.owner_email:
+        lines.append(
+            f"- Correo del señor: {ctx.owner_email}. Úsalo como destinatario cuando "
+            'pida enviarse/escribirse a sí mismo ("a mí mismo", "mi correo"). '
+            "Nunca uses un placeholder como destinatario."
+        )
 
     if ctx.tools:
         tool_lines = [f"  - {t.name} ({t.sensitivity}): {t.description}" for t in ctx.tools]

@@ -54,6 +54,19 @@ def test_includes_utc_time() -> None:
     assert "2026-05-07T12:30:00+00:00" in prompt
 
 
+def test_owner_email_injected_when_present() -> None:
+    when = datetime(2026, 5, 7, 12, 0, tzinfo=UTC)
+    ctx = PersonaContext(now_utc=when, owner_email="me@example.com")
+    prompt = assemble_system_prompt(ctx)
+    assert "Correo del señor: me@example.com" in prompt
+    assert "placeholder" in prompt
+
+
+def test_owner_email_absent_by_default() -> None:
+    ctx = PersonaContext(now_utc=datetime(2026, 5, 7, 12, 0, tzinfo=UTC))
+    assert "Correo del señor" not in assemble_system_prompt(ctx)
+
+
 def test_includes_local_time_when_zone_provided() -> None:
     when = datetime(2026, 5, 7, 12, 0, tzinfo=UTC)
     ctx = PersonaContext(now_utc=when, timezone="America/Santiago")

@@ -121,6 +121,7 @@ class Orchestrator:
         router: Router,
         dispatcher: ToolDispatcher,
         timezone: str | None = None,
+        owner_email: str | None = None,
         max_context_turns: int = 20,
         max_tool_rounds: int = 5,
     ) -> None:
@@ -128,6 +129,7 @@ class Orchestrator:
         self._router = router
         self._dispatcher = dispatcher
         self._timezone = timezone
+        self._owner_email = owner_email
         self._max_context_turns = max_context_turns
         self._max_tool_rounds = max_tool_rounds
 
@@ -175,6 +177,7 @@ class Orchestrator:
             timezone=self._timezone,
             tools=self._dispatcher.list_tools(),
             recent_turns=[(turn.role, plain) for turn, plain in prior],
+            owner_email=self._owner_email,
         )
         system_prompt = assemble_system_prompt(persona_ctx)
 
@@ -333,6 +336,7 @@ class Orchestrator:
             timezone=self._timezone,
             tools=tool_list,
             recent_turns=[(turn.role, plain) for turn, plain in prior],
+            owner_email=self._owner_email,
         )
         system_prompt = assemble_system_prompt(persona_ctx)
 

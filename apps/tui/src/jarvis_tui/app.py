@@ -684,6 +684,7 @@ class JarvisApp(App[None]):
                 router=router,
                 dispatcher=dispatcher,
                 timezone=self._timezone,
+                owner_email=settings.owner_email,
             )
             self._session_id = None
             log.push("sistema iniciado", highlight=True)

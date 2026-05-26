@@ -346,6 +346,7 @@ async def _run(
         router=router,
         dispatcher=dispatcher,
         timezone=timezone,
+        owner_email=settings.owner_email,
     )
 
     try:
