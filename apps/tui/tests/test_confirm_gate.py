@@ -63,8 +63,13 @@ async def test_yes_resolves_true_and_is_consumed() -> None:
     assert fut.result() is True
 
 
-@pytest.mark.parametrize("token", ["y", "yes", "ok", "dale", "confirmo"])
+@pytest.mark.parametrize(
+    "token",
+    ["y", "yes", "ok", "dale", "confirmo", "Sí.", "sí, claro", "sí señor", "dale, envíalo"],
+)
 async def test_various_yes_tokens(token: str) -> None:
+    # Word-membership matching: spoken/STT answers with punctuation or extra
+    # words must still resolve True.
     fut: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
     assert _consume(_Fake(fut), token) is True
     assert fut.result() is True

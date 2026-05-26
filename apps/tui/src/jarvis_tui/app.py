@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any, ClassVar
@@ -819,17 +820,20 @@ class JarvisApp(App[None]):
         pending = self._confirm_pending
         if pending is None or pending.done():
             return False
-        t = text.strip().lower()
-        if t in self._CONFIRM_YES:
-            pending.set_result(True)
-        elif t in self._CONFIRM_NO:
+        # Match on word membership (not exact string) so spoken/STT answers like
+        # "Sí.", "sí, claro", "sí señor", "dale envíalo" still resolve. NO wins
+        # ties ("no, mejor no"). Anything without a yes/no token is swallowed.
+        words = set(re.findall(r"\w+", text.lower()))
+        if words & self._CONFIRM_NO:
             pending.set_result(False)
             self.query_one("#conversation", ConversationPane).add_system_message(
                 "Ejecución cancelada."
             )
+        elif words & self._CONFIRM_YES:
+            pending.set_result(True)
         else:
             self.query_one("#log-drawer", LogDrawer).push(
-                f"confirmación pendiente: responde y/n (ignoré {text[:30]!r})"
+                f"confirmación pendiente: responde sí/no (ignoré {text[:30]!r})"
             )
         return True
 
