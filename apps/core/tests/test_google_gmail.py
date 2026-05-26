@@ -15,6 +15,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from jarvis_core.integrations.google.auth import GoogleAuthError, execute_request
 from jarvis_core.integrations.google.gmail import GmailClient
 from jarvis_core.tools.base import ToolContext, ToolError
 from jarvis_core.tools.builtins import (
@@ -202,6 +203,35 @@ def test_tool_sensitivities() -> None:
     assert GmailReadTool.sensitivity == "safe"
     assert GmailDraftTool.sensitivity == "confirm"
     assert GmailSendTool.sensitivity == "dangerous"
+
+
+def test_execute_request_translates_api_not_enabled() -> None:
+    """A 403 accessNotConfigured (API disabled in the GCP project) must become a
+    GoogleAuthError telling the user to enable the API — not a raw HttpError."""
+    from googleapiclient.errors import HttpError
+
+    class _Resp:
+        status = 403
+        reason = "Forbidden"
+
+    content = b'{"error": {"message": "API has not been used in project 1: accessNotConfigured"}}'
+    err = HttpError(_Resp(), content)
+
+    class _Req:
+        def execute(self) -> None:
+            raise err
+
+    with pytest.raises(GoogleAuthError, match="habilitada"):
+        execute_request(_Req())
+
+
+def test_execute_request_passes_through_non_google_errors() -> None:
+    class _Req:
+        def execute(self) -> None:
+            raise ValueError("boom")
+
+    with pytest.raises(ValueError, match="boom"):
+        execute_request(_Req())
 
 
 @pytest.mark.asyncio

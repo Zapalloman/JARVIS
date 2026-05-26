@@ -108,6 +108,52 @@ def run_oauth_flow(
     token_path.write_text(creds.to_json(), encoding="utf-8")
 
 
+def _humanize_google_error(exc: Exception) -> str | None:
+    """Map a googleapiclient ``HttpError`` to a user-facing fix message.
+
+    Returns ``None`` when ``exc`` isn't a recognised Google API error, so the
+    caller can re-raise it untouched.
+    """
+    try:
+        from googleapiclient.errors import HttpError
+    except ImportError:  # pragma: no cover - extra-less env
+        return None
+    if not isinstance(exc, HttpError):
+        return None
+    detail = str(exc)
+    if "accessNotConfigured" in detail or "has not been used in project" in detail:
+        return (
+            "La API de Google necesaria no está habilitada en tu proyecto de Google Cloud. "
+            "Actívala en console.cloud.google.com (APIs & Services → Library → habilita "
+            "Gmail API y/o Calendar API) y reintenta en 1-2 minutos."
+        )
+    status = getattr(getattr(exc, "resp", None), "status", None)
+    if status == 401:
+        return "El token de Google expiró o fue revocado. Re-ejecuta `jarvis google-auth`."
+    if status == 403:
+        return f"Google rechazó la operación (403). Revisa permisos/scopes. Detalle: {detail}"
+    return f"Error de la API de Google: {detail}"
+
+
+def execute_request(request: Any) -> Any:
+    """Run a googleapiclient request, surfacing API errors as ``GoogleAuthError``.
+
+    Converts ``HttpError`` (e.g. API-not-enabled, expired token) into a clear,
+    actionable message; the tools already translate ``GoogleAuthError`` into a
+    ``ToolError``, so this gives the model/user a legible fix instead of a raw
+    HTTP stack trace (or a hallucinated success).
+    """
+    try:
+        return request.execute()
+    except GoogleAuthError:
+        raise
+    except Exception as exc:
+        msg = _humanize_google_error(exc)
+        if msg is not None:
+            raise GoogleAuthError(msg) from exc
+        raise
+
+
 def build_service(api_name: str, version: str, creds: Any) -> Any:
     """Build an authorised googleapiclient service (e.g. ('calendar','v3'))."""
     try:

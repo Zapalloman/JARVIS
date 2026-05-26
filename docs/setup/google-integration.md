@@ -77,6 +77,12 @@ label or settings access is requested.
 
 ## Troubleshooting
 
+- **`403 ... API has not been used in project … accessNotConfigured`** — the
+  OAuth consent worked but the **API itself is disabled** in your Google Cloud
+  project. Enabling an API and granting its scope are *two separate steps*. Fix:
+  APIs & Services → **Library** → enable **Gmail API** (and/or **Google Calendar
+  API**) → wait 1-2 min → retry. (Jarvis surfaces this as a clear "habilita la
+  API" message rather than a raw stack trace.)
 - **`Error 403: access_denied` / "Jarvis has not completed the Google
   verification process"** — your app is in *testing* mode and the Google
   account you're authorizing with isn't an approved tester. Fix: OAuth consent
