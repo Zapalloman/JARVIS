@@ -258,6 +258,46 @@ async def test_rule_classifier_static_no_realtime(phrase: str) -> None:
     assert result.needs_realtime is False, f"expected needs_realtime=False for {phrase!r}"
 
 
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        # Conjugations / clitics the exact-verb match used to miss
+        "envíame un correo de prueba a mí mismo",
+        "quiero que envíes un correo de prueba",
+        "escríbeme un correo de prueba",
+        "envia un correo de prueba",  # no accent
+        "agéndame dentista mañana a las 3",
+        # Productivity nouns alone are enough (any verb form)
+        "agrega un evento al calendario el lunes",
+        "lee el último correo",
+        "revisa mi bandeja de entrada",
+    ],
+)
+async def test_rule_classifier_productivity_intent_routes_to_tools(phrase: str) -> None:
+    result = await RuleBasedClassifier().classify(phrase)
+    assert result.needs_action_tool is True, f"expected needs_action_tool=True for {phrase!r}"
+
+
+async def test_rule_classifier_mail_search_is_local_not_realtime() -> None:
+    # "busca mis correos" must reach the local gmail tools, never opencode realtime.
+    result = await RuleBasedClassifier().classify("busca mis correos del banco")
+    assert result.needs_action_tool is True
+    assert result.needs_realtime is False
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "tengo mucha envidia de mi vecino",  # 'envidia' must not match the 'envi' family
+        "qué opinas de la vida",
+        "hola cómo estás",
+    ],
+)
+async def test_rule_classifier_no_false_action_positives(phrase: str) -> None:
+    result = await RuleBasedClassifier().classify(phrase)
+    assert result.needs_action_tool is False, f"unexpected needs_action_tool=True for {phrase!r}"
+
+
 async def test_llm_classifier_parses_needs_realtime_true() -> None:
     provider = _StubProvider(
         content='{"difficulty": "standard", "sensitivity": "technical-public", '
