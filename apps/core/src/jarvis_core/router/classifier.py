@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Final, Literal, get_args
 
@@ -285,6 +286,72 @@ _ACTION_VERBS: Final[frozenset[str]] = frozenset(
     ]
 )
 
+# Productivity nouns: their mere presence means the turn is about the owner's
+# mail/calendar, which the *local* tools (gmail_*, calendar_*) serve — so expose
+# them to the model regardless of how the verb is conjugated. This is what makes
+# "envíame un correo", "busca mis correos", "léeme el correo" all reach the tool
+# loop despite clitics/conjugations the exact-verb match misses. Stored
+# accent-folded; matched against folded words. (Router v2 carry-over, landed early
+# because it blocked Gmail end-to-end — 2026-05-26.)
+_PRODUCTIVITY_NOUNS: Final[frozenset[str]] = frozenset(
+    [
+        "correo",
+        "correos",
+        "email",
+        "emails",
+        "mail",
+        "mails",
+        "bandeja",
+        "inbox",
+        "calendario",
+        "evento",
+        "eventos",
+        "agenda",
+        "reunion",
+        "reuniones",
+        "cita",
+        "citas",
+        "recordatorio",
+        "recordatorios",
+        "borrador",
+        "borradores",
+    ]
+)
+
+
+def _fold(text: str) -> str:
+    """Lowercase + strip accents so 'envía'/'envia'/'ENVÍA' all compare equal."""
+    return "".join(
+        c for c in unicodedata.normalize("NFD", text.lower()) if unicodedata.category(c) != "Mn"
+    )
+
+
+# Action verbs matched accent-insensitively (handles "envia" vs "envía"), plus
+# common imperative clitic/conjugation forms the exact set would miss.
+_ACTION_VERB_CLITICS: Final[frozenset[str]] = frozenset(
+    [
+        "enviame",
+        "envies",
+        "envien",
+        "enviar",
+        "mandame",
+        "mandar",
+        "escribeme",
+        "escribir",
+        "agendame",
+        "agendar",
+        "leeme",
+        "recuerdame",
+        "muestrame",
+        "guardame",
+        "creame",
+        "borrar",
+    ]
+)
+_ACTION_VERBS_FOLDED: Final[frozenset[str]] = (
+    frozenset(_fold(v) for v in _ACTION_VERBS) | _ACTION_VERB_CLITICS
+)
+
 # Conversation-only signals: if the message is purely one of these, tools are
 # unlikely even if an action keyword appears (e.g. "cómo estás buscando trabajo").
 _CHAT_ONLY_PHRASES: Final[frozenset[str]] = frozenset(
@@ -349,8 +416,16 @@ class RuleBasedClassifier:
         # must still classify normally.
         is_chat_only = words <= _CHAT_ONLY_PHRASES or len(words) <= 1
 
-        needs_realtime = (not is_chat_only) and bool(words & _REALTIME_KEYWORDS)
-        needs_action_tool = (not is_chat_only) and bool(words & _ACTION_VERBS)
+        folded = {_fold(w) for w in words}
+        productivity_hit = bool(folded & _PRODUCTIVITY_NOUNS)
+        action_verb_hit = bool(folded & _ACTION_VERBS_FOLDED)
+        # Mail/calendar intent is a *local* tool action — never delegate it to the
+        # opencode realtime path (it can't see the owner's account), so a
+        # productivity hit forces the action path and suppresses realtime.
+        needs_action_tool = (not is_chat_only) and (action_verb_hit or productivity_hit)
+        needs_realtime = (
+            (not is_chat_only) and bool(words & _REALTIME_KEYWORDS) and not productivity_hit
+        )
 
         # Multi-word personal patterns checked first (higher precision)
         for phrase in _PERSONAL_KEYWORDS:
