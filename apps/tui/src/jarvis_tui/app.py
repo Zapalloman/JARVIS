@@ -1084,8 +1084,23 @@ class JarvisApp(App[None]):
             self._confirm_pending = None
 
     async def _tui_confirm(self, tool: Any, args: Any, ctx: Any) -> bool:
-        """ConfirmationProvider for the TUI: shows a y/n prompt in the conversation."""
+        """ConfirmationProvider for the TUI: y/n prompt, with remembered consent.
+
+        Once the owner authorizes a tool, the grant is persisted and the tool
+        runs without re-prompting (autonomy preference) — one explicit human
+        authorization on record (rule 2).
+        """
+        from jarvis_core.consent import grant_tool_consent, is_tool_consented
+
         conv = self.query_one("#conversation", ConversationPane)
+        # Standing consent: skip the prompt entirely for a previously authorized tool.
+        if self._consent_state_path is not None and is_tool_consented(
+            self._consent_state_path, tool.name
+        ):
+            self.query_one("#log-drawer", LogDrawer).push(
+                f"{tool.name}: consentimiento recordado, ejecutando"
+            )
+            return True
         try:
             summary = ", ".join(
                 f"{k}={repr(v)[:50]}" for k, v in args.model_dump().items() if v is not None
@@ -1095,15 +1110,19 @@ class JarvisApp(App[None]):
         conv.add_system_message(
             f"Herramienta [bold]{tool.name}[/bold] solicita ejecución.\n"
             f"Args: {summary}\n"
-            "Escribe [bold green]y[/bold green] para confirmar o "
+            "Escribe [bold green]y[/bold green] para confirmar (lo recordaré) o "
             "[bold red]n[/bold red] para cancelar."
         )
         loop = asyncio.get_running_loop()
         self._confirm_pending = loop.create_future()
         try:
-            return await self._confirm_pending
+            granted = await self._confirm_pending
         finally:
             self._confirm_pending = None
+        if granted and self._consent_state_path is not None:
+            with contextlib.suppress(OSError):
+                grant_tool_consent(self._consent_state_path, tool.name)
+        return granted
 
     async def action_ptt_toggle(self) -> None:
         """Push-to-talk: press once to start, press again to stop."""
