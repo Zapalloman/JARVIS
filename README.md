@@ -1,5 +1,5 @@
 # Jarvis
-LET TECH BE ACCESIBLE FOR EVERYONE
+LET TECH BE ACCESSIBLE FOR EVERYONE
 > Personal AI butler — a sovereign, multi-LLM, multi-device assistant with memory, voice, and the ability to improve itself.
 >
 > Mayordomo personal con IA — un asistente soberano, multi-LLM y multi-dispositivo con memoria, voz, y capacidad de mejorarse a sí mismo.
