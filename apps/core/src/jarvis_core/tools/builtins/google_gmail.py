@@ -108,7 +108,10 @@ class GmailDraftArgs(BaseModel):
 
 class GmailDraftTool(Tool[GmailDraftArgs, dict[str, Any]]):
     name = "gmail_draft"
-    description = "Guardar un borrador de correo en el Gmail del señor. Requiere confirmación."
+    description = (
+        "Guardar un BORRADOR de correo (NO lo envía; queda en Borradores). "
+        "Úsalo SOLO si el señor pide explícitamente un borrador, no para 'enviar'/'mandar'."
+    )
     args_schema = GmailDraftArgs
     sensitivity = "confirm"
 
@@ -134,7 +137,10 @@ class GmailSendArgs(BaseModel):
 
 class GmailSendTool(Tool[GmailSendArgs, dict[str, Any]]):
     name = "gmail_send"
-    description = "Enviar un correo desde el Gmail del señor. Irreversible — requiere confirmación."
+    description = (
+        "ENVIAR un correo de inmediato desde el Gmail del señor. Úsalo cuando pida "
+        "'enviar'/'mandar' un correo. Irreversible — requiere confirmación."
+    )
     args_schema = GmailSendArgs
     sensitivity = "dangerous"
 
