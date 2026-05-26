@@ -375,7 +375,54 @@ action-verb phrasings ("lee/envía/crea borrador") and `--bridge`; full coverage
 
 **Commits:** `2f5e648`, `62a4a6d`, `0e25230`, `32c944c`.
 
-**Phase 3 exit:** Jarvis does the things — schedules, sends, reads, runs.
+### 3g — Execution modality routing (fast-API / supervised-browser / web) (L)
+
+**Goal (user-driven, 2026-05-26):** the *same* request space, but Jarvis picks *how* it acts based on
+intent + stakes, not just *which model*. Three modalities the user named:
+- **fast-api** — "agrégame un evento el día X" → direct dispatcher tool (`calendar_*`, `gmail_*`),
+  headless, instant, deterministic. The default whenever a first-class API tool exists.
+- **supervised-browser** — "entra a mi correo y envía algo importante" → Playwright in **headed
+  (visible) mode** so the user *watches* Jarvis operate the real web UI, pausing for confirmation at
+  the irreversible step. For high-stakes actions the user explicitly wants to oversee.
+- **web** — "búscame esta imagen en Google" → search/lookup via opencode delegation (3f) or
+  `browser_extract`, returning links/images rather than mutating anything.
+
+> This is an axis **orthogonal** to 5.0's difficulty→model tiers. 5.0 picks the *model*; 3g picks the
+> *executor modality*. They compose (a "heavy" supervised-browser task still uses the heavy model).
+
+**Deliverables:**
+- **Modality selector**: a function over `(intent, sensitivity, explicit_phrasing, has_api_tool)` →
+  `{fast_api | supervised_browser | web}`. Policy in `config/router.yaml` (`modality:` defaults per
+  intent), overridable by explicit user cues ("muéstrame", "en el navegador", "entra a mi correo",
+  "supervisado"). Default bias: prefer **fast-api** when an API tool covers the intent; use the
+  browser only when no API tool exists, the user asked to watch, or sensitivity demands oversight.
+- **Headed browser surfacing**: run Playwright with `headless=False` and bring the window forward;
+  v1 narrates each step into the TUI ("abriendo Gmail…", "redactando…", "esperando tu confirmación
+  para enviar"). v2 (optional) streams screenshots into the HUD next to the orb.
+- **Supervised gate**: the irreversible action (send, submit, pay) reuses the existing
+  `confirm`/`dangerous` consent gate — but in browser mode the confirmation is shown *with the
+  on-screen state* so the user approves what they can see.
+- **Fix KI-07** (browser session persistence) as part of this: a long-lived browser context so a
+  supervised flow survives across steps/turns (and login cookies persist).
+- **Owner identity**: a small prerequisite — Jarvis must know the owner's own email/handles so
+  "envíame a mí mismo" resolves (config `JARVIS_OWNER_EMAIL` and/or fetched once from the Gmail
+  profile, injected into the persona). Without it the model fills `to` with a placeholder (observed
+  2026-05-26).
+
+**Exit criteria (the three user cases, demoed live):**
+- "agéndame X el día Y" → event created via `calendar_create_event`, no browser, sub-second after
+  confirmation.
+- "entra a mi correo y envía un correo a Z" → a **visible** browser opens Gmail, composes, and pauses
+  for confirmation before sending; the user sees each step.
+- "búscame una imagen de X en Google" → returns real results/links, nothing mutated.
+- Modality is logged per turn (audit) alongside the model tier.
+
+**Depends on:** 3b (browser tools), 3d (API tools), 3f (opencode web). Robust intent detection
+benefits from **5.0 (Router v2)** — a v1 can ship on the rule classifier + explicit cues + sensitivity,
+accepting the known coverage gap, then tighten once 5.0 lands.
+
+**Phase 3 exit:** Jarvis does the things — schedules, sends, reads, runs — and, when it matters, lets
+you watch it work.
 
 ---
 
