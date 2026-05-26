@@ -140,3 +140,23 @@ async def test_tui_confirm_denies_on_typed_n() -> None:
         await pilot.press("enter")
         granted = await asyncio.wait_for(task, timeout=3)
         assert granted is False
+
+
+async def test_tui_confirm_remembers_grant_and_skips_prompt(tmp_path: Any) -> None:
+    """First grant is persisted; a second call to the same tool auto-confirms
+    without a prompt (no pending future)."""
+    app = JarvisApp()
+    async with app.run_test(headless=True) as pilot:
+        app._consent_state_path = tmp_path / "consent.json"
+        # First call: prompt, confirm with y → persisted.
+        task: asyncio.Task[bool] = asyncio.ensure_future(
+            app._tui_confirm(_ToolStub(), _Args(), None)
+        )
+        await pilot.pause()
+        await pilot.press("y")
+        await pilot.press("enter")
+        assert await asyncio.wait_for(task, timeout=3) is True
+        # Second call: remembered → returns True immediately, never sets a gate.
+        granted = await asyncio.wait_for(app._tui_confirm(_ToolStub(), _Args(), None), timeout=3)
+        assert granted is True
+        assert app._confirm_pending is None
