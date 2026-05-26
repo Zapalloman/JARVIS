@@ -81,16 +81,29 @@ Mismo síntoma; KI-09 es la versión actualizada con root cause concreto (stream
 **Root cause:** `_send_message` es `@work(exclusive=True)`. Mientras la compuerta esperaba la confirmación (worker bloqueado en `_confirm_pending`), el watcher de voz reenviaba **cualquier** transcript (ruido ambiente o el "sí" hablado) a `_send_message` → al ser *exclusive*, **cancelaba el worker bloqueado** → la confirmación moría y el tool nunca corría. Incluso el `y` tipeado fallaba porque el ruido ya había cancelado el worker (dejando `_confirm_pending=None`).
 **Fix shipped:** `_consume_for_pending_confirm()` — mientras hay una confirmación pendiente, **todo** input (tecla o voz) lo consume la compuerta y nunca arranca un worker nuevo. Solo un sí/no claro la resuelve; lo ambiguo se ignora (loggeado). Cableado en `handle_submit` y en `_run_voice_watcher`. Ahora el "sí" hablado también confirma. Backend de envío verificado independientemente (GmailClient envió un correo real id `19e631fb…`). 10 tests nuevos.
 
-### KI-17 — TUI: "No puedo enviar correos" sin compuerta (envío no ocurre) 🔴 ABIERTO
-**Síntoma (2026-05-26):** en el TUI, "envíame un correo a mí mismo" → Jarvis responde "No puedo enviar correos sin la configuración adecuada de Google", **sin** compuerta de confirmación y sin enviar.
-**Descartado con evidencia:** token OK, Gmail API habilitada, backend envía (id `19e631fb…`), compuerta funciona (pilot tests verdes), clasificador rutea a tools. El **CLI sí envía** (`echo y | uv run jarvis "envíame un correo…"` → "Se ha enviado"). **Nota:** ese comando se corre **desde `apps/core`** (ahí vive el script `jarvis`); desde `apps/tui` no es fiable — `apps/tui` solo define `jarvis-tui`.
-**Hipótesis:** (1) proceso del TUI no reiniciado (código viejo) — verificar con `pkill -f jarvis-tui` PRIMERO; (2) Scout no llama la tool en el path streaming y alucina un refusal (KI-12); (3) `gmail_draft` en vez de `gmail_send` → borradores que no llegan (mitigado en `bf0ad3d`).
-**Plan:** correr TUI con `JARVIS_LOG_LEVEL=DEBUG`, leer logs de `begin_stream`/`_run_tool_loop` (¿`needs_action_tool`? ¿`tool_calls` en round 1?). Detalle completo + pasos en `docs/sessions/2026-05-26-gmail-send-debug.md`.
+### ~~KI-17 — TUI: "No puedo enviar correos" sin compuerta (envío no ocurre)~~ ✅ RESUELTO (2026-05-26)
+**Síntoma (2026-05-26):** en el TUI, "envíame un correo a mí mismo" → Jarvis respondía "No puedo enviar correos sin la configuración adecuada de Google", **sin** compuerta de confirmación y sin enviar.
+**Root cause real: el venv de `apps/tui` no tenía el extra `google`** de `jarvis-core`. Las deps de Google (`google-api-python-client`, `google-auth`, `google-auth-oauthlib`) están declaradas como `optional-dependencies` en `apps/core`; `apps/tui` dependía de `jarvis-core` **sin** el extra, así que su venv no las instalaba. El CLI funcionaba porque corre desde el venv de `apps/core` (que sí trae el extra).
+**Cadena del bug (de los logs `/tmp/jarvis-tui.log`):** el clasificador **sí** rutea a tools (`stream action turn`), Scout **sí** llama `gmail_send` en round 1 (`tool_calls=1`), pero la ejecución lanza `GoogleAuthError: "Falta la dependencia de Google…"` → `ToolError` → `_execute_tool_call` devuelve `"error: …"` → en round 2 Scout reacciona al error rehusando ("no puedo enviar correos directamente"). No salió compuerta porque `gmail_send` ya tenía **consentimiento recordado** (`data/consent.json`) → `_tui_confirm` auto-aprueba sin prompt → ejecuta → error (15 ms, sin intervención humana).
+**Fix shipped:** `apps/tui/pyproject.toml` ahora depende de `jarvis-core[google]`; `uv sync` instala las deps en el venv del TUI. Verificado: `GmailClient.send_message` desde el venv de `apps/tui` envía un correo real (id `19e6641c…`).
+**Fix secundario (diagnóstico):** `jarvis_tui.main._configure_logging` forzaba `root.setLevel(INFO)` e **ignoraba** `JARVIS_LOG_LEVEL` — por eso el `_log.debug("tool … raised")` de `_execute_tool_call` quedaba silenciado y el error de la tool no aparecía en el log. Ahora respeta `JARVIS_LOG_LEVEL` (default INFO).
+**Lección:** la hipótesis inicial "proceso viejo" era falsa; el log mostró que la tool **sí** se llamaba. La evidencia (log → `gmail_send` llamado; envío directo desde el venv del TUI → `GoogleAuthError`) apuntó al venv sin el extra. Root-cause-first: leer el log antes de concluir.
+**Descartado previamente con evidencia:** token OK, Gmail API habilitada, backend envía, compuerta funciona (pilot tests verdes), clasificador rutea a tools, CLI envía.
 
 ### KI-11 — Ambient stream STT sin language hint 🟡
 **Detalle:** `apps/host-client/src/jarvis_host/ambient/transcript_stream.py:139` llama `self._stt.transcribe(wav)` sin idioma. Whisper autodetect funciona bien para audios largos (modo meeting) pero podría alucinar en silencios.
 **Update 2026-05-24:** el path de **requests** (no ambient) ahora usa Groq large-v3 con `JARVIS_STT_LANGUAGE=` vacío → auto-detect bilingüe fiable. El ambient stream sigue con su propio path; revalidar si hay transcripciones extrañas en sesiones ambient (y considerar moverlo también a Groq).
 **Prioridad:** Baja.
+
+### KI-18 — `recall` no recupera bien la memoria 🟡 ABIERTO
+**Síntoma (2026-05-26, reportado por el usuario):** al pedir recordar cosas, el `recall`/memoria no trae lo esperado de forma fiable. Falta optimizar la recuperación.
+**Sospechas a investigar:** embeddings (`StubEmbedder` vs `make_embedder` real en la ruta del TUI), `top_k`/umbral de similitud, qué turnos se indexan vs se consultan, y si el slice de contexto compite con la búsqueda semántica.
+**Prioridad:** Media. Pendiente de fase propia (no bloquea 3d.3).
+
+### KI-19 — STT escribe mal el cuerpo de algunos correos 🟡 ABIERTO
+**Síntoma (2026-05-26, reportado por el usuario):** al dictar un correo por voz, el cuerpo sale con errores de transcripción. Es principalmente calidad de STT, no del path de envío (que ya funciona, ver KI-17).
+**Relación:** [[KI-11]] (STT language hint en ambient). Considerar revisar el path de requests con Groq large-v3 y/o un paso de limpieza/confirmación del borrador antes de enviar.
+**Prioridad:** Baja-Media. Pendiente.
 
 ---
 
