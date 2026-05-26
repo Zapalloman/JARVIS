@@ -22,6 +22,10 @@ from jarvis_core.tools.builtins.google_calendar import (
     CalendarCreateEventTool,
     CalendarListEventsTool,
 )
+from jarvis_core.tools.builtins.google_drive import (
+    DriveReadTool,
+    DriveSearchTool,
+)
 from jarvis_core.tools.builtins.google_gmail import (
     GmailDraftTool,
     GmailReadTool,
@@ -46,6 +50,8 @@ __all__ = [
     "CodeRunTool",
     "CodingAgentStatusTool",
     "CodingAgentTool",
+    "DriveReadTool",
+    "DriveSearchTool",
     "FileReadTool",
     "FileWriteTool",
     "GetTimeTool",

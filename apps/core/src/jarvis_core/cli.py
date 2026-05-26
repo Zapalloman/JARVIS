@@ -68,6 +68,8 @@ from jarvis_core.tools.builtins import (
     CodeRunTool,
     CodingAgentStatusTool,
     CodingAgentTool,
+    DriveReadTool,
+    DriveSearchTool,
     FileReadTool,
     FileWriteTool,
     GetTimeTool,
@@ -211,6 +213,15 @@ def _build_dispatcher(confirm_provider: ConfirmationProvider | None) -> ToolDisp
     d.register(GmailReadTool(gmail))
     d.register(GmailDraftTool(gmail))
     d.register(GmailSendTool(gmail))
+    # Drive (3d.3). Read-only; file names/contents are untrusted content.
+    from jarvis_core.integrations.google.drive import DriveClient
+
+    drive = DriveClient(
+        credentials_path=settings.google_credentials_path,
+        token_path=settings.google_token_path,
+    )
+    d.register(DriveSearchTool(drive))
+    d.register(DriveReadTool(drive))
     return d
 
 

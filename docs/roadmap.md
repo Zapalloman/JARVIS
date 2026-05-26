@@ -337,8 +337,13 @@ natural productivity phrasings ("busca mis correos", "lista mis eventos") to the
 tool loop — same gap that already affected Calendar (3d.1). Tools are reachable via
 action-verb phrasings ("lee/envía/crea borrador") and `--bridge`; full coverage is Phase 5.
 
-#### 3d.3 — Drive (M)
-`drive_search`/`drive_read`.
+#### 3d.3 — Drive (M) ✅ (done 2026-05-26)
+`drive_search`/`drive_read`, read-only (`drive.readonly` scope). `DriveClient` mirrors
+`GmailClient` (injectable service, lazy build, `execute_request`). `drive_read` exports
+Google Docs/Sheets/Slides to text/CSV, returns text/* files inline (truncated to 20k chars),
+and metadata-only for binaries (PDF/images). Both tools `safe`; names + content wrapped in
+`<untrusted>`. Classifier gained Drive productivity nouns (drive/archivo/documento/carpeta…).
+Registered in CLI + TUI. 12 tests. ⚠️ Scope change requires `jarvis google-auth` re-run.
 
 ### 3e — Personal knowledge ingest (M) ✅ (done 2026-05-10)
 `jarvis ingest <path>`: walks .txt/.md/.pdf, chunks text, stores in `KnowledgeStore` (separate LanceDB table).

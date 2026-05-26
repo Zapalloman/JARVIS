@@ -315,6 +315,13 @@ _PRODUCTIVITY_NOUNS: Final[frozenset[str]] = frozenset(
         "recordatorios",
         "borrador",
         "borradores",
+        "drive",
+        "archivo",
+        "archivos",
+        "documento",
+        "documentos",
+        "carpeta",
+        "carpetas",
     ]
 )
 

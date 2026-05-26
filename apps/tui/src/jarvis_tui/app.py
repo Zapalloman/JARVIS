@@ -554,6 +554,8 @@ class JarvisApp(App[None]):
                 CalendarListEventsTool,
                 CodingAgentStatusTool,
                 CodingAgentTool,
+                DriveReadTool,
+                DriveSearchTool,
                 FileReadTool,
                 FileWriteTool,
                 GetTimeTool,
@@ -679,6 +681,15 @@ class JarvisApp(App[None]):
             dispatcher.register(GmailReadTool(_gmail))
             dispatcher.register(GmailDraftTool(_gmail))
             dispatcher.register(GmailSendTool(_gmail))
+            # Drive (3d.3) — read-only; file names/contents are untrusted.
+            from jarvis_core.integrations.google.drive import DriveClient
+
+            _drive = DriveClient(
+                credentials_path=settings.google_credentials_path,
+                token_path=settings.google_token_path,
+            )
+            dispatcher.register(DriveSearchTool(_drive))
+            dispatcher.register(DriveReadTool(_drive))
 
             self._orch = Orchestrator(
                 memory=memory,
