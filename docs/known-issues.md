@@ -72,6 +72,10 @@ Mismo síntoma; KI-09 es la versión actualizada con root cause concreto (stream
 2. `transcript_filter.is_low_confidence()` (gate genérico, solo atrapa silencio puro) + deny-list extendido.
 3. **El fix real: `JARVIS_STT_BACKEND=groq`** → whisper-large-v3-turbo en la nube. Alucinaciones desaparecen, calidad sube, bilingüe funciona. Verificado live por el usuario 2026-05-24.
 
+### ~~KI-15 — TUI no podía conceder consentimiento de routing (personal-sensitive → nube)~~ ✅ RESUELTO (2026-05-26)
+**Síntoma:** en el TUI, cualquier consulta `personal-sensitive` (ej. "envíame un correo a **mi** correo") con `JARVIS_STRICT_LOCAL_FOR_PERSONAL=false` reventaba con `error: consent required to route to groq-fast for personal-sensitive`. El TUI pasaba `consent_granted=False` hardcodeado y no tenía UI para concederlo.
+**Fix shipped:** consentimiento persistido (ADR 0004 + preferencia de autonomía). `jarvis_core/consent.py` + settings `consent_personal_cloud` / `consent_state_path` (default `data/consent.json`, gitignored). El TUI captura `ConsentRequiredError` en `begin_stream`, pregunta y/n **una sola vez** reusando `_confirm_pending`, **recuerda** el grant en disco y reintenta — turnos siguientes y reinicios rutean sin re-preguntar. El CLI también lee el grant persistido (autónomo sin `--consent`). `begin_stream` ahora persiste el turno del usuario *después* del gate de consent (sin doble-persist al reintentar).
+
 ### KI-11 — Ambient stream STT sin language hint 🟡
 **Detalle:** `apps/host-client/src/jarvis_host/ambient/transcript_stream.py:139` llama `self._stt.transcribe(wav)` sin idioma. Whisper autodetect funciona bien para audios largos (modo meeting) pero podría alucinar en silencios.
 **Update 2026-05-24:** el path de **requests** (no ambient) ahora usa Groq large-v3 con `JARVIS_STT_LANGUAGE=` vacío → auto-detect bilingüe fiable. El ambient stream sigue con su propio path; revalidar si hay transcripciones extrañas en sesiones ambient (y considerar moverlo también a Groq).

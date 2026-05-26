@@ -478,6 +478,11 @@ class JarvisApp(App[None]):
         self._ptt_active: bool = False
         self._voice_watcher_task: asyncio.Task[None] | None = None
         self._confirm_pending: asyncio.Future[bool] | None = None
+        # Routing consent (cloud egress of personal-sensitive data, ADR 0004).
+        # Asked once interactively, then remembered on disk so Jarvis stays
+        # autonomous. Effective value computed at boot from setting OR disk.
+        self._consent_personal_cloud: bool = False
+        self._consent_state_path: Path | None = None
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
@@ -626,6 +631,14 @@ class JarvisApp(App[None]):
                 matrix=matrix,
                 strict_local_for_personal=settings.strict_local_for_personal,
                 audit_sink=audit_sink,
+            )
+            # Routing consent: pre-granted via setting OR a remembered one-time
+            # interactive grant on disk (ADR 0004 + autonomy preference).
+            from jarvis_core.consent import is_personal_cloud_consented
+
+            self._consent_state_path = settings.consent_state_path
+            self._consent_personal_cloud = settings.consent_personal_cloud or (
+                is_personal_cloud_consented(settings.consent_state_path)
             )
             allowed = {a.strip().lower() for a in settings.allowed_apps.split(",") if a.strip()}
             knowledge_store = KnowledgeStore(
@@ -845,12 +858,12 @@ class JarvisApp(App[None]):
             tts_task = asyncio.ensure_future(self._voice.speak_sentences(tts_queue))
 
         try:
-            # begin_stream() resolves session + routes before first token.
-            handle = await self._orch.begin_stream(
-                text,
-                session_id=self._session_id,
-                consent_granted=False,
-            )
+            # begin_stream() resolves session + routes before first token. If
+            # the route needs cloud-consent for personal-sensitive data and we
+            # don't have it yet, ask once, remember it, and retry.
+            handle = await self._begin_stream_with_consent(text, conv, thinking)
+            if handle is None:  # consent denied → turn cancelled
+                return
             self._session_id = handle.session_id
 
             thinking.hide()
@@ -983,6 +996,56 @@ class JarvisApp(App[None]):
             self._boot_voice(continuous=True)
 
     # ── Tool confirmation provider ──────────────────────────────────
+
+    async def _begin_stream_with_consent(
+        self, text: str, conv: ConversationPane, thinking: ThinkingWidget
+    ) -> Any:
+        """begin_stream, asking once for cloud-routing consent if required.
+
+        Returns the StreamHandle, or ``None`` if the owner denied consent. On a
+        grant the decision is remembered on disk so we never ask again (ADR 0004
+        consent + the autonomy preference).
+        """
+        from jarvis_core.router.router import ConsentRequiredError
+
+        assert self._orch is not None
+        try:
+            return await self._orch.begin_stream(
+                text, session_id=self._session_id, consent_granted=self._consent_personal_cloud
+            )
+        except ConsentRequiredError as exc:
+            thinking.hide()
+            if not await self._ask_routing_consent(exc, conv):
+                conv.add_system_message("Ruta cancelada (sin consentimiento).")
+                return None
+            self._consent_personal_cloud = True
+            if self._consent_state_path is not None:
+                from jarvis_core.consent import grant_personal_cloud_consent
+
+                with contextlib.suppress(OSError):
+                    grant_personal_cloud_consent(self._consent_state_path)
+            thinking.show()
+            return await self._orch.begin_stream(
+                text, session_id=self._session_id, consent_granted=True
+            )
+
+    async def _ask_routing_consent(self, exc: Any, conv: ConversationPane) -> bool:
+        """y/n gate for cloud egress of personal-sensitive data (reuses _confirm_pending)."""
+        provider = exc.decision.primary.provider_name
+        sensitivity = exc.decision.classification.sensitivity
+        conv.add_system_message(
+            f"Esta consulta es [bold]{sensitivity}[/bold] y se enrutaría a "
+            f"[bold]{provider}[/bold] (nube). Autorizar envía contenido personal a ese "
+            "proveedor; lo recordaré para no volver a preguntar.\n"
+            "Escribe [bold green]y[/bold green] para autorizar o "
+            "[bold red]n[/bold red] para cancelar."
+        )
+        loop = asyncio.get_running_loop()
+        self._confirm_pending = loop.create_future()
+        try:
+            return await self._confirm_pending
+        finally:
+            self._confirm_pending = None
 
     async def _tui_confirm(self, tool: Any, args: Any, ctx: Any) -> bool:
         """ConfirmationProvider for the TUI: shows a y/n prompt in the conversation."""

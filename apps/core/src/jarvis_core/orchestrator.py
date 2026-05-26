@@ -326,7 +326,6 @@ class Orchestrator:
 
         sid = await self.ensure_session(session_id)
         prior = await self._memory.get_context_slice(sid, max_turns=self._max_context_turns)
-        await self._memory.add_turn(session_id=sid, role="user", content=text)
 
         tool_list = self._dispatcher.list_tools()
         persona_ctx = PersonaContext(
@@ -342,10 +341,14 @@ class Orchestrator:
             messages.append(ChatMessage(role=turn.role, content=plain))  # type: ignore[arg-type]
         messages.append(ChatMessage(role="user", content=override.cleaned_text))
 
+        # Routing (and its consent gate) runs before persisting the user turn:
+        # a ConsentRequiredError here means the caller can prompt and retry
+        # without the turn being written twice.
         decision, choice = await self._router.classify_and_route(
             messages,
             consent_granted=consent_granted,
         )
+        await self._memory.add_turn(session_id=sid, role="user", content=text)
         provider = self._router.get_provider_for_choice(choice)
         stream_model = choice.model
 
