@@ -788,6 +788,11 @@ class JarvisApp(App[None]):
                     prefix = "❌" if kind == "error" else "⚠️"
                     self.query_one("#log-drawer", LogDrawer).push(f"{prefix} voz: {msg}")
                     continue
+                # If a confirmation is pending, a spoken "sí"/"no" answers it.
+                # Never start a new (exclusive) turn here — that would cancel the
+                # worker holding the gate open and silently drop the tool call.
+                if self._consume_for_pending_confirm(text):
+                    continue
                 self._send_message(text, _play_tts=True)
         except asyncio.CancelledError:
             _log.info("Voice watcher cancelled (voice stopped)")
@@ -796,18 +801,44 @@ class JarvisApp(App[None]):
 
     # ── Message sending ────────────────────────────────────────────
 
+    # Tokens that resolve a pending y/n gate (tool consent or routing consent).
+    _CONFIRM_YES = frozenset(
+        ["y", "yes", "sí", "si", "s", "ok", "dale", "acepto", "confirmar", "confirmo", "envíalo"]
+    )
+    _CONFIRM_NO = frozenset(["n", "no", "cancela", "cancelar", "cancélalo", "detente"])
+
+    def _consume_for_pending_confirm(self, text: str) -> bool:
+        """If a y/n confirmation is pending, consume this input for it.
+
+        Returns True when a confirmation is pending (so the caller must NOT start
+        a new turn). A clear yes/no resolves the gate; anything ambiguous is
+        swallowed and ignored — crucially, this stops a stray voice transcript
+        (ambient noise, or the user's spoken "sí") from spawning a new
+        `exclusive` worker that would cancel the one holding the gate open.
+        """
+        pending = self._confirm_pending
+        if pending is None or pending.done():
+            return False
+        t = text.strip().lower()
+        if t in self._CONFIRM_YES:
+            pending.set_result(True)
+        elif t in self._CONFIRM_NO:
+            pending.set_result(False)
+            self.query_one("#conversation", ConversationPane).add_system_message(
+                "Ejecución cancelada."
+            )
+        else:
+            self.query_one("#log-drawer", LogDrawer).push(
+                f"confirmación pendiente: responde y/n (ignoré {text[:30]!r})"
+            )
+        return True
+
     @on(Input.Submitted)
     async def handle_submit(self, event: Input.Submitted) -> None:
         text = event.value.strip()
         # Confirmation gate takes priority: y/n resolves a pending tool consent.
-        if self._confirm_pending is not None and not self._confirm_pending.done():
+        if self._consume_for_pending_confirm(text):
             event.input.clear()
-            granted = text.lower() in ("y", "yes", "sí", "si", "s")
-            self._confirm_pending.set_result(granted)
-            if not granted:
-                self.query_one("#conversation", ConversationPane).add_system_message(
-                    "Ejecución cancelada."
-                )
             return
         if not text or self._processing:
             return
