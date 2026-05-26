@@ -160,7 +160,8 @@ class DriveClient:
             result["content_truncated"] = len(text) >= _MAX_CONTENT_CHARS
         else:
             result["note"] = (
-                f"Tipo de archivo no textual ({mime}); solo se devuelven los metadatos. "
-                "Descarga binaria/extracción de PDF no soportada en modo solo lectura."
+                f"NO se pudo extraer el contenido: tipo de archivo no textual ({mime}); "
+                "solo metadatos. NO resumas ni inventes su contenido — informa al señor "
+                "que aún no puedes leer este tipo de archivo (PDF/binario)."
             )
         return result

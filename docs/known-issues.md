@@ -105,6 +105,21 @@ Mismo síntoma; KI-09 es la versión actualizada con root cause concreto (stream
 **Relación:** [[KI-11]] (STT language hint en ambient). Considerar revisar el path de requests con Groq large-v3 y/o un paso de limpieza/confirmación del borrador antes de enviar.
 **Prioridad:** Baja-Media. Pendiente.
 
+### KI-20 — Confirmaciones de seguimiento ("sí") pierden la intención de acción 🔴 ABIERTO
+**Síntoma (2026-05-26):** "resúmeme mi CV del drive" → Jarvis hace `drive_search`, encuentra el archivo y ofrece "¿Desea que lea su contenido?". El usuario responde **"si"** → Jarvis **alucina** el resumen sin leer el archivo.
+**Root cause (confirmado en `/tmp/jarvis-tui.log`):** el clasificador es *stateless por turno*. "si" (1 palabra) → `is_chat_only=True` → `needs_action_tool=False` → path de **chat puro sin tools**. Scout no llama `drive_read`; genera la respuesta desde el nombre del archivo que quedó en el historial → inventa el contenido. El log lo prueba: tras la respuesta del search NO hay "stream action turn" ni "tool-loop" para el turno "si", solo un POST a groq (chat_stream).
+**Clase:** es el hueco cross-cutting de routing conversacional ya anotado para **Router v2 (Phase 5.0)**: el clasificador no ve el contexto, así que una confirmación a una acción propuesta cae fuera del tool-loop.
+**Opciones de fix:** (a) que el orquestador detecte una acción propuesta pendiente + turno afirmativo y reentre al tool-loop; (b) Router v2 con clasificación consciente del contexto; (c) que el tool-loop ejecute la lectura en el mismo turno del search en vez de ofrecer y esperar "sí".
+**Mitigación shipped (2026-05-26):** regla anti-fabricación en la persona (`OPERATING_PRINCIPLES` + `CHAT_ONLY_GUIDANCE`): el modelo ya no inventa el contenido de un archivo/correo/documento que no leyó — dice "necesito leerlo primero" y guía al señor a pedir la lectura explícita. Verificado en vivo 3/3 con el caso del CV (antes: "empresa XXX"; ahora: "necesito leer el archivo para resumirlo"). NO resuelve el routing en sí (el "sí" sigue cayendo a chat puro), pero elimina el síntoma peligroso (alucinación) y reencauza al flujo de acción.
+**Prioridad:** el routing real sigue Alta → Router v2. El síntoma de alucinación: **mitigado**.
+
+### KI-21 — `drive_read` no extrae contenido de PDF/DOCX (solo metadata) 🟡 ABIERTO
+**Síntoma:** un CV típico es PDF o `.docx`. Por la decisión de 3d.3 (solo metadata para binarios; export solo para Google-native Docs/Sheets/Slides), `drive_read` de un PDF/DOCX devuelve `content=None` + nota → el modelo no tiene contenido y tiende a alucinar.
+**Decisión original (2026-05-26):** el usuario eligió "export texto + metadata, sin extracción de PDF" — esto es esa limitación, no un bug. Pero hace `drive_read` poco útil para el caso real más común (CVs, informes).
+**Opciones:** añadir extracción de texto para `.docx` (python-docx) y/o PDF (pypdf) al extra `google`; o documentar que solo soporta Docs nativos/texto.
+**Mitigación shipped (2026-05-26):** la nota de `drive_read` para binarios ahora es directiva ("NO resumas ni inventes su contenido — informa al señor que aún no puedes leer este tipo de archivo") + la regla anti-fabricación de [[KI-20]]. Así, ante un PDF/DOCX el modelo informa la limitación en vez de alucinar. La extracción real sigue pendiente.
+**Prioridad:** Media. Relacionado con [[KI-20]] (ambos rompieron el mismo flujo de "resume mi CV").
+
 ---
 
 ## Verificar antes de cada avance de fase

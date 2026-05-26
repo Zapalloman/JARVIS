@@ -136,6 +136,29 @@ def test_with_tools_uses_tool_use_guidance() -> None:
     assert "PROHIBIDO" not in prompt
 
 
+def test_anti_fabrication_rule_in_every_prompt() -> None:
+    """The model must never fabricate the contents of a file/email/document it
+    hasn't actually read — applies to BOTH tool and chat-only turns.
+
+    Regression for KI-20/KI-21 (2026-05-26): a bare "sí" confirmation routed to
+    the tool-less chat path, and Scout invented a CV summary ("empresa XXX")
+    from the filename in context instead of saying it hadn't read the file.
+    """
+    tool: Tool[Any, Any] = _FakeTool()
+    for ctx in (
+        PersonaContext(now_utc=datetime(2026, 5, 7, 12, 0, tzinfo=UTC)),  # chat-only
+        PersonaContext(now_utc=datetime(2026, 5, 7, 12, 0, tzinfo=UTC), tools=[tool]),
+    ):
+        prompt = assemble_system_prompt(ctx)
+        assert "NUNCA inventes el contenido" in prompt
+
+
+def test_chat_only_forbids_inventing_file_content() -> None:
+    ctx = PersonaContext(now_utc=datetime(2026, 5, 7, 12, 0, tzinfo=UTC))  # no tools
+    prompt = assemble_system_prompt(ctx)
+    assert "NO inventes su contenido" in prompt
+
+
 def test_recent_turns_count_is_surfaced() -> None:
     ctx = PersonaContext(
         now_utc=datetime(2026, 5, 7, 12, 0, tzinfo=UTC),
