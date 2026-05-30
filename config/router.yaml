@@ -58,3 +58,15 @@ matrix:
 # Kimi K2.6 via Moonshot direct: verified clean tool_calls (2026-05-20).
 # Falls back to kimi-k2 (OpenRouter) then groq-fast if Moonshot is down.
 tools_chain: [moonshot-kimi, kimi-k2, groq-fast]
+
+# Execution-modality policy (Phase 3g) — orthogonal to the model matrix above.
+# This picks *how* Jarvis acts (fast API tool / supervised visible browser /
+# read-only web lookup), not which model answers. See router/modality.py.
+modality:
+  # 3g.2 ships the headed (visible) browser actor. Until it lands, leave this
+  # False: turns the owner asked to supervise downgrade to fast_api/web and the
+  # downgrade is logged. Flip to true once 3g.2 is verified live.
+  supervised_browser_enabled: false
+  # Extra explicit "watch me in the browser" cues, merged with the built-in set
+  # in router/modality.py. Accent-insensitive; phrase substrings.
+  browser_cues: []

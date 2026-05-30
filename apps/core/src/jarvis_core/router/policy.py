@@ -100,6 +100,12 @@ class RoutingMatrix:
     # Ordered provider chain used for tool-executing turns (needs_realtime=True).
     # When empty, tool turns fall back to the normal chat chain.
     tools_chain: tuple[str, ...] = ()
+    # Execution-modality policy (Phase 3g, orthogonal to the model matrix above).
+    # `supervised_browser_enabled` is the 3g.2 capability flag: while False the
+    # selector downgrades supervised-browser turns to fast_api/web.
+    supervised_browser_enabled: bool = False
+    # Extra explicit "watch me in the browser" cues, merged with the built-in set.
+    browser_cues: tuple[str, ...] = ()
 
 
 def decide(

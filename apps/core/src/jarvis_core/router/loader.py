@@ -33,6 +33,15 @@ class _BudgetSpec(BaseModel):
     daily_token_cap: int | None = None
 
 
+class _ModalitySpec(BaseModel):
+    """Execution-modality policy (Phase 3g)."""
+
+    # 3g.2 capability flag. While False, supervised-browser turns downgrade.
+    supervised_browser_enabled: bool = False
+    # Extra explicit cues, merged with `modality._DEFAULT_BROWSER_CUES`.
+    browser_cues: list[str] = Field(default_factory=list)
+
+
 class _RouterFile(BaseModel):
     """Schema for `config/router.yaml`."""
 
@@ -41,6 +50,7 @@ class _RouterFile(BaseModel):
     budget: _BudgetSpec = Field(default_factory=_BudgetSpec)
     matrix: dict[str, dict[str, list[str]]]
     tools_chain: list[str] = Field(default_factory=list)
+    modality: _ModalitySpec = Field(default_factory=_ModalitySpec)
 
     @model_validator(mode="after")
     def _validate(self) -> _RouterFile:
@@ -122,4 +132,6 @@ def load_router_config(path: Path) -> RoutingMatrix:
         classifier_model=file.classifier.model,
         default_budget=Budget(daily_token_cap=file.budget.daily_token_cap),
         tools_chain=tuple(file.tools_chain),
+        supervised_browser_enabled=file.modality.supervised_browser_enabled,
+        browser_cues=tuple(file.modality.browser_cues),
     )
