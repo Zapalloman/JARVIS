@@ -68,3 +68,12 @@ matrix:
     technical-public: [nim-cloud, ollama-local]
     personal-sensitive: [ollama-local, nim-cloud]
     biometric: [ollama-local]
+
+# Execution-modality policy (Phase 3g) — picks *how* Jarvis acts (fast API tool
+# / supervised visible browser / read-only web lookup), orthogonal to the model
+# matrix above. See router/modality.py. Optional; omit for safe defaults.
+modality:
+  # Flip to true once the headed-browser actor (Phase 3g.2) is verified live.
+  supervised_browser_enabled: false
+  # Extra explicit "watch me in the browser" cues, merged with the built-in set.
+  browser_cues: []

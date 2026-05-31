@@ -191,7 +191,7 @@ def _make_matrix() -> RoutingMatrix:
         ("hard", "biometric"),
     ]
     return RoutingMatrix(
-        rules={k: ("local",) for k in combos},
+        rules=dict.fromkeys(combos, ("local",)),
         providers={"local": ProviderMeta(name="local", is_local=True, zero_retention=True)},
         classifier_provider="local",
         default_budget=Budget(daily_token_cap=None),

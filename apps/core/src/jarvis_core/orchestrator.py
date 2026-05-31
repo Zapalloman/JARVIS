@@ -45,6 +45,8 @@ from jarvis_core.llm.base import (
 from jarvis_core.memory.manager import MemoryManager
 from jarvis_core.persona import PersonaContext, assemble_system_prompt
 from jarvis_core.router.bridge import BridgeHandle
+from jarvis_core.router.classifier import Classification
+from jarvis_core.router.modality import ModalityDecision, select_modality
 from jarvis_core.router.override import RoutingOverride, extract_override
 from jarvis_core.router.policy import RoutingDecision
 from jarvis_core.router.router import Router, RouterEvent
@@ -72,6 +74,8 @@ class OrchestratorResponse:
     heavy_handle: BridgeHandle | None = None
     extras: dict[str, str] = field(default_factory=dict)
     override: RoutingOverride | None = None
+    # Execution modality chosen for this turn (Phase 3g), None for pure chat.
+    modality: ModalityDecision | None = None
 
 
 class StreamHandle:
@@ -93,10 +97,12 @@ class StreamHandle:
         _chunks: AsyncGenerator[str, None],
         _usage_sink: list[Usage] | None = None,
         override: RoutingOverride | None = None,
+        modality: ModalityDecision | None = None,
     ) -> None:
         self.session_id = session_id
         self.decision = decision
         self.override = override
+        self.modality = modality
         self._chunks = _chunks
         self._buffer: list[str] = []
         self._usage_sink: list[Usage] = _usage_sink if _usage_sink is not None else []
@@ -146,6 +152,47 @@ class Orchestrator:
             return session_id
         s = await self._memory.start_session(source="cli")
         return s.id
+
+    async def _select_and_log_modality(
+        self, text: str, classification: Classification
+    ) -> ModalityDecision | None:
+        """Pick the execution modality (Phase 3g) and record it in the audit log.
+
+        `has_api_tool` uses `needs_action_tool` as the v1 proxy: the action path
+        means a registered dispatcher tool will handle the turn. Returns None for
+        pure-chat turns (no execution modality). Logging-only for now — fast_api
+        and web already route via the existing flags; the supervised-browser
+        actor ships in Phase 3g.2.
+        """
+        modality = select_modality(
+            text,
+            classification,
+            has_api_tool=classification.needs_action_tool,
+            supervised_available=self._router.supervised_browser_enabled,
+            extra_browser_cues=self._router.browser_cues,
+        )
+        if modality is None:
+            return None
+        _log.info(
+            "modality: %s (%s)%s",
+            modality.modality,
+            modality.reason,
+            f" [requested {modality.downgraded_from}]" if modality.downgraded_from else "",
+        )
+        await self._memory.audit(
+            kind="modality",
+            sensitivity=classification.sensitivity,
+            detail=(
+                modality.modality
+                + (
+                    f" (downgraded from {modality.downgraded_from})"
+                    if modality.downgraded_from
+                    else ""
+                )
+                + f": {modality.reason}"
+            ),
+        )
+        return modality
 
     async def process_text(
         self,
@@ -297,6 +344,10 @@ class Orchestrator:
             token_count=immediate_response.usage.completion_tokens,
         )
 
+        modality = await self._select_and_log_modality(
+            override.cleaned_text, decision.classification
+        )
+
         return OrchestratorResponse(
             immediate=immediate_response.content,
             session_id=sid,
@@ -305,6 +356,7 @@ class Orchestrator:
             heavy_handle=heavy,
             extras=extras,
             override=override if override.active else None,
+            modality=modality,
         )
 
     async def begin_stream(
@@ -424,12 +476,17 @@ class Orchestrator:
                 usage_sink=usage_sink,
             )
 
+        modality = await self._select_and_log_modality(
+            override.cleaned_text, decision.classification
+        )
+
         return StreamHandle(
             session_id=sid,
             decision=decision,
             _chunks=chunks,
             _usage_sink=usage_sink,
             override=override if override.active else None,
+            modality=modality,
         )
 
     async def _tool_aware_stream(

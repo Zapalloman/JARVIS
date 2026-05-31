@@ -25,6 +25,11 @@ from jarvis_core.router.classifier import (
     Sensitivity,
 )
 from jarvis_core.router.loader import load_router_config
+from jarvis_core.router.modality import (
+    Modality,
+    ModalityDecision,
+    select_modality,
+)
 from jarvis_core.router.policy import (
     Budget,
     PolicyError,
@@ -53,6 +58,8 @@ __all__ = [
     "Classifier",
     "ConsentRequiredError",
     "Difficulty",
+    "Modality",
+    "ModalityDecision",
     "PolicyError",
     "ProviderChoice",
     "ProviderMeta",
@@ -64,4 +71,5 @@ __all__ = [
     "Sensitivity",
     "decide",
     "load_router_config",
+    "select_modality",
 ]

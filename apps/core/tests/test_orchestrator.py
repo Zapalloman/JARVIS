@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -150,6 +151,12 @@ def _matrix() -> RoutingMatrix:
         classifier_provider="local",
         default_budget=Budget(daily_token_cap=None),
     )
+
+
+def _matrix_supervised() -> RoutingMatrix:
+    """Same as `_matrix()` but with the Phase 3g.2 browser actor enabled."""
+    base = _matrix()
+    return replace(base, supervised_browser_enabled=True)
 
 
 def _matrix_with_cloud_bridge() -> RoutingMatrix:
@@ -354,6 +361,53 @@ async def test_router_audit_sink_writes_to_memory(
     assert "router.decided" in kinds
     assert "router.attempt" in kinds
     assert "router.succeeded" in kinds
+
+
+async def test_modality_supervised_browser_when_enabled(
+    memory: MemoryManager,
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    """An explicit browser cue + enabled actor → supervised_browser, audited."""
+    local = _FakeProvider("local", content="claro, señor")
+    router = _make_router({"local": local}, _matrix_supervised())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    out = await orch.process_text("entra a mi correo y manda un mensaje a Z")
+
+    assert out.modality is not None
+    assert out.modality.modality == "supervised_browser"
+    assert out.modality.downgraded_from is None
+
+    async with session_scope(sessionmaker) as s:
+        rows = (await s.execute(select(AuditLog))).scalars().all()
+    modality_rows = [r for r in rows if r.kind == "modality"]
+    assert len(modality_rows) == 1
+    assert "supervised_browser" in (modality_rows[0].detail or "")
+
+
+async def test_modality_downgrades_when_browser_disabled(
+    memory: MemoryManager,
+) -> None:
+    """Browser cue with the actor disabled (default) → downgrade, intent recorded."""
+    local = _FakeProvider("local", content="claro, señor")
+    router = _make_router({"local": local}, _matrix())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    out = await orch.process_text("muéstrame en pantalla cómo lo haces")
+
+    assert out.modality is not None
+    assert out.modality.modality == "web"  # no api tool → web fallback
+    assert out.modality.downgraded_from == "supervised_browser"
+
+
+async def test_pure_chat_turn_has_no_modality(memory: MemoryManager) -> None:
+    local = _FakeProvider("local", content="muy bien, señor")
+    router = _make_router({"local": local}, _matrix())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    out = await orch.process_text("hola, cómo estás")
+
+    assert out.modality is None
 
 
 async def test_bridge_path_returns_handle_when_primary_differs(

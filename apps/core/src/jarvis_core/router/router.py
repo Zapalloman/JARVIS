@@ -128,6 +128,16 @@ class Router:
     def bridge_provider_name(self) -> str:
         return self._bridge_provider_name
 
+    @property
+    def supervised_browser_enabled(self) -> bool:
+        """Phase 3g.2 capability flag, from `router.yaml` (`modality:`)."""
+        return self._matrix.supervised_browser_enabled
+
+    @property
+    def browser_cues(self) -> tuple[str, ...]:
+        """Extra explicit browser cues from `router.yaml` (`modality:`)."""
+        return self._matrix.browser_cues
+
     async def classify_and_route(
         self,
         messages: list[ChatMessage],

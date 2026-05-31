@@ -116,5 +116,22 @@ def test_tools_chain_empty_by_default(tmp_path: Path) -> None:
 
 def test_tools_chain_unknown_provider_rejected(tmp_path: Path) -> None:
     content = _VALID_YAML + "tools_chain: [ghost]\n"
-    with pytest.raises(LLMProviderError, match="tools_chain.*unknown provider"):
+    with pytest.raises(LLMProviderError, match=r"tools_chain.*unknown provider"):
         load_router_config(_write(tmp_path, content))
+
+
+def test_modality_defaults_when_omitted(tmp_path: Path) -> None:
+    matrix = load_router_config(_write(tmp_path, _VALID_YAML))
+    assert matrix.supervised_browser_enabled is False
+    assert matrix.browser_cues == ()
+
+
+def test_modality_block_is_loaded(tmp_path: Path) -> None:
+    content = _VALID_YAML + (
+        "modality:\n"
+        "  supervised_browser_enabled: true\n"
+        "  browser_cues: ['ábrelo en pantalla', 'enséñame']\n"
+    )
+    matrix = load_router_config(_write(tmp_path, content))
+    assert matrix.supervised_browser_enabled is True
+    assert matrix.browser_cues == ("ábrelo en pantalla", "enséñame")
