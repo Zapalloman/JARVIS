@@ -345,11 +345,18 @@ class Orchestrator:
                 and decision.classification.needs_action_tool
                 and not override.has_model
             ):
-                # Local action turn (file_write etc.): Scout tool loop.
+                # Action turn: prefer tools_primary (Kimi K2.6) over primary (Scout).
+                tool_provider = provider
+                tool_model = model
+                if decision.tools_primary is not None:
+                    tp = self._router.get_provider_by_name(decision.tools_primary.provider_name)
+                    if tp is not None:
+                        tool_provider = tp
+                        tool_model = decision.tools_primary.model
                 immediate_response = await self._run_tool_loop(
                     messages=messages,
-                    provider=provider,
-                    model=model,
+                    provider=tool_provider,
+                    model=tool_model,
                     tool_schemas=tool_schemas,
                     session_id=sid,
                     max_tokens=max_tokens,
@@ -487,13 +494,25 @@ class Orchestrator:
                 usage_sink=usage_sink,
             )
         elif tool_schemas and needs_action and not override.has_model:
-            # Action turn (file_write, app_launch, schedule_*): Scout tool loop
-            # with the registered local tools.
+            # Action turn: use tools_primary (Kimi K2.6) when available — it emits
+            # clean structured tool_calls; Scout/Llama (primary) sometimes produces
+            # phantom text tool calls. Fall back to primary if tools_primary is down.
+            action_provider = provider
+            action_model = stream_model
+            if decision.tools_primary is not None:
+                tp = self._router.get_provider_by_name(decision.tools_primary.provider_name)
+                if tp is not None:
+                    action_provider = tp
+                    action_model = decision.tools_primary.model
+                    _log.info(
+                        "stream action turn: using tools_primary %s for tool loop",
+                        decision.tools_primary.provider_name,
+                    )
             _log.info("stream action turn: tool-loop with %d tools", len(tool_schemas))
             chunks = self._tool_aware_stream(
                 messages=messages,
-                provider=provider,
-                model=stream_model,
+                provider=action_provider,
+                model=action_model,
                 tool_schemas=tool_schemas,
                 session_id=sid,
                 max_tokens=max_tokens,
