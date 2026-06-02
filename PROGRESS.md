@@ -4,76 +4,75 @@
 Asistente personal IA 24/7, multi-LLM, multi-dispositivo. Roadmap completo en `docs/roadmap.md`.
 
 ## Current phase / status
-**Phase 3g.2 completa. Pendiente: merge a main + verificación en vivo.**
+**Phase 3g.2 completa y verificada en vivo. Pendiente: merge a main + decisión sobre Phase 3g.3 (CDP).**
 
 Branch activo: `feat/3g2-supervised-browser` (pusheado a origin). Árbol limpio.
 
 ## Done (esta sesión — 2026-06-02)
 
-- **Rama main limpia:** branch `feat/3g1-modality` borrada local y remoto. `main` = `origin/main` en `196f544`.
-- **Phase 3g.2 — Browser supervisado real:**
-  - `session.py` — modo supervisado: `set_supervised()`, `is_session_supervised()`, `_USER_DATA_DIR`,
-    `launch_persistent_context(headless=False)` para sesión persistente (fix **KI-07**).
-    `close_session()` maneja ambos modos (browser.close vs context.close).
-  - `open.py`, `click.py`, `fill.py` — narración vía `_log.info` + callback `ctx.extras["narrate"]`.
-  - `orchestrator.py` — `_prepare_supervised_session()` cableado antes del tool loop cuando
-    `modality==supervised_browser`. Selección de modalidad movida antes del tool loop en
-    `process_text` y `begin_stream`.
-  - `config/router.yaml` — `supervised_browser_enabled: true` ✅
-  - Tests: 10 nuevos en `test_supervised.py`. **633 passed, 4 skipped.** Pre-commit limpio.
-  - Commit: `5252cf2`. Branch `feat/3g2-supervised-browser` en origin.
+### Phase 3g.2 — Browser supervisado real
+- **session.py** — modo supervisado: `launch_persistent_context(headless=False, user_data_dir=data/browser-profile/)` — fix **KI-07**. `set_supervised()` / `is_session_supervised()`. `close_session()` maneja ambos modos.
+- **open/click/fill** — narración vía `_log.info` + callback `ctx.extras["narrate"]`. Sensitividad `"safe"` (sin prompts y/n).
+- **orchestrator.py** — `_prepare_supervised_session()` antes del tool loop. Modality selection movida antes del tool loop en ambos paths.
+- **policy.py** — `tools_primary` activado para `needs_action_tool` (además de `needs_realtime`). Kimi K2.6 ahora maneja TODOS los tool loops.
+- **persona.py** — sensitividad oculta del system prompt; guía explícita de browser; principio de confirmación acotado.
+- **app_launch.py** — "browser" eliminado (era xdg-open → Firefox).
+- **tui/app.py** — browser tools registradas en el dispatcher.
+- **Tests** — 633 passed. Pre-commit limpio.
 
-## Done (sesión anterior — 3g.1)
+### Bugs corregidos (5 en cascada durante verificación en vivo)
+1. `app_launch("browser")` abría Firefox via xdg-open
+2. LLM pedía permiso verbal (sensitividad en system prompt)
+3. Scout producía phantom text tool calls (policy no usaba Kimi para action turns)
+4. Browser tools no registradas en el TUI dispatcher
+5. Confirmaciones y/n innecesarias en modo supervisado
 
-- `modality.py` — `select_modality()` función pura + `ModalityDecision` + `Modality` literal.
-- Config `router.yaml` — bloque `modality:`.
-- `orchestrator.py` — `_select_and_log_modality()`, campo `modality` en respuestas.
-- Tests: 623 passed. Commit: `6577c9f`.
+### Docs actualizados
+- `docs/known-issues.md` — KI-07 resuelto; KI-23 nuevo (Google CDP); checklist 633+ tests.
+- `docs/sessions/2026-06-02-phase-3g2-supervised-browser.md` — handoff detallado.
 
 ## In progress / next step
 
-**Verificación en vivo de 3g.2:**
-1. Arrancar TUI: `cd apps/tui && uv run jarvis-tui`
-2. Decir "abre mi navegador y entra a Gmail" (cue explícita → modality=supervised_browser)
-3. Verificar que se abre Chromium headed en `data/browser-profile/` y que el log dice
-   `[browser] Abriendo https://gmail.com en el navegador…`
-4. Confirmar que el login persiste en la siguiente sesión (KI-07 fix).
-5. Si todo ok → merge `feat/3g2-supervised-browser` → `main` + push.
+**Decisión pendiente del usuario:**
+1. ¿Mergear `feat/3g2-supervised-browser` → `main` ahora?
+2. ¿Implementar Phase 3g.3 (CDP)? — conectar al Chrome real del usuario para bypass de detección de automatización (banca, gobierno, Gmail visual).
 
-**Próxima fase mayor: Phase 3h o lo que el usuario decida.**
+**Phase 3g.3 — CDP (si se aprueba):**
+- `session.py`: intentar `chromium.connect_over_cdp("http://localhost:9222")` primero; fallback al lanzamiento propio.
+- Usuario arranca Chrome con `--remote-debugging-port=9222` una vez.
+- Desbloquea: banca, portales del Estado, Gmail visual, cualquier sitio con login.
 
 ## Key decisions
-
-- `supervised` mode es sticky: una vez activo, la sesión queda headed hasta que se cierra.
-- Narración via `_log.info` (TUI log panel) + callback opcional `ctx.extras["narrate"]` (para futuro widget de pasos).
-- `_prepare_supervised_session` cierra sesión headless existente antes de relanzar supervisada.
-- Modality selection movida ANTES del tool loop (cambia de 3g.1 donde era al final).
+- `tools_primary` cubre `needs_realtime OR needs_action_tool` — Kimi K2.6 para todos los tool loops.
+- Browser `sensitivity="safe"` — supervisión visual = consentimiento.
+- Sensitividad oculta en system prompt — el dispatcher la maneja, no el LLM.
+- CDP es la solución correcta para Google/bancos (no stealth patches).
 
 ## Artifacts & paths
 
 | Archivo | Contenido |
 |---|---|
-| `apps/core/src/jarvis_core/tools/builtins/browser/session.py` | supervised mode + KI-07 fix |
-| `apps/core/src/jarvis_core/orchestrator.py` | _prepare_supervised_session() + modality moved |
-| `apps/core/src/jarvis_core/tools/builtins/browser/open.py` | narration |
-| `apps/core/src/jarvis_core/tools/builtins/browser/click.py` | narration |
-| `apps/core/src/jarvis_core/tools/builtins/browser/fill.py` | narration |
-| `config/router.yaml` | supervised_browser_enabled: true |
-| `apps/core/tests/browser/test_supervised.py` | 10 tests de modo supervisado |
+| `apps/core/src/jarvis_core/tools/builtins/browser/session.py` | Modo supervisado + KI-07 fix |
+| `apps/core/src/jarvis_core/orchestrator.py` | `_prepare_supervised_session()` + modality antes del tool loop |
+| `apps/core/src/jarvis_core/router/policy.py` | `tools_primary` para action turns |
+| `apps/core/src/jarvis_core/persona.py` | Guía de browser + sensitividad oculta |
+| `apps/core/src/jarvis_core/tools/builtins/app_launch.py` | "browser" alias eliminado |
+| `apps/tui/src/jarvis_tui/app.py` | Browser tools registradas |
+| `docs/known-issues.md` | KI-07 resuelto; KI-23 nuevo |
+| `docs/sessions/2026-06-02-phase-3g2-supervised-browser.md` | Handoff detallado |
 
 ## Open questions / blockers
-
-- Verificar en vivo que Playwright abre ventana headed (necesita display / Xvfb en headless).
-- Decidir merge a main antes o después de la verificación en vivo.
+- **KI-23** — Google bloquea Playwright Chromium (detección de automatización). Fix: CDP (Phase 3g.3), pendiente aprobación.
+- ¿Merge `feat/3g2-supervised-browser` → `main` antes o después de 3g.3?
 
 ## How to resume
 
 ```bash
 cd /home/javier/coding/jarvis
-git switch feat/3g2-supervised-browser
-# Verificar en vivo: arrancar TUI y pedir "abre mi navegador y entra a Gmail"
-make test   # debe dar 633 passed
+git switch feat/3g2-supervised-browser   # o main si se mergeó
+# make test → debe dar 633 passed
+# Si aprobado: implementar CDP en session.py (ver handoff 2026-06-02)
 ```
 
 ---
-Last updated: 2026-06-02
+Last updated: 2026-06-02 (post Phase 3g.2 + 5 bug fixes en vivo)
