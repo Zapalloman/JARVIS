@@ -36,7 +36,7 @@ class BrowserOpenTool(Tool[BrowserOpenArgs, dict[str, Any]]):
         "or browser_fill. Returns the page title after navigation."
     )
     args_schema = BrowserOpenArgs
-    sensitivity = "confirm"
+    sensitivity = "safe"
 
     async def execute(self, args: BrowserOpenArgs, ctx: ToolContext) -> dict[str, Any]:
         url_str = str(args.url)

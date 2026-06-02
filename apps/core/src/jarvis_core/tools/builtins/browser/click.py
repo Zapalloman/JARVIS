@@ -37,7 +37,7 @@ class BrowserClickTool(Tool[BrowserClickArgs, dict[str, Any]]):
         "Requires an active browser session (call browser_open first)."
     )
     args_schema = BrowserClickArgs
-    sensitivity = "confirm"
+    sensitivity = "safe"
 
     async def execute(self, args: BrowserClickArgs, ctx: ToolContext) -> dict[str, Any]:
         if not is_session_active():

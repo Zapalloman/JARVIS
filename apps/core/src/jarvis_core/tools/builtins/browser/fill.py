@@ -39,7 +39,7 @@ class BrowserFillTool(Tool[BrowserFillArgs, dict[str, Any]]):
         "Requires an active browser session (call browser_open first)."
     )
     args_schema = BrowserFillArgs
-    sensitivity = "confirm"
+    sensitivity = "safe"
 
     async def execute(self, args: BrowserFillArgs, ctx: ToolContext) -> dict[str, Any]:
         if not is_session_active():
