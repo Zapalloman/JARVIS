@@ -194,6 +194,26 @@ class Orchestrator:
         )
         return modality
 
+    async def _prepare_supervised_session(self) -> None:
+        """Switch the browser session to headed + persistent-profile mode (Phase 3g.2).
+
+        If a headless session is already running, close it first so the next
+        `get_session()` call inside the tool loop launches a supervised one.
+        Idempotent: safe to call when a supervised session is already active.
+        """
+        from jarvis_core.tools.builtins.browser.session import (
+            close_session,
+            is_session_active,
+            is_session_supervised,
+            set_supervised,
+        )
+
+        if is_session_active() and not is_session_supervised():
+            _log.info("supervised browser: closing headless session before supervised relaunch")
+            await close_session()
+        set_supervised(True)
+        _log.info("supervised browser: mode enabled (headed + persistent at data/browser-profile/)")
+
     async def process_text(
         self,
         text: str,
@@ -245,6 +265,7 @@ class Orchestrator:
 
         tool_schemas = [tool_to_openai_schema(t) for t in self._dispatcher.list_tools()]
 
+        modality = None
         if use_bridge:
             if tool_schemas and (
                 # Classify ahead of time to decide if we need the tool bridge.
@@ -273,6 +294,9 @@ class Orchestrator:
                 decision = reply.decision
                 heavy = reply.handle
                 extras = dict(reply.extras)
+            modality = await self._select_and_log_modality(
+                override.cleaned_text, decision.classification
+            )
         else:
             decision, provider, model = await self._router.classify_and_get_provider(
                 messages, consent_granted=consent_granted
@@ -294,6 +318,15 @@ class Orchestrator:
                         "override provider %r not in registry; using normal routing",
                         override.provider_override,
                     )
+            # Select modality now so browser session can be configured before the
+            # tool loop runs. In 3g.1 this was logging-only at the end; moving it
+            # earlier enables the supervised-browser actor (Phase 3g.2).
+            modality = await self._select_and_log_modality(
+                override.cleaned_text, decision.classification
+            )
+            if modality and modality.modality == "supervised_browser":
+                await self._prepare_supervised_session()
+
             # Realtime turn: delegate to opencode CLI agent for live data.
             if tool_schemas and decision.classification.needs_realtime and not override.has_model:
                 from jarvis_core.tools.cli_agent import run_opencode
@@ -342,10 +375,6 @@ class Orchestrator:
             role="assistant",
             content=immediate_response.content,
             token_count=immediate_response.usage.completion_tokens,
-        )
-
-        modality = await self._select_and_log_modality(
-            override.cleaned_text, decision.classification
         )
 
         return OrchestratorResponse(
@@ -435,6 +464,15 @@ class Orchestrator:
 
         needs_rt = decision.classification.needs_realtime
         needs_action = decision.classification.needs_action_tool
+
+        # Select modality before the tool loop so supervised browser is configured
+        # before get_session() is called inside the async generator.
+        modality = await self._select_and_log_modality(
+            override.cleaned_text, decision.classification
+        )
+        if modality and modality.modality == "supervised_browser":
+            await self._prepare_supervised_session()
+
         if tool_schemas and needs_rt and not override.has_model:
             # Realtime turn: delegate to opencode CLI agent (battle-tested tools,
             # real-time data via bash/curl). Scout then reformats in Jarvis voice.
@@ -475,10 +513,6 @@ class Orchestrator:
                 temperature=temperature,
                 usage_sink=usage_sink,
             )
-
-        modality = await self._select_and_log_modality(
-            override.cleaned_text, decision.classification
-        )
 
         return StreamHandle(
             session_id=sid,

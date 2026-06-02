@@ -29,10 +29,12 @@ from jarvis_core.tools.dispatcher import ToolDispatcher, always_grant
 async def _reset_session() -> AsyncGenerator[None, None]:
     """Ensure module-level browser session is cleared between tests."""
     sess_mod._session = None
+    sess_mod._supervised = False
     # Reset the lock too so async state is clean across tests.
     sess_mod._lock = asyncio.Lock()
     yield
     sess_mod._session = None
+    sess_mod._supervised = False
     sess_mod._lock = asyncio.Lock()
 
 
@@ -62,7 +64,9 @@ def _make_mock_page(
     return page
 
 
-def _make_mock_handles(page: MagicMock | None = None) -> sess_mod._BrowserHandles:
+def _make_mock_handles(
+    page: MagicMock | None = None, *, supervised: bool = False
+) -> sess_mod._BrowserHandles:
     """Return a _BrowserHandles with mocked playwright/browser/page."""
     if page is None:
         page = _make_mock_page()
@@ -70,7 +74,9 @@ def _make_mock_handles(page: MagicMock | None = None) -> sess_mod._BrowserHandle
     browser.close = AsyncMock()
     playwright = MagicMock()
     playwright.stop = AsyncMock()
-    return sess_mod._BrowserHandles(playwright=playwright, browser=browser, page=page)
+    return sess_mod._BrowserHandles(
+        playwright=playwright, browser=browser, page=page, supervised=supervised
+    )
 
 
 def _patch_launch(handles: sess_mod._BrowserHandles) -> Any:
