@@ -20,8 +20,11 @@ from jarvis_core.tools.base import Tool, ToolContext, ToolError
 # Alias → command mapping (Linux-first; macOS overrides via _MAC_OVERRIDES).
 # Commands are intentionally simple; no shell injection surface since we use
 # asyncio.create_subprocess_exec (list, not string).
+#
+# NOTE: "browser" is intentionally absent. Web navigation is handled by the
+# browser_open / browser_click / browser_fill tools (Playwright, Phase 3g).
+# Using xdg-open would open the system browser outside Playwright's control.
 _LINUX_COMMANDS: dict[str, list[str]] = {
-    "browser": ["xdg-open", "https://"],
     "terminal": ["x-terminal-emulator"],
     "files": ["xdg-open", "."],
     "calculator": ["gnome-calculator"],
@@ -31,7 +34,6 @@ _LINUX_COMMANDS: dict[str, list[str]] = {
 }
 
 _MAC_OVERRIDES: dict[str, list[str]] = {
-    "browser": ["open", "-a", "Safari"],
     "terminal": ["open", "-a", "Terminal"],
     "files": ["open", "."],
     "calculator": ["open", "-a", "Calculator"],
@@ -46,14 +48,18 @@ _COMMAND_MAP: dict[str, list[str]] = _MAC_OVERRIDES if sys.platform == "darwin" 
 class AppLaunchArgs(BaseModel):
     app: str = Field(
         description=(
-            "App alias to launch (e.g. 'browser', 'terminal', 'files', "
-            "'calculator', 'editor'). Must be in the allowed-apps list."
+            "App alias to launch (e.g. 'terminal', 'files', 'calculator', 'editor'). "
+            "Must be in the allowed-apps list. "
+            "Do NOT use this for browser/web navigation — use browser_open instead."
         )
     )
 
 
 class AppLaunchTool(Tool[AppLaunchArgs, dict[str, Any]]):
     """Launch a desktop application by alias.
+
+    For web navigation (opening URLs, entering websites), use browser_open instead —
+    that opens a Playwright-controlled browser the owner can watch and approve.
 
     Args:
         allowed: set of allowed alias strings (from JARVIS_ALLOWED_APPS).
@@ -62,8 +68,8 @@ class AppLaunchTool(Tool[AppLaunchArgs, dict[str, Any]]):
 
     name = "app_launch"
     description = (
-        "Launch a desktop application by its alias "
-        "(browser, terminal, files, calculator, editor, …)."
+        "Launch a desktop application by its alias (terminal, files, calculator, editor, …). "
+        "Do NOT use this for browser/web navigation — use browser_open for that."
     )
     args_schema = AppLaunchArgs
     sensitivity = "confirm"
