@@ -1,7 +1,7 @@
 # Known Issues & Pre-Phase Checklist
 
 > Cosas a verificar/arreglar antes de avanzar a la siguiente fase. Se actualiza cada sesión.
-> Última actualización: 2026-05-20
+> Última actualización: 2026-06-02
 
 ---
 
@@ -43,10 +43,16 @@ Modismos chilenos eliminados. Regla de brevedad explícita (1-2 frases por defec
 ### ~~KI-06 — LLM puede alucinar tool calls (no wired)~~ ⤴ MIGRADO a KI-09
 Mismo síntoma; KI-09 es la versión actualizada con root cause concreto (streaming sin tool wiring) y plan.
 
-### KI-07 — Browser session no persiste entre sesiones CLI
-**Detalle:** `BrowserOpenTool` crea un singleton en memoria — si el proceso termina, la sesión del browser se pierde. Login flows que requieren cookies entre invocaciones no funcionan.
+### ~~KI-07 — Browser session no persiste entre sesiones CLI~~ ✅ RESUELTO (2026-06-02)
+**Fix shipped (Phase 3g.2):** `launch_persistent_context(user_data_dir="data/browser-profile/", headless=False)` en modo supervisado. El perfil de Chromium persiste en disco entre reinicios de Jarvis. Login cookies sobreviven al proceso.
 **Archivo:** `apps/core/src/jarvis_core/tools/builtins/browser/session.py`
-**Prioridad:** Baja — se necesita cuando el usuario quiera automatizar flujos con login.
+
+### KI-23 — Google bloquea login en Playwright Chromium (detección de automatización) 🔴 ABIERTO
+**Síntoma (2026-06-02):** al intentar iniciar sesión en Gmail/Google desde el browser supervisado, Google muestra "este navegador no es seguro" o bloquea el login. Playwright Chromium es detectable como browser automatizado.
+**Root cause:** el Chromium que lanza Playwright expone flags de automatización en las APIs de JavaScript (`navigator.webdriver`, `window.cdc_*`). Google y otros sitios importantes los detectan.
+**Solución propuesta (Phase 3g.3):** conexión CDP — Playwright se conecta al Chrome/Firefox real del usuario (ya abierto con `--remote-debugging-port=9222`) en vez de lanzar su propio Chromium. El usuario usa su browser con sus cookies/sesión; Jarvis lo controla. Modelo confirmado: es exactamente lo que usa OpenClaw.
+**Workaround actual:** para Gmail/Calendar/Drive → usar las tools de API (`gmail_*`, `calendar_*`, `drive_*`) que no requieren browser. El browser supervisado es útil para sitios sin API (banca, gobierno, e-commerce).
+**Prioridad:** Alta — bloquea el caso de uso de sitios con login (banca, gobierno).
 
 ### ~~KI-08 — mypy error pre-existente en embedder.py~~ ✅ RESUELTO
 `cast(list[float], vec.tolist())` aplicado en `embedder.py:57`.
@@ -129,7 +135,7 @@ Mismo síntoma; KI-09 es la versión actualizada con root cause concreto (stream
 
 ## Verificar antes de cada avance de fase
 
-- [ ] `uv run pytest -q` en `apps/core/` → 542+ passed
+- [ ] `uv run pytest -q` en `apps/core/` → 633+ passed
 - [ ] `uv run pytest -q` en `apps/host-client/` → 109+ passed
 - [ ] `uv run pytest -q` en `apps/tui/` → 62+ passed
 - [ ] `uv run mypy src/` en `apps/core/` → 0 errores nuevos

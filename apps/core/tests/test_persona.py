@@ -98,8 +98,10 @@ def test_lists_tools_when_present() -> None:
     )
     prompt = assemble_system_prompt(ctx)
     assert "noop" in prompt
-    assert "safe" in prompt
     assert "Does nothing" in prompt
+    # Sensitivity is intentionally NOT shown to the LLM — the dispatcher handles
+    # confirmation, and showing it caused the LLM to ask verbally for permission.
+    assert "safe" not in prompt
 
 
 def test_no_tools_renders_explicit_none() -> None:

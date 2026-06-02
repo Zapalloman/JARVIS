@@ -4,79 +4,75 @@
 Asistente personal IA 24/7, multi-LLM, multi-dispositivo. Roadmap completo en `docs/roadmap.md`.
 
 ## Current phase / status
-**Phase 3g.1 completa. Pendiente: 3g.2 (browser supervisado real).**
+**Phase 3g.2 completa y verificada en vivo. Pendiente: merge a main + decisión sobre Phase 3g.3 (CDP).**
 
-Branch activo: `feat/3g1-modality` (pusheado a origin). Árbol limpio.
+Branch activo: `feat/3g2-supervised-browser` (pusheado a origin). Árbol limpio.
 
-## Done (esta sesión — 2026-05-31)
+## Done (esta sesión — 2026-06-02)
 
-- **Lint limpio:** C420 en `tests/test_tool_loop.py` corregido (auto-fix ruff). ASYNC240 en
-  `coding_agent/backends.py` y `tool.py` documentados como pre-existentes (ruff 0.7.4 en
-  pre-commit no los produce; ruff 0.15.x local sí). Pre-commit pasa. Commit: `69bc431`.
+### Phase 3g.2 — Browser supervisado real
+- **session.py** — modo supervisado: `launch_persistent_context(headless=False, user_data_dir=data/browser-profile/)` — fix **KI-07**. `set_supervised()` / `is_session_supervised()`. `close_session()` maneja ambos modos.
+- **open/click/fill** — narración vía `_log.info` + callback `ctx.extras["narrate"]`. Sensitividad `"safe"` (sin prompts y/n).
+- **orchestrator.py** — `_prepare_supervised_session()` antes del tool loop. Modality selection movida antes del tool loop en ambos paths.
+- **policy.py** — `tools_primary` activado para `needs_action_tool` (además de `needs_realtime`). Kimi K2.6 ahora maneja TODOS los tool loops.
+- **persona.py** — sensitividad oculta del system prompt; guía explícita de browser; principio de confirmación acotado.
+- **app_launch.py** — "browser" eliminado (era xdg-open → Firefox).
+- **tui/app.py** — browser tools registradas en el dispatcher.
+- **Tests** — 633 passed. Pre-commit limpio.
 
-- **Push reconciliado:** `main` local (10+ commits por detrás de origin) fusionado con origin/main
-  (3 commits cosméticos de Zapalloman/README). `git push origin main` ✅. Feature branch
-  rebased sobre nuevo main y force-pushed: `feat/3g1-modality` en origin = `69bc431` ✅.
+### Bugs corregidos (5 en cascada durante verificación en vivo)
+1. `app_launch("browser")` abría Firefox via xdg-open
+2. LLM pedía permiso verbal (sensitividad en system prompt)
+3. Scout producía phantom text tool calls (policy no usaba Kimi para action turns)
+4. Browser tools no registradas en el TUI dispatcher
+5. Confirmaciones y/n innecesarias en modo supervisado
 
-- **`owner_email` verificado en vivo:** El usuario confirmó que enviar correo funciona (4/5 veces;
-  a veces el modelo pide confirmación redundante pero ejecuta igual).
-
-## Done (sesión anterior — 3g.1)
-
-- `modality.py` — `select_modality()` función pura + `ModalityDecision` + `Modality` literal
-  (`fast_api` / `supervised_browser` / `web`). Logging-only por ahora.
-- Config `router.yaml` — bloque `modality:` con `supervised_browser_enabled: false`.
-- `orchestrator.py` — `_select_and_log_modality()`, campo `modality` en respuestas.
-- Tests: 623 passed, 4 skipped. Commit: `6577c9f`.
+### Docs actualizados
+- `docs/known-issues.md` — KI-07 resuelto; KI-23 nuevo (Google CDP); checklist 633+ tests.
+- `docs/sessions/2026-06-02-phase-3g2-supervised-browser.md` — handoff detallado.
 
 ## In progress / next step
 
-**Phase 3g.2 — Browser supervisado real** (próxima sesión):
+**Decisión pendiente del usuario:**
+1. ¿Mergear `feat/3g2-supervised-browser` → `main` ahora?
+2. ¿Implementar Phase 3g.3 (CDP)? — conectar al Chrome real del usuario para bypass de detección de automatización (banca, gobierno, Gmail visual).
 
-1. Buscar repo "openclaw" en GitHub — referencia del usuario para supervisión visible con Playwright.
-2. Implementar actor `supervised_browser`:
-   - `headless=False` + `launch_persistent_context(user_data_dir="data/browser-profile/")`
-     (fix KI-07: sesión persistente, no login cada vez).
-   - Narración de pasos al TUI mientras navega.
-   - Confirmación con estado visible antes de acciones destructivas.
-3. Flip `supervised_browser_enabled: true` en `config/router.yaml`.
-4. Tests de integración básicos (mock del browser o headed en CI-skip).
-
-**Pendiente de decisión del usuario:**
-- ¿Merge `feat/3g1-modality` → `main` ahora, o esperar a que 3g.2 también esté lista?
+**Phase 3g.3 — CDP (si se aprueba):**
+- `session.py`: intentar `chromium.connect_over_cdp("http://localhost:9222")` primero; fallback al lanzamiento propio.
+- Usuario arranca Chrome con `--remote-debugging-port=9222` una vez.
+- Desbloquea: banca, portales del Estado, Gmail visual, cualquier sitio con login.
 
 ## Key decisions
-
-- Modality es módulo aparte (`modality.py`), ortogonal al routing por dificultad (no es un campo del clasificador).
-- 3g.1 logging-only; actor real de browser en 3g.2.
-- Slicing 3g.1/3g.2 aprobado por el usuario.
-- ASYNC240 ignorado como falso positivo en codebase asyncio-only (no trio/anyio).
+- `tools_primary` cubre `needs_realtime OR needs_action_tool` — Kimi K2.6 para todos los tool loops.
+- Browser `sensitivity="safe"` — supervisión visual = consentimiento.
+- Sensitividad oculta en system prompt — el dispatcher la maneja, no el LLM.
+- CDP es la solución correcta para Google/bancos (no stealth patches).
 
 ## Artifacts & paths
 
 | Archivo | Contenido |
 |---|---|
-| `apps/core/src/jarvis_core/router/modality.py` | select_modality() + tipos |
-| `apps/core/config/router.yaml` | bloque modality (supervised_browser_enabled: false) |
-| `apps/core/src/jarvis_core/orchestrator.py` | _select_and_log_modality() cableado |
-| `apps/core/tests/router/test_modality.py` | 10 tests de modality |
-| `docs/sessions/2026-05-29-phase-3g1-modality.md` | handoff detallado de 3g.1 |
+| `apps/core/src/jarvis_core/tools/builtins/browser/session.py` | Modo supervisado + KI-07 fix |
+| `apps/core/src/jarvis_core/orchestrator.py` | `_prepare_supervised_session()` + modality antes del tool loop |
+| `apps/core/src/jarvis_core/router/policy.py` | `tools_primary` para action turns |
+| `apps/core/src/jarvis_core/persona.py` | Guía de browser + sensitividad oculta |
+| `apps/core/src/jarvis_core/tools/builtins/app_launch.py` | "browser" alias eliminado |
+| `apps/tui/src/jarvis_tui/app.py` | Browser tools registradas |
+| `docs/known-issues.md` | KI-07 resuelto; KI-23 nuevo |
+| `docs/sessions/2026-06-02-phase-3g2-supervised-browser.md` | Handoff detallado |
 
 ## Open questions / blockers
-
-- Buscar "openclaw" en GitHub (referencia de supervisión visible con Playwright).
-- Decidir merge a main antes o después de 3g.2.
-- ASYNC240 en `coding_agent/backends.py:46` y `tool.py:122` — pre-existente, no bloquea.
+- **KI-23** — Google bloquea Playwright Chromium (detección de automatización). Fix: CDP (Phase 3g.3), pendiente aprobación.
+- ¿Merge `feat/3g2-supervised-browser` → `main` antes o después de 3g.3?
 
 ## How to resume
 
 ```bash
 cd /home/javier/coding/jarvis
-git switch feat/3g1-modality   # o main si se mergeó
-# Leer este archivo + docs/sessions/2026-05-29-phase-3g1-modality.md
-# Buscar "openclaw" GitHub y arrancar 3g.2
-make test   # cd apps/core && uv run pytest — debe dar 623 passed
+git switch feat/3g2-supervised-browser   # o main si se mergeó
+# make test → debe dar 633 passed
+# Si aprobado: implementar CDP en session.py (ver handoff 2026-06-02)
 ```
 
 ---
-Last updated: 2026-05-31 03:55
+Last updated: 2026-06-02 (post Phase 3g.2 + 5 bug fixes en vivo)

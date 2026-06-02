@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, HttpUrl
@@ -9,6 +10,7 @@ from pydantic import BaseModel, Field, HttpUrl
 from jarvis_core.tools.base import Tool, ToolContext, ToolError
 from jarvis_core.tools.builtins.browser.session import get_session
 
+_log = logging.getLogger(__name__)
 _DEFAULT_TIMEOUT_MS = 30_000
 
 
@@ -34,11 +36,15 @@ class BrowserOpenTool(Tool[BrowserOpenArgs, dict[str, Any]]):
         "or browser_fill. Returns the page title after navigation."
     )
     args_schema = BrowserOpenArgs
-    sensitivity = "confirm"
+    sensitivity = "safe"
 
     async def execute(self, args: BrowserOpenArgs, ctx: ToolContext) -> dict[str, Any]:
-        del ctx
         url_str = str(args.url)
+        narrate = ctx.extras.get("narrate")
+        msg = f"Abriendo {url_str} en el navegador…"
+        _log.info("[browser] %s", msg)
+        if narrate:
+            narrate(msg)
         try:
             session = await get_session()
             response = await session.page.goto(

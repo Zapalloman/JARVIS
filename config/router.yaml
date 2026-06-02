@@ -63,10 +63,10 @@ tools_chain: [moonshot-kimi, kimi-k2, groq-fast]
 # This picks *how* Jarvis acts (fast API tool / supervised visible browser /
 # read-only web lookup), not which model answers. See router/modality.py.
 modality:
-  # 3g.2 ships the headed (visible) browser actor. Until it lands, leave this
-  # False: turns the owner asked to supervise downgrade to fast_api/web and the
-  # downgrade is logged. Flip to true once 3g.2 is verified live.
-  supervised_browser_enabled: false
+  # 3g.2 ships the headed (visible) browser actor. The browser runs headless=False
+  # with a persistent user-data dir (data/browser-profile/) so logins survive
+  # restarts (fixes KI-07). Flip to false to downgrade back to fast_api/web.
+  supervised_browser_enabled: true
   # Extra explicit "watch me in the browser" cues, merged with the built-in set
   # in router/modality.py. Accent-insensitive; phrase substrings.
   browser_cues: []

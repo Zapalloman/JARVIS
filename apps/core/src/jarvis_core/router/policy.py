@@ -155,8 +155,12 @@ def decide(
 
     choices = tuple(_make_choice(name, matrix, classification) for name in filtered)
 
+    # tools_primary: best tool-capable provider for turns that need execution
+    # (realtime search OR local action tools). Uses the tools_chain so Kimi K2.6
+    # (verified clean tool_calls) handles both paths instead of Scout/Llama which
+    # sometimes emits phantom text tool calls.
     tools_primary: ProviderChoice | None = None
-    if classification.needs_realtime and matrix.tools_chain:
+    if (classification.needs_realtime or classification.needs_action_tool) and matrix.tools_chain:
         for name in matrix.tools_chain:
             meta = matrix.providers.get(name)
             if meta is None:

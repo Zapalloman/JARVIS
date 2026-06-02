@@ -202,15 +202,15 @@ async def test_file_write_path_traversal_raises(writer: FileWriteTool) -> None:
 
 @pytest.fixture
 def launcher() -> AppLaunchTool:
-    return AppLaunchTool(allowed={"browser", "terminal", "calculator"})
+    return AppLaunchTool(allowed={"terminal", "calculator"})
 
 
 async def test_app_launch_allowed(launcher: AppLaunchTool) -> None:
     proc = _mock_proc()
     proc.communicate = AsyncMock(side_effect=TimeoutError())  # app running — expected
     with patch("asyncio.create_subprocess_exec", return_value=proc):
-        result = await launcher.execute(AppLaunchTool.args_schema(app="browser"), CTX)
-    assert result["launched"] == "browser"
+        result = await launcher.execute(AppLaunchTool.args_schema(app="terminal"), CTX)
+    assert result["launched"] == "terminal"
 
 
 async def test_app_launch_not_allowed_raises(launcher: AppLaunchTool) -> None:
@@ -222,8 +222,8 @@ async def test_app_launch_alias_case_insensitive(launcher: AppLaunchTool) -> Non
     proc = _mock_proc()
     proc.communicate = AsyncMock(side_effect=TimeoutError())
     with patch("asyncio.create_subprocess_exec", return_value=proc):
-        result = await launcher.execute(AppLaunchTool.args_schema(app="Browser"), CTX)
-    assert result["launched"] == "browser"
+        result = await launcher.execute(AppLaunchTool.args_schema(app="Terminal"), CTX)
+    assert result["launched"] == "terminal"
 
 
 async def test_app_launch_nonzero_exit_raises(launcher: AppLaunchTool) -> None:
