@@ -4,48 +4,56 @@
 Asistente personal IA 24/7, multi-LLM, multi-dispositivo. Roadmap completo en `docs/roadmap.md`.
 
 ## Current phase / status
-**Phase 3g.2 completa y verificada en vivo. Pendiente: merge a main + decisión sobre Phase 3g.3 (CDP).**
-
-Branch activo: `feat/3g2-supervised-browser` (pusheado a origin). Árbol limpio.
+**Phase 3g.2 completa, mergeada a `main` y verificada en vivo.**
+Branch activo: `main` (`b9bf7c1`). Árbol limpio. Listo para Phase 3g.3.
 
 ## Done (esta sesión — 2026-06-02)
 
-### Phase 3g.2 — Browser supervisado real
-- **session.py** — modo supervisado: `launch_persistent_context(headless=False, user_data_dir=data/browser-profile/)` — fix **KI-07**. `set_supervised()` / `is_session_supervised()`. `close_session()` maneja ambos modos.
+### Phase 3g.2 — Browser supervisado real (todo en `main`)
+- **session.py** — modo supervisado: `launch_persistent_context(headless=False, user_data_dir="data/browser-profile/")` — fix **KI-07**. `set_supervised()` / `is_session_supervised()`. `close_session()` maneja ambos modos.
 - **open/click/fill** — narración vía `_log.info` + callback `ctx.extras["narrate"]`. Sensitividad `"safe"` (sin prompts y/n).
 - **orchestrator.py** — `_prepare_supervised_session()` antes del tool loop. Modality selection movida antes del tool loop en ambos paths.
-- **policy.py** — `tools_primary` activado para `needs_action_tool` (además de `needs_realtime`). Kimi K2.6 ahora maneja TODOS los tool loops.
+- **policy.py** — `tools_primary` activado para `needs_action_tool` (además de `needs_realtime`). Kimi K2.6 maneja TODOS los tool loops.
 - **persona.py** — sensitividad oculta del system prompt; guía explícita de browser; principio de confirmación acotado.
-- **app_launch.py** — "browser" eliminado (era xdg-open → Firefox).
-- **tui/app.py** — browser tools registradas en el dispatcher.
-- **Tests** — 633 passed. Pre-commit limpio.
+- **app_launch.py** — alias "browser" eliminado (era xdg-open → Firefox del sistema).
+- **tui/app.py** — BrowserOpen/Click/Fill/Extract/Close registradas en el dispatcher.
+- **633 tests passed**, pre-commit limpio.
 
-### Bugs corregidos (5 en cascada durante verificación en vivo)
-1. `app_launch("browser")` abría Firefox via xdg-open
-2. LLM pedía permiso verbal (sensitividad en system prompt)
-3. Scout producía phantom text tool calls (policy no usaba Kimi para action turns)
-4. Browser tools no registradas en el TUI dispatcher
-5. Confirmaciones y/n innecesarias en modo supervisado
+### Bugs corregidos en cascada durante verificación en vivo
+| # | Síntoma | Root cause | Fix |
+|---|---|---|---|
+| 1 | Abría Firefox | `app_launch("browser")` → xdg-open | Eliminado alias |
+| 2 | LLM pedía permiso verbal | Sensitividad visible en system prompt | Oculta + guía directa |
+| 3 | Phantom text tool calls | Scout/Llama en action turns | tools_primary → Kimi K2.6 |
+| 4 | "No dispongo de la herramienta" | Browser tools no registradas en TUI | Registradas |
+| 5 | Prompt y/n en cada acción | sensitivity="confirm" en browser | Cambiado a "safe" |
 
-### Docs actualizados
-- `docs/known-issues.md` — KI-07 resuelto; KI-23 nuevo (Google CDP); checklist 633+ tests.
-- `docs/sessions/2026-06-02-phase-3g2-supervised-browser.md` — handoff detallado.
+### Verificado en vivo
+- Chromium headed abre ✅ — navega a Gmail ✅ — perfil persiste ✅ — sin confirmaciones ✅
+- **KI-23 ABIERTO:** Google bloquea Playwright Chromium (detecta automatización). Fix: CDP.
 
 ## In progress / next step
 
-**Decisión pendiente del usuario:**
-1. ¿Mergear `feat/3g2-supervised-browser` → `main` ahora?
-2. ¿Implementar Phase 3g.3 (CDP)? — conectar al Chrome real del usuario para bypass de detección de automatización (banca, gobierno, Gmail visual).
+**Phase 3g.3 — CDP** (pendiente aprobación del usuario):
+Conectar Playwright al Chrome/Firefox real del usuario (puerto 9222) en vez de lanzar Chromium propio. Bypass de detección de automatización. Desbloquea: banca, portales del Estado, Gmail visual.
 
-**Phase 3g.3 — CDP (si se aprueba):**
-- `session.py`: intentar `chromium.connect_over_cdp("http://localhost:9222")` primero; fallback al lanzamiento propio.
-- Usuario arranca Chrome con `--remote-debugging-port=9222` una vez.
-- Desbloquea: banca, portales del Estado, Gmail visual, cualquier sitio con login.
+Archivo a tocar: `apps/core/src/jarvis_core/tools/builtins/browser/session.py`
+Diseño:
+```python
+# En _launch() modo supervisado:
+try:
+    browser = await pw.chromium.connect_over_cdp("http://localhost:9222")
+    # usar sesión existente con cookies reales
+except:
+    # fallback: launch_persistent_context (comportamiento actual)
+```
+Usuario debe tener Chrome corriendo con: `google-chrome-stable --remote-debugging-port=9222`
 
 ## Key decisions
 - `tools_primary` cubre `needs_realtime OR needs_action_tool` — Kimi K2.6 para todos los tool loops.
 - Browser `sensitivity="safe"` — supervisión visual = consentimiento.
-- Sensitividad oculta en system prompt — el dispatcher la maneja, no el LLM.
+- Sensitividad oculta en system prompt — dispatcher la maneja, LLM no necesita saberla.
+- "browser" eliminado de app_launch — nunca readd.
 - CDP es la solución correcta para Google/bancos (no stealth patches).
 
 ## Artifacts & paths
@@ -53,26 +61,25 @@ Branch activo: `feat/3g2-supervised-browser` (pusheado a origin). Árbol limpio.
 | Archivo | Contenido |
 |---|---|
 | `apps/core/src/jarvis_core/tools/builtins/browser/session.py` | Modo supervisado + KI-07 fix |
-| `apps/core/src/jarvis_core/orchestrator.py` | `_prepare_supervised_session()` + modality antes del tool loop |
+| `apps/core/src/jarvis_core/orchestrator.py` | `_prepare_supervised_session()` + tools_primary para action turns |
 | `apps/core/src/jarvis_core/router/policy.py` | `tools_primary` para action turns |
 | `apps/core/src/jarvis_core/persona.py` | Guía de browser + sensitividad oculta |
-| `apps/core/src/jarvis_core/tools/builtins/app_launch.py` | "browser" alias eliminado |
 | `apps/tui/src/jarvis_tui/app.py` | Browser tools registradas |
-| `docs/known-issues.md` | KI-07 resuelto; KI-23 nuevo |
+| `docs/known-issues.md` | KI-07 resuelto; KI-23 (CDP) nuevo |
 | `docs/sessions/2026-06-02-phase-3g2-supervised-browser.md` | Handoff detallado |
 
 ## Open questions / blockers
-- **KI-23** — Google bloquea Playwright Chromium (detección de automatización). Fix: CDP (Phase 3g.3), pendiente aprobación.
-- ¿Merge `feat/3g2-supervised-browser` → `main` antes o después de 3g.3?
+- **KI-23** — CDP para bypass de detección en Google/bancos. Pendiente aprobación del usuario.
 
 ## How to resume
 
 ```bash
 cd /home/javier/coding/jarvis
-git switch feat/3g2-supervised-browser   # o main si se mergeó
-# make test → debe dar 633 passed
-# Si aprobado: implementar CDP en session.py (ver handoff 2026-06-02)
+git switch main                # ya en main, árbol limpio
+cd apps/core && uv run pytest -q   # debe dar 633 passed
+# Leer PROGRESS.md + docs/sessions/2026-06-02-phase-3g2-supervised-browser.md
+# Preguntar al usuario: ¿arrancamos Phase 3g.3 (CDP)?
 ```
 
 ---
-Last updated: 2026-06-02 (post Phase 3g.2 + 5 bug fixes en vivo)
+Last updated: 2026-06-02 03:25
