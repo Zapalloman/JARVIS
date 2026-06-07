@@ -12,6 +12,7 @@ from jarvis_core.persona import (
     CORE_PERSONA,
     OPERATING_PRINCIPLES,
     SAFETY_FRAME,
+    SUPERVISED_BROWSER_DIRECTIVE,
     PersonaContext,
     assemble_system_prompt,
 )
@@ -52,6 +53,24 @@ def test_includes_utc_time() -> None:
     ctx = PersonaContext(now_utc=when)
     prompt = assemble_system_prompt(ctx)
     assert "2026-05-07T12:30:00+00:00" in prompt
+
+
+def test_supervised_browser_directive_added_when_hinted() -> None:
+    ctx = PersonaContext(
+        now_utc=datetime(2026, 5, 7, 12, 0, tzinfo=UTC),
+        tools=(_FakeTool(),),
+        modality_hint="supervised_browser",
+    )
+    prompt = assemble_system_prompt(ctx)
+    assert SUPERVISED_BROWSER_DIRECTIVE in prompt
+    # The directive must sit before the safety frame (which is always last).
+    assert prompt.rfind(SUPERVISED_BROWSER_DIRECTIVE) < prompt.rfind(SAFETY_FRAME)
+
+
+def test_supervised_browser_directive_absent_by_default() -> None:
+    ctx = PersonaContext(now_utc=datetime(2026, 5, 7, 12, 0, tzinfo=UTC), tools=(_FakeTool(),))
+    prompt = assemble_system_prompt(ctx)
+    assert SUPERVISED_BROWSER_DIRECTIVE not in prompt
 
 
 def test_owner_email_injected_when_present() -> None:

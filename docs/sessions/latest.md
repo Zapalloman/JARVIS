@@ -1,1 +1,1 @@
-2026-05-29-phase-3g1-modality.md
+2026-06-07-phase-3g3-cdp-and-browser-routing.md

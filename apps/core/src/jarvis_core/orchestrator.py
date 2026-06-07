@@ -324,8 +324,16 @@ class Orchestrator:
             modality = await self._select_and_log_modality(
                 override.cleaned_text, decision.classification
             )
-            if modality and modality.modality == "supervised_browser":
+            if _is_supervised_browser(modality):
                 await self._prepare_supervised_session()
+                # Hide the Google API tools + add the browser directive so the
+                # model operates the browser instead of the API (KI-26).
+                _, tool_schemas = _apply_supervised_browser_tools(
+                    modality=modality,
+                    tool_list=list(self._dispatcher.list_tools()),
+                    persona_ctx=persona_ctx,
+                    messages=messages,
+                )
 
             # Realtime turn: delegate to opencode CLI agent for live data.
             if tool_schemas and decision.classification.needs_realtime and not override.has_model:
@@ -477,8 +485,16 @@ class Orchestrator:
         modality = await self._select_and_log_modality(
             override.cleaned_text, decision.classification
         )
-        if modality and modality.modality == "supervised_browser":
+        if _is_supervised_browser(modality):
             await self._prepare_supervised_session()
+            # Hide the Google API tools + add the browser directive so the model
+            # operates the browser instead of falling back to the API (KI-26).
+            tool_list, tool_schemas = _apply_supervised_browser_tools(
+                modality=modality,
+                tool_list=tool_list,
+                persona_ctx=persona_ctx,
+                messages=messages,
+            )
 
         if tool_schemas and needs_rt and not override.has_model:
             # Realtime turn: delegate to opencode CLI agent (battle-tested tools,
@@ -992,6 +1008,47 @@ def _inject_realtime_data(messages: list[ChatMessage], tool_result: str) -> list
         content=template.format(original=original, tool_result=tool_result),
     )
     return enriched
+
+
+# Google API tools hidden in supervised-browser turns so the model operates the
+# browser instead of silently falling back to the API (KI-26).
+_SUPERVISED_BROWSER_HIDDEN_PREFIXES = ("gmail_", "calendar_", "drive_")
+
+
+def _is_supervised_browser(modality: ModalityDecision | None) -> bool:
+    """True when this turn's execution modality is the supervised browser."""
+    return modality is not None and modality.modality == "supervised_browser"
+
+
+def _apply_supervised_browser_tools(
+    *,
+    modality: ModalityDecision | None,
+    tool_list: list[Any],
+    persona_ctx: PersonaContext,
+    messages: list[ChatMessage],
+) -> tuple[list[Any], list[dict[str, Any]]]:
+    """Constrain the tool-set to the browser for supervised-browser turns (KI-26).
+
+    The modality router picks `supervised_browser` from explicit cues ("abre el
+    navegador", "entra a mi correo"), but the model still saw all 22 tools and
+    would call `gmail_search` first, wasting rounds and ignoring the request to
+    operate the browser (observed live 2026-06-07). Here we hide the Google API
+    tools and rebuild `messages[0]` with the browser directive so the model uses
+    `browser_*` directly. For any other modality the inputs pass through.
+    """
+    if not _is_supervised_browser(modality):
+        return tool_list, [tool_to_openai_schema(t) for t in tool_list]
+
+    from dataclasses import replace as _dc_replace
+
+    filtered = [t for t in tool_list if not t.name.startswith(_SUPERVISED_BROWSER_HIDDEN_PREFIXES)]
+    browser_ctx = _dc_replace(persona_ctx, tools=filtered, modality_hint="supervised_browser")
+    new_system = ChatMessage(role="system", content=assemble_system_prompt(browser_ctx))
+    if messages and messages[0].role == "system":
+        messages[0] = new_system
+    else:
+        messages.insert(0, new_system)
+    return filtered, [tool_to_openai_schema(t) for t in filtered]
 
 
 def _rebuild_messages_without_tools(

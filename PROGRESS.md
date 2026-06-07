@@ -4,82 +4,64 @@
 Asistente personal IA 24/7, multi-LLM, multi-dispositivo. Roadmap completo en `docs/roadmap.md`.
 
 ## Current phase / status
-**Phase 3g.2 completa, mergeada a `main` y verificada en vivo.**
-Branch activo: `main` (`b9bf7c1`). Árbol limpio. Listo para Phase 3g.3.
+**Phase 3g.3 (CDP attach) COMPLETA y verificada live. Fase "Browser sólido" arrancada: Paso 1 (KI-26) completo.**
+Branch: `main` (`749fdeb`). **Cambios en working tree SIN commitear** (ver Done). Próximo: decidir Paso 2 con el usuario.
 
-## Done (esta sesión — 2026-06-02)
+## Done (esta sesión — 2026-06-07, sin commitear)
 
-### Phase 3g.2 — Browser supervisado real (todo en `main`)
-- **session.py** — modo supervisado: `launch_persistent_context(headless=False, user_data_dir="data/browser-profile/")` — fix **KI-07**. `set_supervised()` / `is_session_supervised()`. `close_session()` maneja ambos modos.
-- **open/click/fill** — narración vía `_log.info` + callback `ctx.extras["narrate"]`. Sensitividad `"safe"` (sin prompts y/n).
-- **orchestrator.py** — `_prepare_supervised_session()` antes del tool loop. Modality selection movida antes del tool loop en ambos paths.
-- **policy.py** — `tools_primary` activado para `needs_action_tool` (además de `needs_realtime`). Kimi K2.6 maneja TODOS los tool loops.
-- **persona.py** — sensitividad oculta del system prompt; guía explícita de browser; principio de confirmación acotado.
-- **app_launch.py** — alias "browser" eliminado (era xdg-open → Firefox del sistema).
-- **tui/app.py** — BrowserOpen/Click/Fill/Extract/Close registradas en el dispatcher.
-- **633 tests passed**, pre-commit limpio.
+### Phase 3g.3 — CDP attach (KI-23) ✅ verificado live
+- **session.py** — modo supervisado intenta `chromium.connect_over_cdp(JARVIS_BROWSER_CDP_URL)` (default `http://localhost:9222`); reusa contexto/página del Chrome real (cookies vivas). Fallback a `launch_persistent_context` si no hay puerto. Helpers `_connect_cdp`/`_launch_persistent`/`_launch_headless`. `_BrowserHandles.cdp`. `close_session` NO cierra el Chrome del usuario en CDP (solo desconecta). Env `JARVIS_BROWSER_CDP=0` para desactivar.
+- **6 tests nuevos** en `tests/browser/test_browser.py`.
+- **Verificado:** smoke headless (`cdp=True`, `navigator.webdriver=False`, close no mata Chrome) + live en el TUI real (`[browser] attached to owner's Chrome over CDP` en el log, navegó pestaña a Gmail logueado).
 
-### Bugs corregidos en cascada durante verificación en vivo
-| # | Síntoma | Root cause | Fix |
-|---|---|---|---|
-| 1 | Abría Firefox | `app_launch("browser")` → xdg-open | Eliminado alias |
-| 2 | LLM pedía permiso verbal | Sensitividad visible en system prompt | Oculta + guía directa |
-| 3 | Phantom text tool calls | Scout/Llama en action turns | tools_primary → Kimi K2.6 |
-| 4 | "No dispongo de la herramienta" | Browser tools no registradas en TUI | Registradas |
-| 5 | Prompt y/n en cada acción | sensitivity="confirm" en browser | Cambiado a "safe" |
+### Cerebro Paso 1 — KI-26 (modalidad fuerza browser tools) ✅
+- **persona.py** — `SUPERVISED_BROWSER_DIRECTIVE` + `PersonaContext.modality_hint`. La directiva se inserta cuando el turno es supervised_browser.
+- **orchestrator.py** — `_apply_supervised_browser_tools()` oculta `gmail_*`/`calendar_*`/`drive_*` y reconstruye `messages[0]` con la directiva. Cableado en `begin_stream` (TUI) y path no-bridge de `process_text` (CLI). Helper `_is_supervised_browser()`.
+- **5 tests nuevos** (persona + helper). **643 passed total**, ruff limpio, 0 errores nuevos de mypy.
 
-### Verificado en vivo
-- Chromium headed abre ✅ — navega a Gmail ✅ — perfil persiste ✅ — sin confirmaciones ✅
-- **KI-23 ABIERTO:** Google bloquea Playwright Chromium (detecta automatización). Fix: CDP.
+### Limpieza / docs
+- `.gitignore` ignora `data/` a cualquier profundidad (perfil de browser quedaba sin ignorar — regla #1).
+- Borrado `docs/retake-next-session.md` (obsoleto, Phase 1.5).
+- `.env.example` — sección browser/CDP con comando de Chrome (perfil dedicado, Chrome 136+).
+- `known-issues.md` — KI-23 ✅, KI-26 ✅; nuevos KI-24 (token Gmail), KI-25 (Kimi lento).
+- Handoff detallado: `docs/sessions/2026-06-07-phase-3g3-cdp-and-browser-routing.md` (latest.md apunta ahí).
 
-## In progress / next step
+## In progress / next step — plan "Browser sólido" (orden: cerebro → backend → Gmail)
+1. **Paso 2 — KI-25 (velocidad):** Kimi/moonshot tarda 20-30s/round (>60s acumulado), UX de "colgado". Evaluar modelo más rápido para action turns y/o reducir rounds. **REQUIERE discusión de opciones antes de codear.** ← siguiente acción
+2. **Paso 3 — Backend BrowserOS** vía MCP (comparar contra Playwright+CDP). Ver memoria `project_browseros_eval`.
+3. **Paso 4 — KI-24 (token Gmail expirado):** re-auth Google. Al final.
 
-**Phase 3g.3 — CDP** (pendiente aprobación del usuario):
-Conectar Playwright al Chrome/Firefox real del usuario (puerto 9222) en vez de lanzar Chromium propio. Bypass de detección de automatización. Desbloquea: banca, portales del Estado, Gmail visual.
-
-Archivo a tocar: `apps/core/src/jarvis_core/tools/builtins/browser/session.py`
-Diseño:
-```python
-# En _launch() modo supervisado:
-try:
-    browser = await pw.chromium.connect_over_cdp("http://localhost:9222")
-    # usar sesión existente con cookies reales
-except:
-    # fallback: launch_persistent_context (comportamiento actual)
-```
-Usuario debe tener Chrome corriendo con: `google-chrome-stable --remote-debugging-port=9222`
+> El usuario dijo "verifico si seguimos luego" — **preguntar antes de arrancar Paso 2.**
 
 ## Key decisions
-- `tools_primary` cubre `needs_realtime OR needs_action_tool` — Kimi K2.6 para todos los tool loops.
-- Browser `sensitivity="safe"` — supervisión visual = consentimiento.
-- Sensitividad oculta en system prompt — dispatcher la maneja, LLM no necesita saberla.
-- "browser" eliminado de app_launch — nunca readd.
-- CDP es la solución correcta para Google/bancos (no stealth patches).
+- **CDP-first** en modo supervisado; el Chrome del usuario nunca se cierra (solo desconectar).
+- **Chrome 136+** exige perfil dedicado para el debug port: `google-chrome-stable --remote-debugging-port=9222 --user-data-dir="$HOME/.config/jarvis-chrome"`.
+- **supervised_browser oculta las API de Google** y mete directiva (KI-26) — la modalidad ya no es solo logging.
+- **Backend siguiente: probar BrowserOS-MCP** — su MCP expone primitivas de bajo nivel, NO requiere su agente → swap de backend, no 2º cerebro. AGPL por MCP = uso, no contamina MIT.
+- **Protocolo de pruebas:** Claude prueba lo automatizable; Javier hace las pruebas reales bajo supervisión (memoria `feedback_testing_protocol`).
 
 ## Artifacts & paths
-
 | Archivo | Contenido |
 |---|---|
-| `apps/core/src/jarvis_core/tools/builtins/browser/session.py` | Modo supervisado + KI-07 fix |
-| `apps/core/src/jarvis_core/orchestrator.py` | `_prepare_supervised_session()` + tools_primary para action turns |
-| `apps/core/src/jarvis_core/router/policy.py` | `tools_primary` para action turns |
-| `apps/core/src/jarvis_core/persona.py` | Guía de browser + sensitividad oculta |
-| `apps/tui/src/jarvis_tui/app.py` | Browser tools registradas |
-| `docs/known-issues.md` | KI-07 resuelto; KI-23 (CDP) nuevo |
-| `docs/sessions/2026-06-02-phase-3g2-supervised-browser.md` | Handoff detallado |
+| `apps/core/src/jarvis_core/tools/builtins/browser/session.py` | CDP attach + fallback (3g.3) |
+| `apps/core/src/jarvis_core/orchestrator.py` | `_apply_supervised_browser_tools()` (KI-26) |
+| `apps/core/src/jarvis_core/persona.py` | `SUPERVISED_BROWSER_DIRECTIVE` + `modality_hint` |
+| `docs/sessions/2026-06-07-phase-3g3-cdp-and-browser-routing.md` | Handoff detallado de esta sesión |
+| `docs/known-issues.md` | KI-23/26 resueltos; KI-24/25 abiertos |
 
 ## Open questions / blockers
-- **KI-23** — CDP para bypass de detección en Google/bancos. Pendiente aprobación del usuario.
+- **KI-25 (Kimi lento)** — bloquea la UX real del browser; necesita decisión de modelo/rounds.
+- **KI-26 gap:** bridge path de `process_text` no aplica el filtro (TUI/CLI por defecto no lo usan).
+- **Commit pendiente:** todo el trabajo de hoy está sin commitear.
 
 ## How to resume
-
 ```bash
 cd /home/javier/coding/jarvis
-git switch main                # ya en main, árbol limpio
-cd apps/core && uv run pytest -q   # debe dar 633 passed
-# Leer PROGRESS.md + docs/sessions/2026-06-02-phase-3g2-supervised-browser.md
-# Preguntar al usuario: ¿arrancamos Phase 3g.3 (CDP)?
+git status --short                 # ver el trabajo sin commitear de hoy
+cd apps/core && uv run pytest -q   # debe dar 643 passed
+# Leer PROGRESS.md + docs/sessions/2026-06-07-phase-3g3-cdp-and-browser-routing.md
+# Preguntar al usuario: ¿arrancamos Paso 2 (velocidad KI-25, presentar opciones)?
 ```
 
 ---
-Last updated: 2026-06-02 03:25
+Last updated: 2026-06-07 03:52

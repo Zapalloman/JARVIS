@@ -1,7 +1,7 @@
 # Known Issues & Pre-Phase Checklist
 
 > Cosas a verificar/arreglar antes de avanzar a la siguiente fase. Se actualiza cada sesión.
-> Última actualización: 2026-06-02
+> Última actualización: 2026-06-06
 
 ---
 
@@ -47,12 +47,12 @@ Mismo síntoma; KI-09 es la versión actualizada con root cause concreto (stream
 **Fix shipped (Phase 3g.2):** `launch_persistent_context(user_data_dir="data/browser-profile/", headless=False)` en modo supervisado. El perfil de Chromium persiste en disco entre reinicios de Jarvis. Login cookies sobreviven al proceso.
 **Archivo:** `apps/core/src/jarvis_core/tools/builtins/browser/session.py`
 
-### KI-23 — Google bloquea login en Playwright Chromium (detección de automatización) 🔴 ABIERTO
+### ~~KI-23 — Google bloquea login en Playwright Chromium (detección de automatización)~~ ✅ RESUELTO (2026-06-06)
 **Síntoma (2026-06-02):** al intentar iniciar sesión en Gmail/Google desde el browser supervisado, Google muestra "este navegador no es seguro" o bloquea el login. Playwright Chromium es detectable como browser automatizado.
 **Root cause:** el Chromium que lanza Playwright expone flags de automatización en las APIs de JavaScript (`navigator.webdriver`, `window.cdc_*`). Google y otros sitios importantes los detectan.
-**Solución propuesta (Phase 3g.3):** conexión CDP — Playwright se conecta al Chrome/Firefox real del usuario (ya abierto con `--remote-debugging-port=9222`) en vez de lanzar su propio Chromium. El usuario usa su browser con sus cookies/sesión; Jarvis lo controla. Modelo confirmado: es exactamente lo que usa OpenClaw.
-**Workaround actual:** para Gmail/Calendar/Drive → usar las tools de API (`gmail_*`, `calendar_*`, `drive_*`) que no requieren browser. El browser supervisado es útil para sitios sin API (banca, gobierno, e-commerce).
-**Prioridad:** Alta — bloquea el caso de uso de sitios con login (banca, gobierno).
+**Fix shipped (Phase 3g.3):** conexión CDP en `session.py`. En modo supervisado, `_launch` intenta primero `chromium.connect_over_cdp(JARVIS_BROWSER_CDP_URL)` (default `http://localhost:9222`) y reusa el contexto/página existentes del Chrome real del usuario (cookies y sesión vivas, sin fingerprints de automatización). Si el endpoint no responde → fallback a `launch_persistent_context` (Chromium propio, 3g.2). `close_session` nunca cierra el Chrome del usuario en modo CDP: solo desconecta vía `playwright.stop()`. Toggle `JARVIS_BROWSER_CDP=0` para desactivar el intento. El usuario arranca un Chrome con perfil **dedicado** (Chrome 136+ bloquea `--remote-debugging-port` en el perfil por defecto): `google-chrome-stable --remote-debugging-port=9222 --user-data-dir="$HOME/.config/jarvis-chrome"` e inicia sesión una vez ahí.
+**Archivos:** `apps/core/src/jarvis_core/tools/builtins/browser/session.py` (+ 6 tests), `.env.example`.
+**Pendiente de verificación live:** confirmar con el usuario que Gmail/banca permiten login al adjuntarse al Chrome real (los tests cubren el branching con mocks; falta el smoke con un Chrome real en `:9222`).
 
 ### ~~KI-08 — mypy error pre-existente en embedder.py~~ ✅ RESUELTO
 `cast(list[float], vec.tolist())` aplicado en `embedder.py:57`.
@@ -130,6 +130,25 @@ Mismo síntoma; KI-09 es la versión actualizada con root cause concreto (stream
 ### ~~KI-22 — Error 400 `tool_use_failed` crudo llegaba al usuario~~ ✅ RESUELTO (2026-05-26)
 **Síntoma:** "lee el archivo X" → el TUI mostraba `error: groq-fast chat failed: Error code: 400 - tool call validation failed... 'file_id': expected string, but got object`. Scout (Llama 4 Scout) emitió una tool call malformada (`drive_read` con `file_id` como objeto — una `drive_search` anidada); el `LLMProviderError` resultante no se capturaba en `_run_tool_loop` y el 400 crudo llegaba al usuario.
 **Fix shipped:** `_chat_with_tool_retry` en el orquestador — ante un error de validación de tool-call (`_is_tool_validation_error`: detecta `tool_use_failed`/`tool call validation failed`/`did not match schema`), reintenta una vez con tools y, si vuelve a fallar, hace un fallback sin tools para dar una respuesta en prosa coherente (la regla anti-fabricación de [[KI-20]] la mantiene honesta). Nunca un 400 crudo al usuario. Errores no relacionados con tools siguen propagándose. Combinado con `drive_read` por nombre ([[KI-21]]), el encadenado frágil casi desaparece. 2 tests nuevos.
+
+### KI-24 — Gmail API token expirado (la API directa falla, cae al navegador) 🟡 ABIERTO
+**Síntoma (2026-06-07, verificado en log live):** al pedir "entra a mi correo", el tool-loop intenta primero `gmail_search` (API directa) y falla; el modelo narra "la integración directa con Gmail tiene el token expirado. Voy a intentar por el navegador".
+**Root cause:** el token OAuth de Google (`data/google-token...`) caducó y no se refrescó. Afecta a `gmail_*`, `calendar_*`, `drive_*`.
+**Fix propuesto:** re-ejecutar el flujo de auth de Google para regenerar el token. Revisar si el refresh-token sigue válido o hay que re-consentir.
+**Prioridad:** Media. **Decisión del usuario (2026-06-07): dejar para el final** — primero resolver bien el tooling de navegador. Si el browser queda sólido, varios casos (Gmail incluido) se cubren por navegador.
+
+### KI-25 — Tool-loop de browser supervisado demasiado lento (Kimi/moonshot ~20-30s/round) 🟡 ABIERTO
+**Síntoma (2026-06-07, log live):** "entra a mi correo y muéstrame el último mensaje" → tool-loop con `moonshot-kimi`: round 1 = 16s, round 2 = 20s, round 3 = 30s+ sin terminar. El usuario percibe "no pasa nada" porque cada round del modelo tarda decenas de segundos; el turno se cortó antes de leer el mensaje.
+**Root cause:** Kimi K2.6 vía moonshot es lento para tool-calling multi-round, y el flujo gastó rounds extra (gmail_search fallido → browser_open → extract). Latencia acumulada >60s.
+**Opciones:** (a) modelo más rápido para action turns de browser (evaluar Groq con tool-calling, o un modelo más veloz); (b) reducir rounds (snapshot estructurado en un paso en vez de open→extract→…); (c) streaming de progreso al usuario para que no parezca colgado. Relacionado con [[KI-26]] (rounds desperdiciados por elegir la API).
+**Prioridad:** Alta — bloquea la UX real del browser supervisado.
+
+### ~~KI-26 — Modalidad `supervised_browser` no fuerza browser tools (el modelo elige la API)~~ ✅ RESUELTO (2026-06-07, paths principales)
+**Síntoma (2026-06-07, log live):** aun pidiendo explícitamente "abre el navegador, entra a mi correo", el routing eligió bien `modality: supervised_browser (explicit browser cue)`, pero el modelo (Kimi) llamó `gmail_search` (API) en el round 1 en vez de las browser tools. Solo cayó al navegador en round 2, tras fallar la API ([[KI-24]]).
+**Root cause:** la modalidad se loggea y activa el modo supervisado, pero **no restringía el tool-set ni sesgaba el prompt** hacia las browser tools. El modelo veía las 22 tools (incluidas `gmail_*`) y elegía la API por costumbre.
+**Fix shipped:** `orchestrator._apply_supervised_browser_tools()` — cuando `modality == supervised_browser`, (a) **oculta** las tools `gmail_*`/`calendar_*`/`drive_*` del tool-set de ese turno (filtro por prefijo `_SUPERVISED_BROWSER_HIDDEN_PREFIXES`), y (b) reconstruye `messages[0]` con `SUPERVISED_BROWSER_DIRECTIVE` (persona): "usa `browser_*` EXCLUSIVAMENTE, las APIs no están disponibles este turno". `PersonaContext` ganó `modality_hint`. Cableado en `begin_stream` (streaming/TUI) y en el path no-bridge de `process_text` (CLI). 5 tests nuevos (persona + helper).
+**Gap pendiente:** el **bridge path** de `process_text` (`use_bridge=True`) corre el tool-loop ANTES de calcular la modalidad, así que ahí el filtro aún no aplica. El TUI usa `begin_stream` (cubierto) y el CLI por defecto usa el path no-bridge (cubierto). Documentado para cuando se toque el bridge.
+**Prioridad:** era Alta. Resuelto en los paths que usan TUI/CLI. Pendiente revalidar live junto con [[KI-25]] (velocidad).
 
 ---
 

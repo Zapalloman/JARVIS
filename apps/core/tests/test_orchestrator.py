@@ -12,11 +12,13 @@ from __future__ import annotations
 import secrets
 from collections.abc import AsyncIterator
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 import pytest_asyncio
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -35,8 +37,10 @@ from jarvis_core.memory.models import AuditLog, Turn
 from jarvis_core.memory.vector import LanceVectorStore, StubEmbedder
 from jarvis_core.orchestrator import Orchestrator, make_memory_audit_sink
 from jarvis_core.router.classifier import Classification, Classifier
+from jarvis_core.router.modality import ModalityDecision
 from jarvis_core.router.policy import Budget, ProviderMeta, RoutingMatrix
 from jarvis_core.router.router import ConsentRequiredError, Router
+from jarvis_core.tools.base import Tool
 from jarvis_core.tools.builtins import GetTimeTool, RecallTool
 from jarvis_core.tools.dispatcher import ToolDispatcher
 
@@ -764,3 +768,76 @@ async def test_tool_loop_propagates_non_tool_errors(memory: MemoryManager) -> No
             max_tokens=None,
             temperature=None,
         )
+
+
+# ── Supervised-browser tool filtering (KI-26) ────────────────────────────
+
+
+def _browser_modality() -> ModalityDecision:
+    return ModalityDecision(modality="supervised_browser", reason="explicit browser cue")
+
+
+class _EmptyArgs(BaseModel):
+    pass
+
+
+class _NamedTool(Tool[_EmptyArgs, str]):
+    """Minimal tool whose name is set per-instance for filtering tests."""
+
+    description = "test tool"
+    args_schema = _EmptyArgs
+    sensitivity = "safe"
+
+    def __init__(self, name: str) -> None:
+        self.name = name  # type: ignore[misc]
+
+    async def execute(self, args: _EmptyArgs, ctx: Any) -> str:  # pragma: no cover
+        return "ok"
+
+
+def test_apply_supervised_browser_hides_google_api_tools() -> None:
+    from jarvis_core.orchestrator import _apply_supervised_browser_tools
+    from jarvis_core.persona import PersonaContext
+
+    tools = [
+        _NamedTool("browser_open"),
+        _NamedTool("browser_click"),
+        _NamedTool("gmail_search"),
+        _NamedTool("calendar_create_event"),
+        _NamedTool("drive_read"),
+        _NamedTool("get_time"),
+    ]
+    ctx = PersonaContext(now_utc=datetime.now(UTC), tools=tuple(tools))
+    messages = [
+        ChatMessage(role="system", content="old"),
+        ChatMessage(role="user", content="entra a mi correo"),
+    ]
+    filtered, schemas = _apply_supervised_browser_tools(
+        modality=_browser_modality(),
+        tool_list=list(tools),
+        persona_ctx=ctx,
+        messages=messages,
+    )
+    names = {t.name for t in filtered}
+    assert names == {"browser_open", "browser_click", "get_time"}
+    assert all("gmail" not in s["function"]["name"] for s in schemas)
+    # System prompt rebuilt in place with the browser directive.
+    assert messages[0].role == "system"
+    assert "navegador supervisado" in messages[0].content.lower()
+
+
+def test_apply_supervised_browser_passthrough_for_other_modality() -> None:
+    from jarvis_core.orchestrator import _apply_supervised_browser_tools
+    from jarvis_core.persona import PersonaContext
+
+    tools = [_NamedTool("browser_open"), _NamedTool("gmail_search")]
+    ctx = PersonaContext(now_utc=datetime.now(UTC), tools=tuple(tools))
+    messages = [ChatMessage(role="system", content="unchanged")]
+    filtered, _ = _apply_supervised_browser_tools(
+        modality=None,  # not supervised browser
+        tool_list=list(tools),
+        persona_ctx=ctx,
+        messages=messages,
+    )
+    assert len(filtered) == 2  # nothing hidden
+    assert messages[0].content == "unchanged"  # prompt untouched

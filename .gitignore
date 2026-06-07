@@ -1,6 +1,8 @@
 # ─── Datos personales del usuario (NUNCA commitear) ───────────────
 # Memoria conversacional, embeddings de voz, transcripciones
 /data/
+# Runtime data en cualquier app (p.ej. apps/tui/data/browser-profile/)
+data/
 /memory/
 /recordings/
 /voiceprints/

@@ -122,6 +122,122 @@ async def test_close_session_returns_false_when_none() -> None:
     assert result is False
 
 
+# ── CDP attach (3g.3, KI-23) ─────────────────────────────────────────────
+
+
+def _make_mock_pw(
+    *, cdp_succeeds: bool = True, existing_page: bool = True
+) -> tuple[MagicMock, MagicMock]:
+    """Build a mock Playwright object and the page its browser exposes."""
+    page = _make_mock_page()
+    context = MagicMock()
+    context.pages = [page] if existing_page else []
+    context.new_page = AsyncMock(return_value=page)
+    context.close = AsyncMock()
+
+    browser = MagicMock()
+    browser.contexts = [context]
+    browser.new_context = AsyncMock(return_value=context)
+    browser.new_page = AsyncMock(return_value=page)
+    browser.close = AsyncMock()
+
+    pw = MagicMock()
+    if cdp_succeeds:
+        pw.chromium.connect_over_cdp = AsyncMock(return_value=browser)
+    else:
+        pw.chromium.connect_over_cdp = AsyncMock(side_effect=ConnectionError("refused"))
+    pw.chromium.launch_persistent_context = AsyncMock(return_value=context)
+    pw.chromium.launch = AsyncMock(return_value=browser)
+    pw.stop = AsyncMock()
+    return pw, page
+
+
+def _patch_async_playwright(pw: MagicMock) -> Any:
+    """Patch `playwright.async_api.async_playwright` to yield `pw` on start()."""
+    ap = MagicMock()
+    ap.start = AsyncMock(return_value=pw)
+    return patch("playwright.async_api.async_playwright", return_value=ap)
+
+
+async def test_connect_cdp_attaches_to_existing_browser() -> None:
+    pw, page = _make_mock_pw(cdp_succeeds=True)
+    handles = await sess_mod._connect_cdp(pw)
+    assert handles is not None
+    assert handles.cdp is True
+    assert handles.supervised is True
+    assert handles.page is page
+    assert handles.browser is not None
+    pw.chromium.connect_over_cdp.assert_awaited_once_with(sess_mod._CDP_URL)
+
+
+async def test_connect_cdp_returns_none_when_unreachable() -> None:
+    pw, _ = _make_mock_pw(cdp_succeeds=False)
+    handles = await sess_mod._connect_cdp(pw)
+    assert handles is None
+
+
+async def test_launch_supervised_prefers_cdp(monkeypatch: pytest.MonkeyPatch) -> None:
+    pw, _ = _make_mock_pw(cdp_succeeds=True)
+    monkeypatch.setattr(sess_mod, "_supervised", True)
+    monkeypatch.setattr(sess_mod, "_CDP_ENABLED", True)
+    with _patch_async_playwright(pw):
+        handles = await sess_mod._launch()
+    assert handles.cdp is True
+    pw.chromium.connect_over_cdp.assert_awaited_once()
+    pw.chromium.launch_persistent_context.assert_not_awaited()
+
+
+async def test_launch_supervised_falls_back_to_persistent(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    pw, _ = _make_mock_pw(cdp_succeeds=False)
+    monkeypatch.setattr(sess_mod, "_supervised", True)
+    monkeypatch.setattr(sess_mod, "_CDP_ENABLED", True)
+    monkeypatch.setattr(sess_mod, "_USER_DATA_DIR", tmp_path / "profile")
+    with _patch_async_playwright(pw):
+        handles = await sess_mod._launch()
+    assert handles.cdp is False
+    assert handles.supervised is True
+    pw.chromium.connect_over_cdp.assert_awaited_once()
+    pw.chromium.launch_persistent_context.assert_awaited_once()
+
+
+async def test_launch_supervised_skips_cdp_when_disabled(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    pw, _ = _make_mock_pw(cdp_succeeds=True)
+    monkeypatch.setattr(sess_mod, "_supervised", True)
+    monkeypatch.setattr(sess_mod, "_CDP_ENABLED", False)
+    monkeypatch.setattr(sess_mod, "_USER_DATA_DIR", tmp_path / "profile")
+    with _patch_async_playwright(pw):
+        handles = await sess_mod._launch()
+    assert handles.cdp is False
+    pw.chromium.connect_over_cdp.assert_not_awaited()
+    pw.chromium.launch_persistent_context.assert_awaited_once()
+
+
+async def test_close_session_cdp_disconnects_without_closing_chrome() -> None:
+    page = _make_mock_page()
+    browser = MagicMock()
+    browser.close = AsyncMock()
+    playwright = MagicMock()
+    playwright.stop = AsyncMock()
+    handles = sess_mod._BrowserHandles(
+        playwright=playwright,
+        browser=browser,
+        page=page,
+        context=MagicMock(),
+        supervised=True,
+        cdp=True,
+    )
+    with _patch_launch(handles):
+        await sess_mod.get_session()
+    result = await sess_mod.close_session()
+    assert result is True
+    browser.close.assert_not_awaited()  # owner's Chrome stays open
+    playwright.stop.assert_awaited_once()  # we only disconnect
+
+
 # ── BrowserOpenTool ──────────────────────────────────────────────────────
 
 
