@@ -97,18 +97,24 @@ def select_modality(
     has_api_tool: bool,
     supervised_available: bool = False,
     extra_browser_cues: Iterable[str] = (),
+    active_supervised_session: bool = False,
 ) -> ModalityDecision | None:
     """Pick the execution modality for an actionable turn, or ``None`` for pure chat.
 
     Decision order:
 
     1. An explicit "watch me / in the browser" cue → ``supervised_browser``.
-    2. A live-data lookup (``needs_realtime``) → ``web``.
-    3. An action with a first-class API tool (``needs_action_tool`` +
+    2. *Sticky*: a supervised browser session is already open
+       (``active_supervised_session``) and the turn is actionable →
+       ``supervised_browser`` — stay in the browser the owner is watching
+       instead of dropping back to the API on a follow-up that omits the cue.
+    3. A live-data lookup (``needs_realtime``) → ``web``.
+    4. An action with a first-class API tool (``needs_action_tool`` +
        ``has_api_tool``) → ``fast_api``.
-    4. An action with no API tool → ``web`` (best-effort lookup; until 3g.2 the
+    5. An action with no API tool → ``web`` (best-effort lookup; until 3g.2 the
        browser cannot act on the owner's behalf).
-    5. Neither flag set → ``None`` — pure chat has no execution modality.
+    6. Neither flag set → ``None`` — pure chat has no execution modality (so an
+       open browser does NOT trap unrelated chit-chat like "qué hora es").
 
     When ``supervised_browser`` is selected but ``supervised_available`` is
     ``False`` (Phase 3g.2 not shipped, or disabled in config), the decision is
@@ -128,6 +134,16 @@ def select_modality(
             has_api_tool=has_api_tool,
             available=supervised_available,
             reason="explicit browser cue",
+        )
+    # Sticky modality: once the owner is operating a supervised browser, keep
+    # actionable follow-ups in that browser even when they omit the cue (fixes
+    # the "costó 2 veces" loop where each follow-up dropped back to the API).
+    actionable = classification.needs_action_tool or classification.needs_realtime
+    if active_supervised_session and actionable:
+        return _resolve_supervised(
+            has_api_tool=has_api_tool,
+            available=supervised_available,
+            reason="active supervised browser session (sticky)",
         )
     if classification.needs_realtime:
         return ModalityDecision("web", "live-data lookup → web")

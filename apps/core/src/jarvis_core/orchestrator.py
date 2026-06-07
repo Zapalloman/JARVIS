@@ -164,12 +164,22 @@ class Orchestrator:
         and web already route via the existing flags; the supervised-browser
         actor ships in Phase 3g.2.
         """
+        # A live supervised browser session makes follow-up turns sticky: keep
+        # operating the visible browser instead of dropping back to the API when
+        # the owner omits the cue on a follow-up (KI-27).
+        from jarvis_core.tools.builtins.browser.session import (
+            is_session_active,
+            is_session_supervised,
+        )
+
+        active_supervised = is_session_active() and is_session_supervised()
         modality = select_modality(
             text,
             classification,
             has_api_tool=classification.needs_action_tool,
             supervised_available=self._router.supervised_browser_enabled,
             extra_browser_cues=self._router.browser_cues,
+            active_supervised_session=active_supervised,
         )
         if modality is None:
             return None

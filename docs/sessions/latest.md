@@ -1,1 +1,1 @@
-2026-06-07-phase-3g3-cdp-and-browser-routing.md
+2026-06-07-browser-solido-ki25-ki27.md

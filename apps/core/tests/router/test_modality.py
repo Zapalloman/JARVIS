@@ -108,3 +108,72 @@ def test_extra_browser_cues_are_merged() -> None:
     )
     assert d is not None
     assert d.modality == "supervised_browser"
+
+
+# ── Sticky modality (KI-27): stay in the open supervised browser ──────────
+
+
+def test_active_session_makes_cueless_action_sticky() -> None:
+    # Follow-up turn omits the cue but a supervised browser is already open →
+    # stay supervised instead of dropping back to the API.
+    d = select_modality(
+        "abre el último mensaje",
+        _cls(action=True),
+        has_api_tool=True,
+        supervised_available=True,
+        active_supervised_session=True,
+    )
+    assert d is not None
+    assert d.modality == "supervised_browser"
+    assert "sticky" in d.reason
+
+
+def test_active_session_keeps_realtime_lookup_in_browser() -> None:
+    d = select_modality(
+        "busca el precio del dólar",
+        _cls(realtime=True),
+        has_api_tool=False,
+        supervised_available=True,
+        active_supervised_session=True,
+    )
+    assert d is not None
+    assert d.modality == "supervised_browser"
+
+
+def test_active_session_does_not_trap_pure_chat() -> None:
+    # An open browser must NOT force unrelated chit-chat into the browser.
+    d = select_modality(
+        "qué hora es",
+        _cls(),
+        has_api_tool=False,
+        supervised_available=True,
+        active_supervised_session=True,
+    )
+    assert d is None
+
+
+def test_sticky_without_active_session_falls_back_to_api() -> None:
+    # Same cue-less action, but no open session → normal fast_api path.
+    d = select_modality(
+        "abre el último mensaje",
+        _cls(action=True),
+        has_api_tool=True,
+        supervised_available=True,
+        active_supervised_session=False,
+    )
+    assert d is not None
+    assert d.modality == "fast_api"
+
+
+def test_sticky_downgrades_when_supervised_unavailable() -> None:
+    # Active session but the capability flag is off → downgrade like a cue would.
+    d = select_modality(
+        "abre el último mensaje",
+        _cls(action=True),
+        has_api_tool=True,
+        supervised_available=False,
+        active_supervised_session=True,
+    )
+    assert d is not None
+    assert d.modality == "fast_api"
+    assert d.downgraded_from == "supervised_browser"
