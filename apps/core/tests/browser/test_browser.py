@@ -1,7 +1,9 @@
-"""Tests for browser automation tools (3b.2).
+"""Tests for browser automation tools (BrowserOS MCP backend).
 
-All Playwright calls are mocked via `_launch` patching so no real browser
-is required. Each test resets the module-level singleton between runs.
+No real BrowserOS/MCP server is required: a fake MCP session is injected as the
+module-level singleton, and its `call_tool` dispatches canned results per tool
+name. The real `call_tool` / `get_current_page` logic in session.py runs against
+that fake, so the tools are exercised end-to-end.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from jarvis_core.tools.builtins.browser.close import BrowserCloseTool
 from jarvis_core.tools.builtins.browser.extract import BrowserExtractTool
 from jarvis_core.tools.builtins.browser.fill import BrowserFillTool
 from jarvis_core.tools.builtins.browser.open import BrowserOpenTool
+from jarvis_core.tools.builtins.browser.snapshot import BrowserSnapshotTool
 from jarvis_core.tools.dispatcher import ToolDispatcher, always_grant
 
 # ── Fixtures ────────────────────────────────────────────────────────────
@@ -27,350 +30,235 @@ from jarvis_core.tools.dispatcher import ToolDispatcher, always_grant
 
 @pytest.fixture(autouse=True)
 async def _reset_session() -> AsyncGenerator[None, None]:
-    """Ensure module-level browser session is cleared between tests."""
+    """Clear the module-level browser singleton between tests."""
     sess_mod._session = None
-    sess_mod._supervised = False
-    # Reset the lock too so async state is clean across tests.
+    sess_mod._current_page = None
     sess_mod._lock = asyncio.Lock()
     yield
     sess_mod._session = None
-    sess_mod._supervised = False
+    sess_mod._current_page = None
     sess_mod._lock = asyncio.Lock()
 
 
-def _make_mock_page(
-    *,
-    title: str = "Test Page",
-    url: str = "https://example.com",
-    inner_text: str = "Hello world",
-    query_selector_returns: Any = ...,  # ... means "return a mock element"
-) -> MagicMock:
-    """Build a mock Playwright Page object."""
-    page = MagicMock()
-    page.url = url
-    page.title = AsyncMock(return_value=title)
-    page.goto = AsyncMock(return_value=MagicMock(status=200))
-    page.click = AsyncMock()
-    page.fill = AsyncMock()
-
-    element = MagicMock()
-    element.inner_text = AsyncMock(return_value=inner_text)
-
-    if query_selector_returns is ...:
-        page.query_selector = AsyncMock(return_value=element)
-    else:
-        page.query_selector = AsyncMock(return_value=query_selector_returns)
-
-    return page
+def _fake_result(text: str, *, is_error: bool = False) -> MagicMock:
+    """Build a fake MCP CallToolResult with one text content block."""
+    block = MagicMock()
+    block.text = text
+    result = MagicMock()
+    result.content = [block]
+    result.isError = is_error
+    return result
 
 
-def _make_mock_handles(
-    page: MagicMock | None = None, *, supervised: bool = False
-) -> sess_mod._BrowserHandles:
-    """Return a _BrowserHandles with mocked playwright/browser/page."""
-    if page is None:
-        page = _make_mock_page()
-    browser = MagicMock()
-    browser.close = AsyncMock()
-    playwright = MagicMock()
-    playwright.stop = AsyncMock()
-    return sess_mod._BrowserHandles(
-        playwright=playwright, browser=browser, page=page, supervised=supervised
-    )
+# Canned MCP responses keyed by tool name.
+_RESPONSES: dict[str, str] = {
+    "get_active_page": "Active page: 1 (tab 42)",
+    "list_pages": "1. Gmail (tab 42)\n   https://mail.google.com/#inbox",
+    "new_page": "Opened https://example.com (page 1)",
+    "navigate_page": "Navigated to https://example.com",
+    "take_snapshot": '[5] link "Open me"\n[7] textbox "Search"',
+    "click": "Clicked element 5",
+    "fill": "Filled element 7",
+    "get_page_content": "# Title\n\nSome page body text.",
+}
 
 
-def _patch_launch(handles: sess_mod._BrowserHandles) -> Any:
-    """Return a context manager that patches `_launch` to return `handles`."""
-    return patch.object(sess_mod, "_launch", new=AsyncMock(return_value=handles))
+def _make_fake_session(overrides: dict[str, Any] | None = None) -> sess_mod._McpBrowser:
+    """Build a fake _McpBrowser whose call_tool dispatches canned results.
+
+    `overrides` maps a tool name to either a string (returned as text) or a
+    callable(name, args) -> CallToolResult for custom behaviour.
+    """
+    table = dict(_RESPONSES)
+
+    def _dispatch(name: str, args: dict[str, Any]) -> MagicMock:
+        if overrides and name in overrides:
+            ov = overrides[name]
+            return ov(name, args) if callable(ov) else _fake_result(ov)
+        return _fake_result(table.get(name, "{}"))
+
+    mcp_session = MagicMock()
+    mcp_session.call_tool = AsyncMock(side_effect=_dispatch)
+    stack = MagicMock()
+    stack.aclose = AsyncMock()
+    return sess_mod._McpBrowser(stack=stack, session=mcp_session)
+
+
+def _seed_session(overrides: dict[str, Any] | None = None) -> sess_mod._McpBrowser:
+    fake = _make_fake_session(overrides)
+    sess_mod._session = fake
+    return fake
 
 
 CTX = ToolContext()
 
 
-# ── Session helpers ──────────────────────────────────────────────────────
+# ── Session lifecycle ────────────────────────────────────────────────────
 
 
 async def test_get_session_creates_on_first_call() -> None:
-    handles = _make_mock_handles()
-    with _patch_launch(handles):
+    fake = _make_fake_session()
+    with patch.object(sess_mod, "_connect", new=AsyncMock(return_value=fake)):
         session = await sess_mod.get_session()
-    assert session is handles
+    assert session is fake
     assert sess_mod.is_session_active()
 
 
 async def test_get_session_reuses_existing() -> None:
-    handles = _make_mock_handles()
-    with _patch_launch(handles) as mock_launch:
+    fake = _make_fake_session()
+    with patch.object(sess_mod, "_connect", new=AsyncMock(return_value=fake)) as mock_connect:
         await sess_mod.get_session()
         await sess_mod.get_session()
-    mock_launch.assert_awaited_once()
+    mock_connect.assert_awaited_once()
 
 
-async def test_close_session_returns_true_when_open() -> None:
-    handles = _make_mock_handles()
-    with _patch_launch(handles):
-        await sess_mod.get_session()
+async def test_close_session_disconnects_and_resets() -> None:
+    fake = _seed_session()
+    sess_mod._current_page = 1
     result = await sess_mod.close_session()
     assert result is True
     assert not sess_mod.is_session_active()
-    handles.browser.close.assert_awaited_once()
-    handles.playwright.stop.assert_awaited_once()
+    assert sess_mod._current_page is None
+    fake.stack.aclose.assert_awaited_once()
 
 
 async def test_close_session_returns_false_when_none() -> None:
-    result = await sess_mod.close_session()
-    assert result is False
+    assert await sess_mod.close_session() is False
 
 
-# ── CDP attach (3g.3, KI-23) ─────────────────────────────────────────────
+async def test_is_session_supervised_tracks_active() -> None:
+    assert not sess_mod.is_session_supervised()
+    _seed_session()
+    assert sess_mod.is_session_supervised()
 
 
-def _make_mock_pw(
-    *, cdp_succeeds: bool = True, existing_page: bool = True
-) -> tuple[MagicMock, MagicMock]:
-    """Build a mock Playwright object and the page its browser exposes."""
-    page = _make_mock_page()
-    context = MagicMock()
-    context.pages = [page] if existing_page else []
-    context.new_page = AsyncMock(return_value=page)
-    context.close = AsyncMock()
-
-    browser = MagicMock()
-    browser.contexts = [context]
-    browser.new_context = AsyncMock(return_value=context)
-    browser.new_page = AsyncMock(return_value=page)
-    browser.close = AsyncMock()
-
-    pw = MagicMock()
-    if cdp_succeeds:
-        pw.chromium.connect_over_cdp = AsyncMock(return_value=browser)
-    else:
-        pw.chromium.connect_over_cdp = AsyncMock(side_effect=ConnectionError("refused"))
-    pw.chromium.launch_persistent_context = AsyncMock(return_value=context)
-    pw.chromium.launch = AsyncMock(return_value=browser)
-    pw.stop = AsyncMock()
-    return pw, page
+async def test_set_supervised_is_noop() -> None:
+    sess_mod.set_supervised(True)  # must not raise; no headless concept any more
+    assert not sess_mod.is_session_active()
 
 
-def _patch_async_playwright(pw: MagicMock) -> Any:
-    """Patch `playwright.async_api.async_playwright` to yield `pw` on start()."""
-    ap = MagicMock()
-    ap.start = AsyncMock(return_value=pw)
-    return patch("playwright.async_api.async_playwright", return_value=ap)
+# ── call_tool / current-page ─────────────────────────────────────────────
 
 
-async def test_connect_cdp_attaches_to_existing_browser() -> None:
-    pw, page = _make_mock_pw(cdp_succeeds=True)
-    handles = await sess_mod._connect_cdp(pw)
-    assert handles is not None
-    assert handles.cdp is True
-    assert handles.supervised is True
-    assert handles.page is page
-    assert handles.browser is not None
-    pw.chromium.connect_over_cdp.assert_awaited_once_with(sess_mod._CDP_URL)
+async def test_call_tool_flattens_text() -> None:
+    _seed_session()
+    assert await sess_mod.call_tool("take_snapshot", {"page": 1}) == _RESPONSES["take_snapshot"]
 
 
-async def test_connect_cdp_returns_none_when_unreachable() -> None:
-    pw, _ = _make_mock_pw(cdp_succeeds=False)
-    handles = await sess_mod._connect_cdp(pw)
-    assert handles is None
+async def test_call_tool_raises_on_mcp_error() -> None:
+    _seed_session(overrides={"click": lambda n, a: _fake_result("bad element", is_error=True)})
+    with pytest.raises(RuntimeError, match="bad element"):
+        await sess_mod.call_tool("click", {"page": 1, "element": 99})
 
 
-async def test_launch_supervised_prefers_cdp(monkeypatch: pytest.MonkeyPatch) -> None:
-    pw, _ = _make_mock_pw(cdp_succeeds=True)
-    monkeypatch.setattr(sess_mod, "_supervised", True)
-    monkeypatch.setattr(sess_mod, "_CDP_ENABLED", True)
-    with _patch_async_playwright(pw):
-        handles = await sess_mod._launch()
-    assert handles.cdp is True
-    pw.chromium.connect_over_cdp.assert_awaited_once()
-    pw.chromium.launch_persistent_context.assert_not_awaited()
+async def test_get_current_page_autodetects_active_tab() -> None:
+    _seed_session()
+    assert await sess_mod.get_current_page() == 1
+    # Cached afterwards.
+    assert sess_mod._current_page == 1
 
 
-async def test_launch_supervised_falls_back_to_persistent(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
-) -> None:
-    pw, _ = _make_mock_pw(cdp_succeeds=False)
-    monkeypatch.setattr(sess_mod, "_supervised", True)
-    monkeypatch.setattr(sess_mod, "_CDP_ENABLED", True)
-    monkeypatch.setattr(sess_mod, "_USER_DATA_DIR", tmp_path / "profile")
-    with _patch_async_playwright(pw):
-        handles = await sess_mod._launch()
-    assert handles.cdp is False
-    assert handles.supervised is True
-    pw.chromium.connect_over_cdp.assert_awaited_once()
-    pw.chromium.launch_persistent_context.assert_awaited_once()
-
-
-async def test_launch_supervised_skips_cdp_when_disabled(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
-) -> None:
-    pw, _ = _make_mock_pw(cdp_succeeds=True)
-    monkeypatch.setattr(sess_mod, "_supervised", True)
-    monkeypatch.setattr(sess_mod, "_CDP_ENABLED", False)
-    monkeypatch.setattr(sess_mod, "_USER_DATA_DIR", tmp_path / "profile")
-    with _patch_async_playwright(pw):
-        handles = await sess_mod._launch()
-    assert handles.cdp is False
-    pw.chromium.connect_over_cdp.assert_not_awaited()
-    pw.chromium.launch_persistent_context.assert_awaited_once()
-
-
-async def test_close_session_cdp_disconnects_without_closing_chrome() -> None:
-    page = _make_mock_page()
-    browser = MagicMock()
-    browser.close = AsyncMock()
-    playwright = MagicMock()
-    playwright.stop = AsyncMock()
-    handles = sess_mod._BrowserHandles(
-        playwright=playwright,
-        browser=browser,
-        page=page,
-        context=MagicMock(),
-        supervised=True,
-        cdp=True,
-    )
-    with _patch_launch(handles):
-        await sess_mod.get_session()
-    result = await sess_mod.close_session()
-    assert result is True
-    browser.close.assert_not_awaited()  # owner's Chrome stays open
-    playwright.stop.assert_awaited_once()  # we only disconnect
+async def test_get_current_page_uses_cached_value() -> None:
+    fake = _seed_session()
+    sess_mod._current_page = 7
+    assert await sess_mod.get_current_page() == 7
+    fake.session.call_tool.assert_not_awaited()
 
 
 # ── BrowserOpenTool ──────────────────────────────────────────────────────
 
 
-async def test_browser_open_returns_title_and_url() -> None:
-    page = _make_mock_page(title="Google", url="https://google.com")
-    handles = _make_mock_handles(page)
+# HttpUrl normalizes "https://example.com" → "https://example.com/" (trailing slash).
+_URL = "https://example.com/"
+
+
+async def test_browser_open_new_tab_when_no_session() -> None:
+    fake = _make_fake_session()
     tool = BrowserOpenTool()
+    with patch.object(sess_mod, "_connect", new=AsyncMock(return_value=fake)):
+        result = await tool.execute(tool.args_schema(url=_URL), CTX)
+    assert result["url"] == _URL
+    assert result["page"] == 1
+    fake.session.call_tool.assert_any_await("new_page", {"url": _URL, "background": False})
 
-    with _patch_launch(handles):
-        result = await tool.execute(
-            tool.args_schema(url="https://google.com"),
-            CTX,
-        )
 
-    assert result["title"] == "Google"
-    assert result["url"] == "https://google.com"
-    assert result["status_code"] == 200
-    page.goto.assert_awaited_once()
+async def test_browser_open_navigates_existing_tab() -> None:
+    fake = _seed_session()
+    sess_mod._current_page = 3
+    tool = BrowserOpenTool()
+    await tool.execute(tool.args_schema(url=_URL), CTX)
+    fake.session.call_tool.assert_any_await(
+        "navigate_page", {"page": 3, "action": "url", "url": _URL}
+    )
 
 
 async def test_browser_open_sensitivity_is_safe() -> None:
     assert BrowserOpenTool.sensitivity == "safe"
 
 
-async def test_browser_open_raises_tool_error_on_goto_failure() -> None:
-    page = _make_mock_page()
-    page.goto = AsyncMock(side_effect=Exception("network error"))
-    handles = _make_mock_handles(page)
+async def test_browser_open_raises_tool_error_on_failure() -> None:
+    fake = _make_fake_session(
+        overrides={"new_page": lambda n, a: _fake_result("boom", is_error=True)}
+    )
     tool = BrowserOpenTool()
-
-    with _patch_launch(handles), pytest.raises(ToolError, match="network error"):
-        await tool.execute(
-            tool.args_schema(url="https://example.com"),
-            CTX,
-        )
-
-
-async def test_browser_open_raises_tool_error_when_playwright_missing() -> None:
-    tool = BrowserOpenTool()
-    missing_msg = "playwright is not installed"
-
-    async def _raise_import(*_: Any, **__: Any) -> sess_mod._BrowserHandles:
-        raise ImportError(missing_msg)
-
     with (
-        patch.object(sess_mod, "_launch", new=_raise_import),
-        pytest.raises(ToolError, match="playwright is not installed"),
+        patch.object(sess_mod, "_connect", new=AsyncMock(return_value=fake)),
+        pytest.raises(ToolError, match="Failed to open"),
     ):
-        await tool.execute(
-            tool.args_schema(url="https://example.com"),
-            CTX,
-        )
+        await tool.execute(tool.args_schema(url=_URL), CTX)
 
 
-# ── BrowserExtractTool ───────────────────────────────────────────────────
+# ── BrowserSnapshotTool ──────────────────────────────────────────────────
 
 
-async def test_browser_extract_wraps_in_untrusted() -> None:
-    page = _make_mock_page(inner_text="Some page content")
-    handles = _make_mock_handles(page)
-    tool = BrowserExtractTool()
-
-    sess_mod._session = handles  # pre-seed session
+async def test_browser_snapshot_returns_indexed_elements_untrusted() -> None:
+    _seed_session()
+    tool = BrowserSnapshotTool()
     result = await tool.execute(tool.args_schema(), CTX)
+    assert result["snapshot"].startswith("<untrusted>")
+    assert result["snapshot"].endswith("</untrusted>")
+    assert "[5] link" in result["snapshot"]
+    assert result["page"] == 1
 
-    assert result["content"].startswith("<untrusted>")
-    assert result["content"].endswith("</untrusted>")
-    assert "Some page content" in result["content"]
 
+async def test_browser_snapshot_truncates() -> None:
+    from jarvis_core.tools.builtins.browser.snapshot import _MAX_CHARS
 
-async def test_browser_extract_truncates_to_max_chars() -> None:
-    long_text = "x" * 20_000
-    page = _make_mock_page(inner_text=long_text)
-    handles = _make_mock_handles(page)
-    tool = BrowserExtractTool()
-
-    sess_mod._session = handles
-    result = await tool.execute(tool.args_schema(max_chars=100), CTX)
-
-    assert result["chars"] == 100
+    big = "[1] x " * 5000
+    _seed_session(overrides={"take_snapshot": big})
+    tool = BrowserSnapshotTool()
+    result = await tool.execute(tool.args_schema(), CTX)
     assert result["truncated"] is True
+    assert result["chars"] == _MAX_CHARS
 
 
-async def test_browser_extract_raises_when_no_session() -> None:
-    tool = BrowserExtractTool()
-    with pytest.raises(ToolError, match="No browser session"):
-        await tool.execute(tool.args_schema(), CTX)
-
-
-async def test_browser_extract_raises_when_selector_not_found() -> None:
-    page = _make_mock_page(query_selector_returns=None)
-    handles = _make_mock_handles(page)
-    sess_mod._session = handles
-    tool = BrowserExtractTool()
-
-    with pytest.raises(ToolError, match="not found"):
-        await tool.execute(tool.args_schema(selector="#missing"), CTX)
-
-
-async def test_browser_extract_sensitivity_is_safe() -> None:
-    assert BrowserExtractTool.sensitivity == "safe"
+async def test_browser_snapshot_sensitivity_is_safe() -> None:
+    assert BrowserSnapshotTool.sensitivity == "safe"
 
 
 # ── BrowserClickTool ─────────────────────────────────────────────────────
 
 
-async def test_browser_click_calls_page_click() -> None:
-    page = _make_mock_page()
-    handles = _make_mock_handles(page)
-    sess_mod._session = handles
+async def test_browser_click_clicks_by_element_id() -> None:
+    fake = _seed_session()
+    sess_mod._current_page = 1
     tool = BrowserClickTool()
-
-    result = await tool.execute(tool.args_schema(selector="#btn"), CTX)
-
-    page.click.assert_awaited_once()
-    assert result["clicked"] == "#btn"
+    result = await tool.execute(tool.args_schema(element_id=5), CTX)
+    assert result["clicked"] == 5
+    fake.session.call_tool.assert_any_await("click", {"page": 1, "element": 5})
 
 
 async def test_browser_click_raises_when_no_session() -> None:
     tool = BrowserClickTool()
     with pytest.raises(ToolError, match="No browser session"):
-        await tool.execute(tool.args_schema(selector="#btn"), CTX)
+        await tool.execute(tool.args_schema(element_id=5), CTX)
 
 
 async def test_browser_click_raises_tool_error_on_failure() -> None:
-    page = _make_mock_page()
-    page.click = AsyncMock(side_effect=Exception("element not found"))
-    handles = _make_mock_handles(page)
-    sess_mod._session = handles
+    _seed_session(overrides={"click": lambda n, a: _fake_result("not found", is_error=True)})
     tool = BrowserClickTool()
-
-    with pytest.raises(ToolError, match="element not found"):
-        await tool.execute(tool.args_schema(selector="#missing"), CTX)
+    with pytest.raises(ToolError, match="Failed to click"):
+        await tool.execute(tool.args_schema(element_id=99), CTX)
 
 
 async def test_browser_click_sensitivity_is_safe() -> None:
@@ -380,41 +268,63 @@ async def test_browser_click_sensitivity_is_safe() -> None:
 # ── BrowserFillTool ──────────────────────────────────────────────────────
 
 
-async def test_browser_fill_calls_page_fill() -> None:
-    page = _make_mock_page()
-    handles = _make_mock_handles(page)
-    sess_mod._session = handles
+async def test_browser_fill_fills_by_element_id() -> None:
+    fake = _seed_session()
+    sess_mod._current_page = 1
     tool = BrowserFillTool()
-
-    result = await tool.execute(tool.args_schema(selector="#email", value="user@example.com"), CTX)
-
-    page.fill.assert_awaited_once()
-    assert result["filled"] == "#email"
+    result = await tool.execute(tool.args_schema(element_id=7, value="hola@x.com"), CTX)
+    assert result["filled"] == 7
+    fake.session.call_tool.assert_any_await("fill", {"page": 1, "element": 7, "text": "hola@x.com"})
 
 
 async def test_browser_fill_raises_when_no_session() -> None:
     tool = BrowserFillTool()
     with pytest.raises(ToolError, match="No browser session"):
-        await tool.execute(tool.args_schema(selector="#q", value="hello"), CTX)
+        await tool.execute(tool.args_schema(element_id=7, value="x"), CTX)
 
 
 async def test_browser_fill_sensitivity_is_safe() -> None:
     assert BrowserFillTool.sensitivity == "safe"
 
 
+# ── BrowserExtractTool ───────────────────────────────────────────────────
+
+
+async def test_browser_extract_wraps_in_untrusted() -> None:
+    _seed_session()
+    tool = BrowserExtractTool()
+    result = await tool.execute(tool.args_schema(), CTX)
+    assert result["content"].startswith("<untrusted>")
+    assert "Some page body text." in result["content"]
+
+
+async def test_browser_extract_passes_selector() -> None:
+    fake = _seed_session()
+    sess_mod._current_page = 1
+    tool = BrowserExtractTool()
+    await tool.execute(tool.args_schema(selector="main"), CTX)
+    fake.session.call_tool.assert_any_await("get_page_content", {"page": 1, "selector": "main"})
+
+
+async def test_browser_extract_raises_when_no_session() -> None:
+    tool = BrowserExtractTool()
+    with pytest.raises(ToolError, match="No browser session"):
+        await tool.execute(tool.args_schema(), CTX)
+
+
+async def test_browser_extract_sensitivity_is_safe() -> None:
+    assert BrowserExtractTool.sensitivity == "safe"
+
+
 # ── BrowserCloseTool ─────────────────────────────────────────────────────
 
 
 async def test_browser_close_returns_closed_when_session_exists() -> None:
-    handles = _make_mock_handles()
-    sess_mod._session = handles
+    fake = _seed_session()
     tool = BrowserCloseTool()
-
     result = await tool.execute(tool.args_schema(), CTX)
-
     assert result["status"] == "closed"
-    handles.browser.close.assert_awaited_once()
-    handles.playwright.stop.assert_awaited_once()
+    fake.stack.aclose.assert_awaited_once()
 
 
 async def test_browser_close_returns_already_closed_when_no_session() -> None:
@@ -432,30 +342,33 @@ async def test_browser_close_sensitivity_is_safe() -> None:
 
 async def test_all_browser_tools_register_in_dispatcher() -> None:
     d = ToolDispatcher(confirmation_provider=always_grant)
-    d.register(BrowserOpenTool())
-    d.register(BrowserClickTool())
-    d.register(BrowserExtractTool())
-    d.register(BrowserFillTool())
-    d.register(BrowserCloseTool())
-
+    for tool in (
+        BrowserOpenTool(),
+        BrowserSnapshotTool(),
+        BrowserClickTool(),
+        BrowserExtractTool(),
+        BrowserFillTool(),
+        BrowserCloseTool(),
+    ):
+        d.register(tool)
     names = {t.name for t in d.list_tools()}
-    assert "browser_open" in names
-    assert "browser_click" in names
-    assert "browser_extract" in names
-    assert "browser_fill" in names
-    assert "browser_close" in names
+    assert names >= {
+        "browser_open",
+        "browser_snapshot",
+        "browser_click",
+        "browser_extract",
+        "browser_fill",
+        "browser_close",
+    }
 
 
 async def test_browser_open_runs_without_consent() -> None:
     """browser_open is safe — dispatcher runs it without needing consent."""
-    page = _make_mock_page(title="Test", url="https://example.com")
-    handles = _make_mock_handles(page)
-
+    fake = _make_fake_session()
     from jarvis_core.tools.dispatcher import always_deny
 
     d = ToolDispatcher(confirmation_provider=always_deny)
     d.register(BrowserOpenTool())
-
-    with _patch_launch(handles):
+    with patch.object(sess_mod, "_connect", new=AsyncMock(return_value=fake)):
         result = await d.dispatch("browser_open", {"url": "https://example.com"}, CTX)
-    assert result["title"] == "Test"
+    assert result["page"] == 1

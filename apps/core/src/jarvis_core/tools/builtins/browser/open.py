@@ -1,39 +1,39 @@
-"""BrowserOpenTool — navigate the browser to a URL."""
+"""BrowserOpenTool — navigate the browser to a URL (BrowserOS MCP)."""
 
 from __future__ import annotations
 
 import logging
-from typing import Any, Literal
+from typing import Any
 
 from pydantic import BaseModel, Field, HttpUrl
 
 from jarvis_core.tools.base import Tool, ToolContext, ToolError
-from jarvis_core.tools.builtins.browser.session import get_session
+from jarvis_core.tools.builtins.browser.session import (
+    call_tool,
+    get_current_page,
+    is_session_active,
+    set_current_page,
+)
 
 _log = logging.getLogger(__name__)
-_DEFAULT_TIMEOUT_MS = 30_000
 
 
 class BrowserOpenArgs(BaseModel):
     url: HttpUrl = Field(description="URL to navigate to (http/https).")
-    wait_until: Literal["load", "domcontentloaded", "networkidle"] = Field(
-        default="domcontentloaded",
-        description="When to consider navigation done.",
-    )
 
 
 class BrowserOpenTool(Tool[BrowserOpenArgs, dict[str, Any]]):
-    """Open a URL in the managed Chromium browser.
+    """Open a URL in the owner's BrowserOS browser.
 
-    Creates a browser session if one is not already running. Requires
-    confirmation (sensitivity='confirm') because navigating can trigger
-    logins, track sessions, or consume network resources.
+    Connects to BrowserOS if needed. Navigates the current tab when one is
+    already in use this session; otherwise opens a new visible tab. Follow with
+    browser_snapshot to see the interactive elements before clicking.
     """
 
     name = "browser_open"
     description = (
-        "Open a URL in a browser. Use before browser_click, browser_extract, "
-        "or browser_fill. Returns the page title after navigation."
+        "Open a URL in the browser. Use before browser_snapshot/browser_click/"
+        "browser_fill. Reuses the current tab within a session, else opens a new one."
     )
     args_schema = BrowserOpenArgs
     sensitivity = "safe"
@@ -45,24 +45,23 @@ class BrowserOpenTool(Tool[BrowserOpenArgs, dict[str, Any]]):
         _log.info("[browser] %s", msg)
         if narrate:
             narrate(msg)
+
         try:
-            session = await get_session()
-            response = await session.page.goto(
-                url_str,
-                wait_until=args.wait_until,
-                timeout=_DEFAULT_TIMEOUT_MS,
-            )
+            if is_session_active():
+                page = await get_current_page()
+                result = await call_tool(
+                    "navigate_page", {"page": page, "action": "url", "url": url_str}
+                )
+            else:
+                # First navigation of the session: open a visible tab, then adopt
+                # it as the current page.
+                result = await call_tool("new_page", {"url": url_str, "background": False})
+                set_current_page(None)
+                page = await get_current_page()
         except ImportError as exc:
             raise ToolError(str(exc)) from exc
         except Exception as exc:
             raise ToolError(f"Failed to open {url_str}: {exc}") from exc
 
-        status = response.status if response else None
-        title = await session.page.title()
-        current_url = session.page.url
-
-        return {
-            "url": current_url,
-            "title": title,
-            "status_code": status,
-        }
+        set_current_page(page)
+        return {"url": url_str, "page": page, "status": result[:300]}

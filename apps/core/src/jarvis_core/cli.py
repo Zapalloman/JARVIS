@@ -63,6 +63,7 @@ from jarvis_core.tools.builtins import (
     BrowserExtractTool,
     BrowserFillTool,
     BrowserOpenTool,
+    BrowserSnapshotTool,
     CalendarCreateEventTool,
     CalendarListEventsTool,
     CodeRunTool,
@@ -185,6 +186,7 @@ def _build_dispatcher(confirm_provider: ConfirmationProvider | None) -> ToolDisp
     d.register(KnowledgeSearchTool(store=knowledge_store))
     d.register(CodeRunTool())
     d.register(BrowserOpenTool())
+    d.register(BrowserSnapshotTool())
     d.register(BrowserClickTool())
     d.register(BrowserExtractTool())
     d.register(BrowserFillTool())

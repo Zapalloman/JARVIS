@@ -1,1 +1,1 @@
-2026-06-07-browser-solido-ki25-ki27.md
+2026-06-08-browseros-mcp-migration.md

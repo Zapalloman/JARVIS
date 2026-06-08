@@ -1,4 +1,4 @@
-"""BrowserClickTool — click an element on the current page."""
+"""BrowserClickTool — click an element by its snapshot id (BrowserOS MCP)."""
 
 from __future__ import annotations
 
@@ -8,33 +8,36 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from jarvis_core.tools.base import Tool, ToolContext, ToolError
-from jarvis_core.tools.builtins.browser.session import get_session, is_session_active
+from jarvis_core.tools.builtins.browser.session import (
+    call_tool,
+    get_current_page,
+    is_session_active,
+)
 
 _log = logging.getLogger(__name__)
 
-_DEFAULT_TIMEOUT_MS = 10_000
-
 
 class BrowserClickArgs(BaseModel):
-    selector: str = Field(
+    element_id: int = Field(
         description=(
-            "CSS selector or Playwright locator for the element to click. "
-            "Examples: '#submit', 'button:has-text(\"Submit\")', 'text=Login'."
+            "The element id from the most recent browser_snapshot — the number "
+            'inside the brackets, e.g. 1089 for `[1089] link "…"`.'
         ),
     )
 
 
 class BrowserClickTool(Tool[BrowserClickArgs, dict[str, Any]]):
-    """Click an element on the current browser page.
+    """Click an element on the current page by its snapshot id.
 
-    sensitivity='confirm': clicking is a side-effecting action (can submit
-    forms, navigate, or trigger server-side effects).
+    Call browser_snapshot first to get element ids. After clicking, the page may
+    change — take a fresh snapshot before clicking again. sensitivity='safe':
+    the supervised-browser flow gates risky actions at the modality layer.
     """
 
     name = "browser_click"
     description = (
-        "Click an element on the current browser page using a CSS selector. "
-        "Requires an active browser session (call browser_open first)."
+        "Click an element on the current page by its browser_snapshot id "
+        "(browser_click(element_id=N)). Call browser_snapshot first to get ids."
     )
     args_schema = BrowserClickArgs
     sensitivity = "safe"
@@ -44,18 +47,15 @@ class BrowserClickTool(Tool[BrowserClickArgs, dict[str, Any]]):
             raise ToolError("No browser session is open. Call browser_open first.")
 
         narrate = ctx.extras.get("narrate")
-        msg = f"Haciendo clic en {args.selector!r}…"
+        msg = f"Haciendo clic en el elemento [{args.element_id}]…"
         _log.info("[browser] %s", msg)
         if narrate:
             narrate(msg)
 
-        session = await get_session()
         try:
-            await session.page.click(args.selector, timeout=_DEFAULT_TIMEOUT_MS)
+            page = await get_current_page()
+            result = await call_tool("click", {"page": page, "element": args.element_id})
         except Exception as exc:
-            raise ToolError(f"Failed to click {args.selector!r}: {exc}") from exc
+            raise ToolError(f"Failed to click element [{args.element_id}]: {exc}") from exc
 
-        return {
-            "clicked": args.selector,
-            "url": session.page.url,
-        }
+        return {"clicked": args.element_id, "page": page, "status": result[:300]}

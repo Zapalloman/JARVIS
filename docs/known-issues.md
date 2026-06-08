@@ -1,7 +1,26 @@
 # Known Issues & Pre-Phase Checklist
 
 > Cosas a verificar/arreglar antes de avanzar a la siguiente fase. Se actualiza cada sesión.
-> Última actualización: 2026-06-06
+> Última actualización: 2026-06-08
+
+---
+
+## Migración del backend de navegador → BrowserOS-MCP (2026-06-08) ✅
+
+El backend de browser **dejó de ser Playwright+CDP** y ahora es **BrowserOS-MCP**: Jarvis
+es cliente del servidor MCP local de BrowserOS (fork de Chromium) y opera el navegador
+**real** del usuario. Esto resuelve el cuello de diseño de [[KI-25]] (abrir un ítem concreto
+era lento por adivinar selectores CSS): `take_snapshot` da un **árbol de elementos
+indexados `[id]`** → el modelo hace `browser_click(element_id=N)` sin inventar CSS ni comer
+timeouts de 10s. Verificado live (Javier, 2026-06-08): abre/lee un correo, pestaña rápida.
+- **Tools:** `browser_open`, **`browser_snapshot` (nuevo)**, `browser_click(element_id)`,
+  `browser_fill(element_id,value)`, `browser_extract`, `browser_close`.
+- **Setup:** correr `~/apps/BrowserOS.AppImage`, loguear sitios, activar MCP en
+  `chrome://browseros/mcp`, copiar URL → `JARVIS_BROWSEROS_MCP_URL` (default `:9000`).
+- **Deps:** extra `mcp` en `apps/core` Y en `apps/tui` (`jarvis-core[google,mcp]`) — patrón
+  de [[KI-17]] (cada app su venv).
+- **Detalle menor abierto:** sin sesión activa, `browser_open` abre una **pestaña nueva**
+  en vez de reusar una ya abierta (p.ej. Gmail). Dentro de una sesión sí reusa. Ajustable.
 
 ---
 
@@ -52,7 +71,7 @@ Mismo síntoma; KI-09 es la versión actualizada con root cause concreto (stream
 **Root cause:** el Chromium que lanza Playwright expone flags de automatización en las APIs de JavaScript (`navigator.webdriver`, `window.cdc_*`). Google y otros sitios importantes los detectan.
 **Fix shipped (Phase 3g.3):** conexión CDP en `session.py`. En modo supervisado, `_launch` intenta primero `chromium.connect_over_cdp(JARVIS_BROWSER_CDP_URL)` (default `http://localhost:9222`) y reusa el contexto/página existentes del Chrome real del usuario (cookies y sesión vivas, sin fingerprints de automatización). Si el endpoint no responde → fallback a `launch_persistent_context` (Chromium propio, 3g.2). `close_session` nunca cierra el Chrome del usuario en modo CDP: solo desconecta vía `playwright.stop()`. Toggle `JARVIS_BROWSER_CDP=0` para desactivar el intento. El usuario arranca un Chrome con perfil **dedicado** (Chrome 136+ bloquea `--remote-debugging-port` en el perfil por defecto): `google-chrome-stable --remote-debugging-port=9222 --user-data-dir="$HOME/.config/jarvis-chrome"` e inicia sesión una vez ahí.
 **Archivos:** `apps/core/src/jarvis_core/tools/builtins/browser/session.py` (+ 6 tests), `.env.example`.
-**Pendiente de verificación live:** confirmar con el usuario que Gmail/banca permiten login al adjuntarse al Chrome real (los tests cubren el branching con mocks; falta el smoke con un Chrome real en `:9222`).
+**OBSOLETO (2026-06-08):** el backend Playwright+CDP fue **reemplazado por BrowserOS-MCP** (ver nota de migración arriba). BrowserOS ES el navegador real del usuario, así que no hay fingerprints de automatización y el login a Gmail/banca funciona out-of-the-box — sin el dolor del puerto 9222 / perfil dedicado / restricción Chrome 136+. Las vars `JARVIS_BROWSER_CDP*` ya no se usan.
 
 ### ~~KI-08 — mypy error pre-existente en embedder.py~~ ✅ RESUELTO
 `cast(list[float], vec.tolist())` aplicado en `embedder.py:57`.
@@ -137,13 +156,15 @@ Mismo síntoma; KI-09 es la versión actualizada con root cause concreto (stream
 **Fix propuesto:** re-ejecutar el flujo de auth de Google para regenerar el token. Revisar si el refresh-token sigue válido o hay que re-consentir.
 **Prioridad:** Media. **Decisión del usuario (2026-06-07): dejar para el final** — primero resolver bien el tooling de navegador. Si el browser queda sólido, varios casos (Gmail incluido) se cubren por navegador.
 
-### KI-25 — Tool-loop de browser supervisado lento en live 🟡 ABIERTO (degradado a Media — no era el modelo)
-**Síntoma (2026-06-07, log live):** "entra a mi correo y muéstrame el último mensaje" → tool-loop con `moonshot-kimi`: round 1 = 16s, round 2 = 20s, round 3 = 30s+ sin terminar. El usuario percibe "no pasa nada"; el turno se cortó antes de leer el mensaje.
-**Root cause (corregido tras benchmark):** NO es el modelo. Eran (a) el round desperdiciado de `gmail_search` (→ **[[KI-26]]**, ya resuelto: oculta las APIs en turnos supervisados) y (b) probablemente el tamaño del snapshot real + red. Kimi K2.6 en sí es rápido para tool-calling multi-round.
-**Benchmark (2026-06-07, `apps/core/scripts/bench_tool_models.py`):** flujo de 3 rounds (open→extract→leer) con snapshot sintético, 8 modelos. Mismo Kimi K2.6 en dos proveedores: **Moonshot directo 7.5s** (2.3/1.8/3.4s por round), **NIM 5.4s**. Groq-scout/Gemini-flash rápidos pero **abandonan** la tarea (no persisten el flujo / se niegan). NIM-llama/deepseek/nemotron lentos (34-62s, cola del free tier). Conclusión: **el modelo no era el cuello**; los 60s live = round desperdiciado (KI-26) + snapshot grande.
-**Decisión (2026-06-07):** mantener `moonshot-kimi` al frente del `tools_chain` (zero-retention, 7.5s, ~$0.0002/turn). **NIM descartado** pese a ser gratis/rápido: su free tier entrena con los inputs → viola D4 con contenido de Gmail (ver [[reference_nim_privacy_no_personal_data]] en memoria).
-**Pendiente:** re-medir live el flujo real tras KI-26 para confirmar que ya va en ~8-15s. Si sigue lento, la causa es el tamaño del snapshot → optar por opción (b): **snapshot estructurado en 1 paso** en vez de open→extract→… Opción (c): streaming de progreso para que no parezca colgado.
-**Prioridad:** Media (era Alta) — la causa principal (KI-26) ya está resuelta; falta validación live.
+### KI-25 — Latencia del tool-loop de browser (≈15s por mensaje) 🟡 ABIERTO (Media — es el modelo, no el backend)
+**Síntoma original (2026-06-07):** "entra a mi correo y muéstrame el último mensaje" → rounds de 16/20/30s+ sin terminar. **Confirmado resuelto el cuello de diseño:** tras migrar a BrowserOS-MCP (2026-06-08), abrir/leer un mensaje concreto va en **~15s** y la pestaña abre rápido. Ya NO hay timeouts de 10s adivinando selectores CSS (el snapshot indexado lo elimina).
+**Root cause de los ~15s restantes:** es **latencia del modelo** (`moonshot-kimi`), no el backend. El flujo son ~3 rounds (snapshot → click-by-id → leer), cada uno ~5s de Kimi. El benchmark ya lo probó: el modelo es el cuello, no la red ni los selectores.
+**Benchmark (2026-06-07, `apps/core/scripts/bench_tool_models.py`):** Moonshot Kimi 7.5s, NIM 5.4s; Groq-scout/Gemini-flash rápidos pero **abandonan** la tarea. **NIM descartado** pese a gratis/rápido: entrena con los inputs → viola D4 con contenido de Gmail (ver [[reference_nim_privacy_no_personal_data]]).
+**Pendientes para recortar latencia (siguiente sesión, según Javier):**
+1. **Snapshot más chico:** hoy se cap-ea a 16k chars (`snapshot.py:_MAX_CHARS`) y se mandan completos al modelo cada round → muchos tokens. Filtrar a solo lo relevante (p.ej. solo links/botones de la lista, no toda la barra de Gmail) o resumir.
+2. **Menos rounds:** combinar snapshot+acción, o que `browser_extract` tras un click venga en el mismo round.
+3. **Streaming de progreso/narración** para que no se perciba colgado (`narrate` ya existe en las tools).
+**Prioridad:** Media — funciona, solo es lento. `moonshot-kimi` se queda al frente del `tools_chain`.
 
 ### ~~KI-26 — Modalidad `supervised_browser` no fuerza browser tools (el modelo elige la API)~~ ✅ RESUELTO (2026-06-07, paths principales)
 **Síntoma (2026-06-07, log live):** aun pidiendo explícitamente "abre el navegador, entra a mi correo", el routing eligió bien `modality: supervised_browser (explicit browser cue)`, pero el modelo (Kimi) llamó `gmail_search` (API) en el round 1 en vez de las browser tools. Solo cayó al navegador en round 2, tras fallar la API ([[KI-24]]).

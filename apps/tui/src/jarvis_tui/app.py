@@ -544,8 +544,8 @@ class JarvisApp(App[None]):
             from jarvis_core.router.router import Router
 
             # Shell + realtime tools are delegated to opencode via cli_agent.
-            # Browser tools (Phase 3g.2) are now registered in-process: Playwright
-            # opens a headed Chromium session the owner watches directly.
+            # Browser tools are registered in-process and drive the owner's real
+            # BrowserOS browser over its local MCP server (Paso 3).
             from jarvis_core.tools.builtins import (
                 AppLaunchTool,
                 CalendarCreateEventTool,
@@ -571,6 +571,7 @@ class JarvisApp(App[None]):
                 BrowserExtractTool,
                 BrowserFillTool,
                 BrowserOpenTool,
+                BrowserSnapshotTool,
             )
             from jarvis_core.tools.dispatcher import ToolDispatcher
 
@@ -697,6 +698,7 @@ class JarvisApp(App[None]):
             dispatcher.register(DriveReadTool(_drive))
             # Browser tools (Phase 3g.2) — supervised Playwright session.
             dispatcher.register(BrowserOpenTool())
+            dispatcher.register(BrowserSnapshotTool())
             dispatcher.register(BrowserClickTool())
             dispatcher.register(BrowserFillTool())
             dispatcher.register(BrowserExtractTool())

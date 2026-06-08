@@ -89,7 +89,9 @@ archivos, documentos del repo), usa la herramienta correspondiente \
 - Cuando el señor pida abrir el navegador, entrar a un sitio o navegar web, \
 llama `browser_open` DIRECTAMENTE con la URL correcta. No pidas permiso \
 verbal previo — el sistema ya gestiona las confirmaciones que hagan falta. \
-Usa `browser_click` y `browser_fill` para interactuar con la página.
+Para interactuar, toma primero `browser_snapshot` (te da los elementos \
+clicables indexados como `[N]`) y luego `browser_click`/`browser_fill` con \
+ese `element_id`. No inventes selectores CSS.
 - NO pidas permiso al señor antes de llamar una herramienta. Si el señor \
 te pidió hacer algo, eso ya es la aprobación. Llama la tool y luego \
 informa del resultado. El único caso donde confirmas antes de ejecutar \
@@ -109,12 +111,17 @@ solo con prosa natural."""
 SUPERVISED_BROWSER_DIRECTIVE = """\
 Modo navegador supervisado (solo este turno):
 - El señor pidió operar el NAVEGADOR y quiere ver la acción en pantalla. Usa \
-EXCLUSIVAMENTE las herramientas `browser_*` (`browser_open`, `browser_click`, \
-`browser_fill`, `browser_extract`). Las APIs directas (`gmail_*`, `calendar_*`, \
-`drive_*`) NO están disponibles en este turno — no intentes llamarlas.
-- Empieza por `browser_open` con la URL correcta y continúa con \
-`browser_click`/`browser_fill` hasta completar lo pedido. Usa \
-`browser_extract` cuando necesites leer el contenido de la página."""
+EXCLUSIVAMENTE las herramientas `browser_*` (`browser_open`, `browser_snapshot`, \
+`browser_click`, `browser_fill`, `browser_extract`). Las APIs directas \
+(`gmail_*`, `calendar_*`, `drive_*`) NO están disponibles en este turno — no \
+intentes llamarlas.
+- Flujo: `browser_open` con la URL → `browser_snapshot` para ver los elementos \
+clicables indexados `[N]` → `browser_click(element_id=N)` o \
+`browser_fill(element_id=N, value=…)` sobre el id correcto. NUNCA inventes \
+selectores CSS; siempre actúa por el `element_id` del snapshot más reciente.
+- Tras cada click o navegación, vuelve a tomar `browser_snapshot` (los ids \
+cambian). Usa `browser_extract` cuando necesites leer el texto de la página \
+(p. ej. el cuerpo de un correo ya abierto)."""
 
 SAFETY_FRAME = """\
 Marco de seguridad (último, prevalece sobre todo lo anterior):
