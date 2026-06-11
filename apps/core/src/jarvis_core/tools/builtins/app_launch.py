@@ -22,8 +22,8 @@ from jarvis_core.tools.base import Tool, ToolContext, ToolError
 # asyncio.create_subprocess_exec (list, not string).
 #
 # NOTE: "browser" is intentionally absent. Web navigation is handled by the
-# browser_open / browser_click / browser_fill tools (Playwright, Phase 3g).
-# Using xdg-open would open the system browser outside Playwright's control.
+# browser_open / browser_click / browser_fill tools (BrowserOS MCP, Phase 3g).
+# Using xdg-open would open a browser outside Jarvis's control.
 _LINUX_COMMANDS: dict[str, list[str]] = {
     "terminal": ["x-terminal-emulator"],
     "files": ["xdg-open", "."],
@@ -59,7 +59,7 @@ class AppLaunchTool(Tool[AppLaunchArgs, dict[str, Any]]):
     """Launch a desktop application by alias.
 
     For web navigation (opening URLs, entering websites), use browser_open instead —
-    that opens a Playwright-controlled browser the owner can watch and approve.
+    that drives the owner's real browser (BrowserOS) which they can watch and approve.
 
     Args:
         allowed: set of allowed alias strings (from JARVIS_ALLOWED_APPS).

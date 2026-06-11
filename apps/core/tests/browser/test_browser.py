@@ -182,6 +182,36 @@ async def test_browser_open_new_tab_when_no_session() -> None:
     fake.session.call_tool.assert_any_await("new_page", {"url": _URL, "background": False})
 
 
+async def test_browser_open_reuses_open_tab_on_same_host() -> None:
+    """No session + a tab already open on the target site → navigate it, no new tab."""
+    fake = _make_fake_session()
+    tool = BrowserOpenTool()
+    url = "https://mail.google.com/mail/u/0/"
+    with patch.object(sess_mod, "_connect", new=AsyncMock(return_value=fake)):
+        result = await tool.execute(tool.args_schema(url=url), CTX)
+    assert result["page"] == 1
+    fake.session.call_tool.assert_any_await(
+        "navigate_page", {"page": 1, "action": "url", "url": url}
+    )
+    called = [c.args[0] for c in fake.session.call_tool.await_args_list]
+    assert "new_page" not in called
+
+
+async def test_find_page_for_url_matches_www_and_inline_url() -> None:
+    _seed_session(overrides={"list_pages": "2. Example (tab 9) https://www.example.com/x"})
+    assert await sess_mod.find_page_for_url("https://example.com/") == 2
+
+
+async def test_find_page_for_url_none_when_no_match() -> None:
+    _seed_session()
+    assert await sess_mod.find_page_for_url("https://news.ycombinator.com/") is None
+
+
+async def test_find_page_for_url_none_on_listing_failure() -> None:
+    _seed_session(overrides={"list_pages": lambda n, a: _fake_result("boom", is_error=True)})
+    assert await sess_mod.find_page_for_url("https://example.com/") is None
+
+
 async def test_browser_open_navigates_existing_tab() -> None:
     fake = _seed_session()
     sess_mod._current_page = 3

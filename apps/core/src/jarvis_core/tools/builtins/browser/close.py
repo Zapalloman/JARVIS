@@ -15,7 +15,7 @@ class BrowserCloseArgs(BaseModel):
 
 
 class BrowserCloseTool(Tool[BrowserCloseArgs, dict[str, Any]]):
-    """Close the active Playwright browser session.
+    """Close the active browser session (disconnects from BrowserOS MCP).
 
     Call this when you are done with browser automation to free resources.
     If no session is open, returns immediately with status='already_closed'.

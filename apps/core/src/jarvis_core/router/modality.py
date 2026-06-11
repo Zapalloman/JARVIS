@@ -10,12 +10,12 @@ Three modalities the owner named (2026-05-26):
 - ``fast_api`` — a first-class dispatcher/API tool (``calendar_*``, ``gmail_*``,
   ``file_*``) runs headless, instant and deterministic. The default whenever an
   API tool covers the intent.
-- ``supervised_browser`` — a *visible* (headed) Playwright session the owner
-  watches operate the real web UI, pausing for confirmation at the irreversible
-  step. For high-stakes actions the owner explicitly wants to oversee.
-  **NOTE:** the headed flow itself ships in Phase 3g.2. Until then the selector
-  still *labels* the turn ``supervised_browser`` but the orchestrator downgrades
-  it to the best available actor — see ``supervised_available`` below.
+- ``supervised_browser`` — Jarvis drives the owner's *real* browser (BrowserOS
+  via MCP, always visible/headed) while the owner watches, pausing for
+  confirmation at the irreversible step. For high-stakes actions the owner
+  explicitly wants to oversee. When the supervised actor is unavailable the
+  orchestrator downgrades to the best available actor — see
+  ``supervised_available`` below.
 - ``web`` — a read-only lookup (search / extract) via opencode delegation
   (Phase 3f) or ``browser_extract``: returns links/info, mutates nothing.
 

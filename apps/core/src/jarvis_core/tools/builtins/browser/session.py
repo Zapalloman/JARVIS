@@ -33,6 +33,7 @@ import re
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlparse
 
 _log = logging.getLogger(__name__)
 
@@ -45,6 +46,8 @@ _MISSING_MSG = (
 MCP_URL: str = os.environ.get("JARVIS_BROWSEROS_MCP_URL", "http://127.0.0.1:9000/mcp")
 
 _ACTIVE_PAGE_RE = re.compile(r"Active page:\s*(\d+)")
+_PAGE_ID_RE = re.compile(r"^\s*(\d+)\.")
+_URL_RE = re.compile(r"https?://\S+")
 
 
 # ── Internal state ──────────────────────────────────────────────────────
@@ -161,6 +164,36 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> str:
 
 
 # ── Current-page tracking (hides MCP `page` arg from the model) ───────────
+
+
+def _host(url: str) -> str:
+    """Normalized host of a URL for tab matching ('www.' stripped, lowercase)."""
+    return urlparse(url).netloc.lower().removeprefix("www.")
+
+
+async def find_page_for_url(url: str) -> int | None:
+    """Return the id of an already-open page on the same host as `url`, if any.
+
+    Parses `list_pages` output ("N. Title (tab X)" lines, URL on the same or the
+    following indented line). Returns None on no match or any listing failure —
+    callers then fall back to opening a new tab.
+    """
+    target = _host(url)
+    if not target:
+        return None
+    try:
+        text = await call_tool("list_pages", {})
+    except Exception:
+        return None
+    page: int | None = None
+    for line in text.splitlines():
+        id_match = _PAGE_ID_RE.match(line)
+        if id_match:
+            page = int(id_match.group(1))
+        url_match = _URL_RE.search(line)
+        if page is not None and url_match and _host(url_match.group(0)) == target:
+            return page
+    return None
 
 
 def set_current_page(page: int | None) -> None:

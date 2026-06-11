@@ -31,7 +31,6 @@ dependencies = [
     "ddgs>=9.0",
     "pypdf>=4.0",
     "sentence-transformers>=3.0",
-    "playwright>=1.45",
 ]
 
 [project.scripts]
@@ -126,7 +125,6 @@ module = [
     "ddgs", "ddgs.*",
     "sentence_transformers", "sentence_transformers.*",
     "pypdf", "pypdf.*",
-    "playwright", "playwright.*",
     "mcp", "mcp.*",
     "google", "google.*",
     "googleapiclient", "googleapiclient.*",
