@@ -47,10 +47,52 @@ providers:
     api_key_env: MOONSHOT_API_KEY
     default_model: kimi-k2.6
 
+  # ── OpenCode Go (flat $10/mo subscription, OpenAI-compatible) ───────────
+  # One API key, no per-token billing; budget caps are $/window ($12 per 5h).
+  # Privacy: Zen providers are zero-retention EXCEPT models tagged "Free"
+  # (deepseek-v4-flash-Free, mimo-Free, …) — we only use the PAID model ids
+  # below, so D4 (no training on personal data) holds. Endpoint confirmed live
+  # 2026-06-17 (GET /zen/go/v1/models → 19 models).
+
+  # Fast conversational turns (voice). minimax-m3 answers directly with minimal
+  # thinking (~1.3s, 13 reasoning tokens). NOTE: deepseek-v4-flash was the first
+  # pick but it is a *thinking* model that can't be turned off (reasoning_effort
+  # rejected, thinking:false ignored) → too slow for voice, kept only as fallback.
+  opencode-fast:
+    kind: openai_compatible
+    base_url: https://opencode.ai/zen/go/v1
+    api_key_env: OPENCODE_API_KEY
+    default_model: minimax-m3
+
+  # Reasoning + tool-using turns. kimi-k2.6 emits clean tool_calls (verified
+  # live 2026-06-17) — the model the browser tool-loop needs.
+  opencode-kimi:
+    kind: openai_compatible
+    base_url: https://opencode.ai/zen/go/v1
+    api_key_env: OPENCODE_API_KEY
+    default_model: kimi-k2.6
+
+  # Reasoning fallbacks (when kimi is down or the 5h budget is spent).
+  opencode-glm:
+    kind: openai_compatible
+    base_url: https://opencode.ai/zen/go/v1
+    api_key_env: OPENCODE_API_KEY
+    default_model: glm-5.1
+  opencode-qwen:
+    kind: openai_compatible
+    base_url: https://opencode.ai/zen/go/v1
+    api_key_env: OPENCODE_API_KEY
+    default_model: qwen3.7-plus
+  opencode-deepseek-pro:
+    kind: openai_compatible
+    base_url: https://opencode.ai/zen/go/v1
+    api_key_env: OPENCODE_API_KEY
+    default_model: deepseek-v4-pro
+
   # Local fallback (no internet / biometric data).
   ollama-local:
     kind: ollama
     base_url: http://localhost:11434
     default_model: qwen2.5:3b
 
-default: groq-fast
+default: opencode-fast

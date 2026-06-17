@@ -1,8 +1,11 @@
 # Jarvis router config — active config
 #
-# Trivial/standard chat → Groq Scout (fast LPU, sub-200ms TTFT).
-# Hard tasks → Groq Qwen3 first; OpenRouter Kimi as fallback.
-# Tool-using turns → Moonshot Kimi K2.6 direct (tools_chain below).
+# LLM via OpenCode Go (flat $10/mo, OpenAI-compatible) — decision 2026-06-17.
+# Voice STT stays on Groq; TTS stays on EdgeTTS (both kept out of this matrix).
+# Trivial/standard chat → minimax-m3 (fast, answers directly).
+# Hard tasks → kimi-k2.6, then glm-5.1 / qwen3.7-plus.
+# Tool-using turns → kimi-k2.6 (clean tool_calls, verified live 2026-06-17).
+# Groq/Ollama remain as fallbacks for when Go is down or its 5h budget is spent.
 # Biometric data always stays local per ADR 0004.
 
 classifier:
@@ -11,6 +14,29 @@ classifier:
   provider: rule_based
 
 providers:
+  # OpenCode Go — flat subscription, zero-retention paid models (not "Free").
+  # cost_per_1m_tokens: 0 because billing is the flat $10/mo plan, not per-token.
+  opencode-fast:
+    is_local: false
+    zero_retention: true
+    cost_per_1m_tokens: 0
+  opencode-kimi:
+    is_local: false
+    zero_retention: true
+    cost_per_1m_tokens: 0
+  opencode-glm:
+    is_local: false
+    zero_retention: true
+    cost_per_1m_tokens: 0
+  opencode-qwen:
+    is_local: false
+    zero_retention: true
+    cost_per_1m_tokens: 0
+  opencode-deepseek-pro:
+    is_local: false
+    zero_retention: true
+    cost_per_1m_tokens: 0
+  # Fallbacks (Groq free tier / Moonshot pay-per-token / local).
   groq-fast:
     is_local: false
     zero_retention: true
@@ -42,22 +68,22 @@ budget:
 # Routing matrix: (difficulty × sensitivity) → ordered provider chain
 matrix:
   trivial:
-    technical-public:   [groq-fast, deepseek-flash, ollama-local]
-    personal-sensitive: [groq-fast, deepseek-flash, ollama-local]
+    technical-public:   [opencode-fast, groq-fast, ollama-local]
+    personal-sensitive: [opencode-fast, groq-fast, ollama-local]
     biometric:          [ollama-local]
   standard:
-    technical-public:   [groq-fast, deepseek-flash, ollama-local]
-    personal-sensitive: [groq-fast, deepseek-flash, ollama-local]
+    technical-public:   [opencode-fast, groq-fast, ollama-local]
+    personal-sensitive: [opencode-fast, groq-fast, ollama-local]
     biometric:          [ollama-local]
   hard:
-    technical-public:   [groq-kimi, kimi-k2, groq-fast, ollama-local]
-    personal-sensitive: [groq-kimi, kimi-k2, groq-fast, ollama-local]
+    technical-public:   [opencode-kimi, opencode-glm, opencode-qwen, ollama-local]
+    personal-sensitive: [opencode-kimi, opencode-glm, opencode-qwen, ollama-local]
     biometric:          [ollama-local]
 
 # Provider chain for tool-executing turns (needs_tools=True).
-# Kimi K2.6 via Moonshot direct: verified clean tool_calls (2026-05-20).
-# Falls back to kimi-k2 (OpenRouter) then groq-fast if Moonshot is down.
-tools_chain: [moonshot-kimi, kimi-k2, groq-fast]
+# Kimi K2.6 via OpenCode Go: clean tool_calls verified live 2026-06-17.
+# Falls back to Moonshot Kimi (pay-per-token) then groq-fast if Go is down.
+tools_chain: [opencode-kimi, moonshot-kimi, groq-fast]
 
 # Execution-modality policy (Phase 3g) — orthogonal to the model matrix above.
 # This picks *how* Jarvis acts (fast API tool / supervised visible browser /
