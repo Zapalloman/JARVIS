@@ -1,1 +1,1 @@
-2026-06-17-ki25-snapshot-prune.md
+2026-06-17-opencode-go-and-router-v2-plan.md

@@ -1,7 +1,8 @@
 # Known Issues & Pre-Phase Checklist
 
 > Cosas a verificar/arreglar antes de avanzar a la siguiente fase. Se actualiza cada sesión.
-> Última actualización: 2026-06-17 (KI-28 nuevo: no entra al navegador con lenguaje natural — prioridad #1)
+> Última actualización: 2026-06-17 (LLM→OpenCode Go; KI-29 fix clasificador; KI-30 latencia Go;
+> KI-28 se abordará vía Router v2 Phase 5.0 — próximo gran trabajo)
 
 ---
 
@@ -34,7 +35,34 @@ timeouts de 10s. Verificado live (Javier, 2026-06-08): abre/lee un correo, pesta
 2. **Detección de intención de browser más robusta** que la lista de substrings: que pedir correo/banca/cuentas personales sesgue a `supervised_browser` por defecto (clasificador, no whack-a-mole de frases), o bajar el umbral de cues.
 3. Mientras: ampliar `_DEFAULT_BROWSER_CUES` con más formas naturales ("lee mi correo", "revisa mi correo", "mis correos", "mi bandeja", …) — parche rápido, frágil.
 **Relación:** agravado por [[KI-24]] (API rota). Si la API de Gmail funcionara, el `fast_api` no narraría "no tengo acceso" — pero el usuario igual quiere que vaya al navegador. El fallback (línea 1) cubre ambos.
-**Prioridad:** **Alta — primer trabajo de la próxima sesión**, por encima de KI-25.
+**Actualización 2026-06-17 (decisión):** KI-28 se resolverá **dentro de Router v2 (Phase 5.0)**,
+no como parche aislado. Es el mismo problema de fondo: clasificación de intención frágil por
+keywords. El **clasificador semántico** de Router v2 entiende "léeme el correo" → intención
+browser sin substrings literales. Plan: arrancar Router v2 por el clasificador semántico
+sembrado con las peticiones reales de Javier (incluida intención de browser). Ver `docs/roadmap.md`
+§5.0 y `PROGRESS.md`.
+**Prioridad:** **Alta — se aborda vía Router v2 (Phase 5.0), próximo gran trabajo.**
+
+### ~~KI-29 — Chitchat con palabra temporal ("¿cómo estás hoy?") se iba al CLI realtime (~20s)~~ ✅ RESUELTO (2026-06-17)
+**Síntoma (Javier, prueba live 2026-06-17):** "¿cómo estás hoy?" tardó **~20s en responder "bien"**.
+**Root cause:** el clasificador rule-based marcaba `needs_realtime=True` porque "hoy" está en
+`_REALTIME_TEMPORAL`; el orquestador delegaba ese chitchat al **CLI de opencode** (`_cli_agent_stream`),
+que arranca un agente entero. Un marcador temporal suelto no es una consulta de datos.
+**Fix shipped (`b726196`):** `_CHITCHAT_PATTERNS` en `classifier.py` (substrings accent-folded:
+"como estas", "que tal", "how are you", …) marcan el turno chat-only → suprime realtime/action.
+Quirúrgico: "Wordle de hoy"/"dólar ahora" siguen clasificando realtime. 4 tests de regresión.
+**Nota:** Router v2 (5.0) elimina esta clase de parche con clasificación semántica.
+
+### KI-30 — Latencia del gateway de OpenCode Go (~2s TTFT en chat) 🟡 ABIERTO (Baja — aceptable por ahora)
+**Síntoma (2026-06-17):** tras migrar el LLM a OpenCode Go, el chat por voz tiene un TTFT de
+**~2s** (minimax-m3) vs **sub-200ms** de Groq LPU. Javier: "mejor que antes, no tan rápido como
+con Groq, vamos probando".
+**Root cause:** latencia de cola/red del **gateway** de OpenCode Go, no del modelo ni del routing.
+**Restricción:** NO se resuelve metiendo Groq como LLM (decisión de Javier: Groq solo para STT).
+Router v2 tampoco la baja (optimiza qué modelo/path, no el TTFT base).
+**Líneas (si molesta):** (a) probar otros modelos de Go (kimi-k2.5, glm-5, qwen variants) por
+si alguno tiene menor TTFT; (b) precalentar/keep-alive la conexión; (c) aceptar los ~2s.
+**Prioridad:** Baja — funciona y es aceptable; revisitar si la voz se siente lenta en uso real.
 
 ### ~~KI-12 — Llama 4 Scout (groq-fast) inestable en tool-calling~~ ✅ RESUELTO (2026-05-23)
 **Fix shipped:** Phase 3f con pivot a opencode CLI delegation (no Kimi como se planeó originalmente). Scout ya nunca ve tool schemas en turnos realtime — opencode hace toda la búsqueda con APIs reales y Scout solo reformatea en voz Jarvis. Para chat puro Scout usa persona variant `CHAT_ONLY_GUIDANCE` que prohíbe explícitamente sintaxis de tool-call en texto.

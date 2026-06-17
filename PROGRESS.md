@@ -4,65 +4,69 @@
 Asistente personal IA 24/7, multi-LLM, multi-dispositivo. Roadmap en `docs/roadmap.md`.
 
 ## Current phase / status
-Fase **"Browser sólido"** sobre backend BrowserOS-MCP (migrado). Sesión 2026-06-17:
-poda de snapshots (KI-25) shipped + validada live. **Nuevo dolor #1 del usuario: [[KI-28]]
-— no entra al navegador con lenguaje natural.** Commit `a889992` en `main`.
+Fase **"Browser sólido"** (BrowserOS-MCP) cerrando + **giro de proveedor LLM a OpenCode Go**.
+Sesión 2026-06-17 (larga, 2 bloques). Próximo gran trabajo decidido: **Router v2 (Phase 5.0)
+que absorbe [[KI-28]]**. Commits en `main`: `a889992`, `99aba45`, `9f684ad`, `b726196`.
 
 ## Done (sesión 2026-06-17)
-1. **Poda de snapshots viejos del tool-loop** ✅ (commit `a889992`) — `_prune_stale_snapshots()`
-   en `orchestrator.py`, llamado al inicio de cada round: reemplaza cada `browser_snapshot`
-   del historial salvo el último por un placeholder corto (ids obsoletos al cambiar de
-   página). `browser_extract`/contenido real nunca se toca. **−66% del historial** en el
-   caso típico de 3 rounds. 5 tests directos en `test_tool_loop.py`.
-2. **Filtro de estructura del snapshot — DESCARTADO y revertido** ✅ — la validación live
-   mostró que `take_snapshot` ya devuelve lista plana `[id] role "label"` (sin estructura
-   que podar; el árbol indentado es `take_enhanced_snapshot`). El filtro era no-op. Quedó
-   `raw_chars` (observabilidad) + comentario del formato real en `snapshot.py`.
-3. **Validación live** (BrowserOS real + Moonshot Kimi, arnés `/tmp/live_prune.py`) ✅ —
-   tarea pública multi-snapshot: la poda dispara (historial 13.2k vs ~30k), la tarea
-   completa correcta. **Hallazgo:** la latencia la dominan los **rounds × ~5s de Kimi**, no
-   el historial → la poda ahorra tokens/contexto pero NO es la bala de plata de los ~15s.
-4. **Setup BrowserOS:** AppImage necesita FUSE; correr con `--appimage-extract-and-run`.
-   MCP en **puerto 9000** (coincide con default de `session.py`; el eval script tenía 9239
-   desactualizado). Verificado vivo.
+### Bloque 1 — KI-25 (latencia browser)
+1. **Poda de snapshots viejos del tool-loop** ✅ (`a889992`) — `_prune_stale_snapshots()`
+   en `orchestrator.py`. −66% del historial. Validada live. Filtro de estructura descartado
+   (take_snapshot ya es lista plana). Detalle en handoff `2026-06-17-ki25-snapshot-prune.md`.
 
-## Next steps (orden de prioridad — definido por feedback de Javier 2026-06-17)
-1. **[[KI-28]] — NO ENTRA AL NAVEGADOR con lenguaje natural (Alta, dolor #1).** "Léeme el
-   correo" no matchea ningún cue de `router/modality.py` → cae a `fast_api` → API Gmail con
-   token expirado ([[KI-24]]) → "no tengo acceso a tu correo". Hay que decir "abre el
-   navegador" 3 veces. KI-26/27 arreglaron el tool-set *una vez detectada* la modalidad; el
-   agujero es **la detección**. Fix preferido: **fallback API→browser automático** cuando la
-   tool de API falla (caso degenerado de la feature API-first→browser de Javier) + detección
-   de intención más robusta que la lista de substrings. Ver KI-28 para líneas completas.
-2. **KI-25 — menos rounds (Media):** que `browser_open`/`browser_click` devuelvan snapshot
-   fresco inline (5→~3 rounds). Es la palanca real de los ~15s (la poda ya está hecha).
-3. **KI-24 — regenerar token Gmail (Media):** la API directa falla. Si se hace el fallback
-   de KI-28, deja de narrar "no tengo acceso" aunque el token siga roto.
+### Bloque 2 — Proveedor LLM → OpenCode Go + latencia
+2. **LLM migrado a OpenCode Go** ✅ (`9f684ad`, config-only) — suscripción plana $10/mes,
+   endpoint OpenAI-compatible `https://opencode.ai/zen/go/v1`. **STT sigue en Groq, TTS en
+   EdgeTTS** (la voz NO cambió). Mapeo: rápido=`minimax-m3`, razonamiento+tools=`kimi-k2.6`
+   (tool_calls verificados live), fallbacks razonamiento `glm-5.1`/`qwen3.7-plus`/`deepseek-v4-pro`.
+   Groq/Ollama quedan como fallback. **Decisión de Javier: "STT Groq + LLM Go"** (NO meter Groq
+   como generador de respuestas; el "híbrido" se descartó). Privacidad D4: solo modelos de PAGO
+   de Go (los `*-Free` de Zen entrenan con inputs). Ver [[project_llm_voice_stack]].
+3. **Fix clasificador: chitchat con palabra temporal ya no va al CLI realtime** ✅ (`b726196`) —
+   "¿cómo estás hoy?" se clasificaba `needs_realtime=True` por "hoy" → delegaba al CLI de
+   opencode → **~20s para decir "bien"**. Añadidos `_CHITCHAT_PATTERNS` (substrings folded:
+   "como estas", "que tal", "how are you", …) que marcan el turno chat-only. Quirúrgico: "Wordle
+   de hoy"/"dólar ahora" siguen siendo realtime. 4 tests de regresión. **Re-probado por Javier:
+   ya responde bien.**
 
-## Key decisions (de esta sesión)
-- Poda solo de `browser_snapshot` (no `browser_extract`: ese es contenido que el modelo
-  puede necesitar para leer). Placeholder le dice que re-snapshotee.
-- Filtro de estructura descartado tras validar el formato real (root-cause-first: la premisa
-  del PROGRESS anterior — árbol indentado — era incorrecta para `take_snapshot`).
-- **Reordenamiento de prioridad:** que NO entre al navegador (KI-28) es peor que la lentitud
-  (KI-25). KI-28 es el primer trabajo de la próxima sesión.
+## Hallazgos clave de la sesión
+- **Formato real de `take_snapshot`**: lista plana `[id] role "label"` (no árbol indentado).
+- **Latencia OpenCode Go**: TTFT **~2s** para chat (minimax-m3) vs **sub-200ms** de Groq LPU.
+  Es latencia de cola/red del **gateway**, NO de routing → Router v2 NO la baja. Javier la
+  encontró aceptable ("mejor que antes, no tan rápido como Groq, vamos probando"). Palanca si
+  molesta: probar otro modelo de Go (no Groq como LLM). kimi-k2.6 en streaming a veces no emite
+  texto hasta gastar reasoning (medir si se usa para chat).
+- **deepseek-v4-flash NO sirve para "rápido"**: thinking obligatorio no apagable.
+
+## Next — decidido por Javier (NO ahora; retomar luego)
+**Router v2 (Phase 5.0) unificado con [[KI-28]].** Spec completa en `docs/roadmap.md` §5.0.
+- **Por qué juntos:** KI-28 ("no entra al navegador con lenguaje natural") es, en el fondo, el
+  mismo problema que Router v2: clasificación de intención frágil por keywords. Un clasificador
+  **semántico** entiende "léeme el correo" → intención browser sin substrings literales, y mata
+  los parches whack-a-mole (como el de "hoy" de hoy).
+- **Plan de arranque (sub-fases <2h):** empezar por el **clasificador semántico**
+  (`SentenceTransformerEmbedder` ya existe, <50ms, kNN/lineal + confianza, sin JSON), **sembrado
+  con las peticiones reales que Javier le hace a Jarvis** (incluida intención de browser →
+  resuelve KI-28). Luego execution tiers en `router.yaml` aplicados también a los paths de CLI.
+- **OJO:** Router v2 optimiza QUÉ modelo/path por intención; NO baja el TTFT base de Go.
 
 ## Artifacts & paths
 | Archivo | Contenido |
 |---|---|
-| `apps/core/src/jarvis_core/orchestrator.py` | `_prune_stale_snapshots` + llamada en `_run_tool_loop` |
-| `apps/core/src/jarvis_core/tools/builtins/browser/snapshot.py` | `raw_chars` + comentario del formato plano real |
-| `apps/core/tests/test_tool_loop.py` | 5 tests de la poda |
-| `apps/core/src/jarvis_core/router/modality.py` | `_DEFAULT_BROWSER_CUES` + `select_modality` — **aquí va el fix de KI-28** |
-| `/tmp/live_prune.py`, `/tmp/measure_prune.py` | arneses de validación (temporales, no en repo) |
+| `config/providers.yaml` | 5 providers `opencode-*` (base_url zen/go/v1) |
+| `config/router.yaml` | matrix + tools_chain apuntando a OpenCode Go; Groq/Ollama fallback |
+| `apps/core/src/jarvis_core/router/classifier.py` | `_CHITCHAT_PATTERNS` + `is_chitchat` |
+| `apps/core/src/jarvis_core/orchestrator.py` | `_prune_stale_snapshots` (KI-25); paths de chat 480-560; `_cli_agent_stream` (el lento) |
+| `docs/roadmap.md` §5.0 | spec Router v2 (clasificador híbrido + tiers) |
 
 ## How to resume
 ```bash
-cd /home/javier/coding/jarvis/apps/core && uv run pytest -q   # 655 passed, 4 skipped
-# Próximo trabajo: KI-28 (no entra al navegador). Empezar por router/modality.py +
-# el fallback API→browser en el tool-loop del orchestrator. Discutir enfoque con Javier.
-# BrowserOS: ~/apps/BrowserOS.AppImage --appimage-extract-and-run ; MCP en :9000.
+cd /home/javier/coding/jarvis/apps/core && uv run pytest -q   # 659 passed, 4 skipped
+# Próximo: Router v2 (Phase 5.0) que absorbe KI-28. Empezar por el clasificador
+# semántico sembrado con peticiones reales. DISCUTIR alcance con Javier antes de codear.
+# BrowserOS (si se prueba browser): ~/apps/BrowserOS.AppImage --appimage-extract-and-run ; MCP :9000.
+# OpenCode Go ya activo (OPENCODE_API_KEY en .env). Default provider = opencode-fast.
 ```
 
 ---
-Last updated: 2026-06-17
+Last updated: 2026-06-17 (cierre bloque 2: OpenCode Go + decisión Router v2)
