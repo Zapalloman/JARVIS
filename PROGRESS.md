@@ -4,60 +4,65 @@
 Asistente personal IA 24/7, multi-LLM, multi-dispositivo. Roadmap en `docs/roadmap.md`.
 
 ## Current phase / status
-Fase **"Browser sólido"** sobre backend BrowserOS-MCP (migrado, commit `0e705d8`).
-Sesión 2026-06-11: limpieza + KI-25. **Tareas 1-2 hechas (sin commitear al iniciar el write); tareas 3-4 pendientes.**
+Fase **"Browser sólido"** sobre backend BrowserOS-MCP (migrado). Sesión 2026-06-17:
+poda de snapshots (KI-25) shipped + validada live. **Nuevo dolor #1 del usuario: [[KI-28]]
+— no entra al navegador con lenguaje natural.** Commit `a889992` en `main`.
 
-## Done (sesión 2026-06-11)
-1. **Limpieza playwright/CDP** ✅ — quitada dep `playwright` de `apps/core/pyproject.toml`
-   (deps + override mypy), venvs core y tui resynced (playwright desinstalado),
-   `.env.example` sin vars CDP obsoletas, docstrings actualizados a BrowserOS en
-   `router/modality.py`, `browser/close.py`, `app_launch.py`. Tests: core 647 passed, tui 98 passed.
-   (Nota: 2 errores ASYNC240 de ruff en `coding_agent/` son PREEXISTENTES, ruff venv más nuevo
-   que el pinned v0.7.4 del pre-commit — no bloquean.)
-2. **Reuso de pestaña en browser_open** ✅ — `session.find_page_for_url(url)` parsea
-   `list_pages` y matchea por host (www-stripped); `open.py` sin sesión activa reusa la
-   pestaña existente (navigate_page) en vez de abrir una nueva. 4 tests nuevos (44 passed
-   en tests/browser). Ruff/mypy limpios.
+## Done (sesión 2026-06-17)
+1. **Poda de snapshots viejos del tool-loop** ✅ (commit `a889992`) — `_prune_stale_snapshots()`
+   en `orchestrator.py`, llamado al inicio de cada round: reemplaza cada `browser_snapshot`
+   del historial salvo el último por un placeholder corto (ids obsoletos al cambiar de
+   página). `browser_extract`/contenido real nunca se toca. **−66% del historial** en el
+   caso típico de 3 rounds. 5 tests directos en `test_tool_loop.py`.
+2. **Filtro de estructura del snapshot — DESCARTADO y revertido** ✅ — la validación live
+   mostró que `take_snapshot` ya devuelve lista plana `[id] role "label"` (sin estructura
+   que podar; el árbol indentado es `take_enhanced_snapshot`). El filtro era no-op. Quedó
+   `raw_chars` (observabilidad) + comentario del formato real en `snapshot.py`.
+3. **Validación live** (BrowserOS real + Moonshot Kimi, arnés `/tmp/live_prune.py`) ✅ —
+   tarea pública multi-snapshot: la poda dispara (historial 13.2k vs ~30k), la tarea
+   completa correcta. **Hallazgo:** la latencia la dominan los **rounds × ~5s de Kimi**, no
+   el historial → la poda ahorra tokens/contexto pero NO es la bala de plata de los ~15s.
+4. **Setup BrowserOS:** AppImage necesita FUSE; correr con `--appimage-extract-and-run`.
+   MCP en **puerto 9000** (coincide con default de `session.py`; el eval script tenía 9239
+   desactualizado). Verificado vivo.
 
-## Next steps (KI-25 — latencia ~15s)
-3. **Filtrar snapshot** (in progress, solo investigación hecha):
-   - Formato REAL confirmado en código fuente BrowserOS
-     (`packages/browseros-agent/apps/server/src/tools/legacy/browser/snapshot.ts`):
-     `take_snapshot` devuelve **árbol de accesibilidad indentado**; solo los elementos
-     accionables llevan `[id]`. SIN opciones de filtrado server-side.
-   - `get_page_content` SÍ tiene opciones útiles: `viewportOnly`, `includeLinks`, `selector`.
-   - Plan: filtro client-side en `snapshot.py` — conservar líneas con `[id]` (+ headings
-     para orientación), descartar líneas estructurales; fallback al head crudo si el filtro
-     deja casi nada. Validar contra snapshot real (BrowserOS no estaba corriendo —
-     pedir a Javier que lo arranque y correr `scripts/eval_browseros_mcp.py --snapshot`).
-   - Idea complementaria (formato-agnóstica, gran ganancia): **podar snapshots viejos del
-     historial** en el tool-loop del orchestrator (ids obsoletos = inútiles, pero se
-     re-envían cada round).
-4. **Menos rounds**: que `browser_open`/`browser_click` devuelvan snapshot fresco inline
-   (5 rounds → ~3). Interactúa con (3): hace más valiosa la poda de snapshots viejos.
-   Re-medir con `scripts/eval_browseros_mcp.py` (necesita BrowserOS corriendo + MOONSHOT_API_KEY).
+## Next steps (orden de prioridad — definido por feedback de Javier 2026-06-17)
+1. **[[KI-28]] — NO ENTRA AL NAVEGADOR con lenguaje natural (Alta, dolor #1).** "Léeme el
+   correo" no matchea ningún cue de `router/modality.py` → cae a `fast_api` → API Gmail con
+   token expirado ([[KI-24]]) → "no tengo acceso a tu correo". Hay que decir "abre el
+   navegador" 3 veces. KI-26/27 arreglaron el tool-set *una vez detectada* la modalidad; el
+   agujero es **la detección**. Fix preferido: **fallback API→browser automático** cuando la
+   tool de API falla (caso degenerado de la feature API-first→browser de Javier) + detección
+   de intención más robusta que la lista de substrings. Ver KI-28 para líneas completas.
+2. **KI-25 — menos rounds (Media):** que `browser_open`/`browser_click` devuelvan snapshot
+   fresco inline (5→~3 rounds). Es la palanca real de los ~15s (la poda ya está hecha).
+3. **KI-24 — regenerar token Gmail (Media):** la API directa falla. Si se hace el fallback
+   de KI-28, deja de narrar "no tengo acceso" aunque el token siga roto.
 
 ## Key decisions (de esta sesión)
-- Reuso de pestaña: matchea por **host**, y navega la pestaña reusada (semántica de
-  browser_open se mantiene); fallback a new_page.
-- ASYNC240 en coding_agent: no tocar ahora (preexistente, fuera de scope).
+- Poda solo de `browser_snapshot` (no `browser_extract`: ese es contenido que el modelo
+  puede necesitar para leer). Placeholder le dice que re-snapshotee.
+- Filtro de estructura descartado tras validar el formato real (root-cause-first: la premisa
+  del PROGRESS anterior — árbol indentado — era incorrecta para `take_snapshot`).
+- **Reordenamiento de prioridad:** que NO entre al navegador (KI-28) es peor que la lentitud
+  (KI-25). KI-28 es el primer trabajo de la próxima sesión.
 
 ## Artifacts & paths
 | Archivo | Contenido |
 |---|---|
-| `apps/core/src/jarvis_core/tools/builtins/browser/session.py` | `find_page_for_url` + `_host` nuevos |
-| `apps/core/src/jarvis_core/tools/builtins/browser/open.py` | reuso de pestaña sin sesión |
-| `apps/core/src/jarvis_core/tools/builtins/browser/snapshot.py` | `_MAX_CHARS=16k` — aquí va el filtro (tarea 3) |
-| `apps/core/tests/browser/test_browser.py` | 4 tests nuevos de reuso |
-| `docs/sessions/latest.md` | handoff 2026-06-08 (migración BrowserOS) |
+| `apps/core/src/jarvis_core/orchestrator.py` | `_prune_stale_snapshots` + llamada en `_run_tool_loop` |
+| `apps/core/src/jarvis_core/tools/builtins/browser/snapshot.py` | `raw_chars` + comentario del formato plano real |
+| `apps/core/tests/test_tool_loop.py` | 5 tests de la poda |
+| `apps/core/src/jarvis_core/router/modality.py` | `_DEFAULT_BROWSER_CUES` + `select_modality` — **aquí va el fix de KI-28** |
+| `/tmp/live_prune.py`, `/tmp/measure_prune.py` | arneses de validación (temporales, no en repo) |
 
 ## How to resume
 ```bash
-cd /home/javier/coding/jarvis/apps/core && uv run pytest -q   # 647 passed
-# Tarea 3: arrancar BrowserOS (~/apps/BrowserOS.AppImage), MCP en chrome://browseros/mcp,
-# luego: uv run python scripts/eval_browseros_mcp.py --snapshot  (ver formato real)
-# Implementar filtro en snapshot.py + tests; luego tarea 4 (menos rounds); re-medir.
+cd /home/javier/coding/jarvis/apps/core && uv run pytest -q   # 655 passed, 4 skipped
+# Próximo trabajo: KI-28 (no entra al navegador). Empezar por router/modality.py +
+# el fallback API→browser en el tool-loop del orchestrator. Discutir enfoque con Javier.
+# BrowserOS: ~/apps/BrowserOS.AppImage --appimage-extract-and-run ; MCP en :9000.
 ```
 
 ---
-Last updated: 2026-06-11
+Last updated: 2026-06-17

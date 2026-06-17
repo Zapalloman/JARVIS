@@ -1,7 +1,7 @@
 # Known Issues & Pre-Phase Checklist
 
 > Cosas a verificar/arreglar antes de avanzar a la siguiente fase. Se actualiza cada sesión.
-> Última actualización: 2026-06-08
+> Última actualización: 2026-06-17 (KI-28 nuevo: no entra al navegador con lenguaje natural — prioridad #1)
 
 ---
 
@@ -25,6 +25,16 @@ timeouts de 10s. Verificado live (Javier, 2026-06-08): abre/lee un correo, pesta
 ---
 
 ## Críticos (bloquean funcionalidad real)
+
+### KI-28 — No entra al navegador con lenguaje natural ("no tengo acceso a tu correo") 🔴 ABIERTO (Alta — dolor #1 del usuario, 2026-06-17)
+**Síntoma (Javier, 2026-06-17):** "le sigue costando un montón entender que quiero que haga las cosas en el navegador, me dice que no tiene acceso a mi correo, y le tengo que especificar 3 veces para que entienda que debe abrir el browser." **Es lo que más cuesta — peor que la latencia ([[KI-25]]).**
+**Root cause:** la detección de `supervised_browser` en `router/modality.py` depende de **cues explícitos por substring** (`_DEFAULT_BROWSER_CUES`: "entra a mi correo", "abre el navegador", …). Una petición natural como "léeme el último correo" / "revisa mi correo" **no matchea ningún cue** → `explicit_browser=False`; sin sesión activa el sticky ([[KI-27]]) no aplica; como existe `gmail_search` (`has_api_tool=True`) cae a **`fast_api`** → la API de Gmail con token expirado ([[KI-24]]) → narra "no tengo acceso a tu correo". El usuario repite hasta que un substring matchea. KI-26/27 arreglaron el **tool-set una vez detectada** la modalidad, pero **la detección misma es el agujero**: el primer turno sin cue literal nunca entra al navegador.
+**Líneas de fix (a discutir — NO implementado):**
+1. **Fallback API→browser automático:** cuando una tool de API (`gmail_*`/`calendar_*`/`drive_*`) falla (token expirado/errores de auth), reintentar la acción por el navegador en el mismo turno en vez de rendirse. Es el caso degenerado de la feature futura de Javier (API-first → browser fallback) y lo que evita el "no tengo acceso". Probablemente el mayor impacto.
+2. **Detección de intención de browser más robusta** que la lista de substrings: que pedir correo/banca/cuentas personales sesgue a `supervised_browser` por defecto (clasificador, no whack-a-mole de frases), o bajar el umbral de cues.
+3. Mientras: ampliar `_DEFAULT_BROWSER_CUES` con más formas naturales ("lee mi correo", "revisa mi correo", "mis correos", "mi bandeja", …) — parche rápido, frágil.
+**Relación:** agravado por [[KI-24]] (API rota). Si la API de Gmail funcionara, el `fast_api` no narraría "no tengo acceso" — pero el usuario igual quiere que vaya al navegador. El fallback (línea 1) cubre ambos.
+**Prioridad:** **Alta — primer trabajo de la próxima sesión**, por encima de KI-25.
 
 ### ~~KI-12 — Llama 4 Scout (groq-fast) inestable en tool-calling~~ ✅ RESUELTO (2026-05-23)
 **Fix shipped:** Phase 3f con pivot a opencode CLI delegation (no Kimi como se planeó originalmente). Scout ya nunca ve tool schemas en turnos realtime — opencode hace toda la búsqueda con APIs reales y Scout solo reformatea en voz Jarvis. Para chat puro Scout usa persona variant `CHAT_ONLY_GUIDANCE` que prohíbe explícitamente sintaxis de tool-call en texto.
@@ -160,17 +170,22 @@ Mismo síntoma; KI-09 es la versión actualizada con root cause concreto (stream
 **Síntoma original (2026-06-07):** "entra a mi correo y muéstrame el último mensaje" → rounds de 16/20/30s+ sin terminar. **Confirmado resuelto el cuello de diseño:** tras migrar a BrowserOS-MCP (2026-06-08), abrir/leer un mensaje concreto va en **~15s** y la pestaña abre rápido. Ya NO hay timeouts de 10s adivinando selectores CSS (el snapshot indexado lo elimina).
 **Root cause de los ~15s restantes:** es **latencia del modelo** (`moonshot-kimi`), no el backend. El flujo son ~3 rounds (snapshot → click-by-id → leer), cada uno ~5s de Kimi. El benchmark ya lo probó: el modelo es el cuello, no la red ni los selectores.
 **Benchmark (2026-06-07, `apps/core/scripts/bench_tool_models.py`):** Moonshot Kimi 7.5s, NIM 5.4s; Groq-scout/Gemini-flash rápidos pero **abandonan** la tarea. **NIM descartado** pese a gratis/rápido: entrena con los inputs → viola D4 con contenido de Gmail (ver [[reference_nim_privacy_no_personal_data]]).
-**Pendientes para recortar latencia (siguiente sesión, según Javier):**
-1. **Snapshot más chico:** hoy se cap-ea a 16k chars (`snapshot.py:_MAX_CHARS`) y se mandan completos al modelo cada round → muchos tokens. Filtrar a solo lo relevante (p.ej. solo links/botones de la lista, no toda la barra de Gmail) o resumir.
-2. **Menos rounds:** combinar snapshot+acción, o que `browser_extract` tras un click venga en el mismo round.
-3. **Streaming de progreso/narración** para que no se perciba colgado (`narrate` ya existe en las tools).
-**Prioridad:** Media — funciona, solo es lento. `moonshot-kimi` se queda al frente del `tools_chain`.
+**Avances (2026-06-17):**
+1. ✅ **Poda de snapshots viejos** (commit `a889992`): `orchestrator._prune_stale_snapshots()` reemplaza cada `browser_snapshot` del historial salvo el último por un placeholder antes de cada round (sus ids quedan obsoletos al cambiar de página). `browser_extract`/contenido real nunca se toca. **−66% del historial** en el caso típico de 3 rounds; validado live (BrowserOS+Moonshot: la poda dispara y la tarea completa correcta).
+2. ❌ **Filtrar estructura del snapshot — descartado.** Validación live mostró que `take_snapshot` **ya devuelve una lista plana** `[id] role "label"` (una por línea, sin líneas contenedoras que podar; el árbol indentado es `take_enhanced_snapshot`, ya descartado). El filtro era un no-op → revertido. Solo quedó `raw_chars` (observabilidad) + comentario del formato real.
+**Hallazgo clave de la validación live (2026-06-17):** la latencia la dominan los **rounds × ~5s de Kimi**, NO el tamaño del historial. La poda ahorra tokens/contexto (garantizado, sin riesgo) pero **no es la bala de plata de los ~15s**.
+**Pendientes para recortar latencia (la palanca real):**
+1. **Menos rounds (SIGUIENTE):** que `browser_open`/`browser_click` devuelvan un snapshot fresco inline para colapsar el ciclo snapshot→acción→snapshot (5→~3 rounds). Es lo que de verdad ataca los ~15s.
+2. **Streaming de progreso/narración** para que no se perciba colgado (`narrate` ya existe en las tools).
+3. Modelo de tools más rápido (sin sacrificar que complete la tarea — Groq-scout/Gemini-flash la abandonan).
+**Prioridad:** Media — funciona, solo es lento. **Por debajo de [[KI-28]]** (que no entre al navegador es peor que la lentitud). `moonshot-kimi` se queda al frente del `tools_chain`.
 
 ### ~~KI-26 — Modalidad `supervised_browser` no fuerza browser tools (el modelo elige la API)~~ ✅ RESUELTO (2026-06-07, paths principales)
 **Síntoma (2026-06-07, log live):** aun pidiendo explícitamente "abre el navegador, entra a mi correo", el routing eligió bien `modality: supervised_browser (explicit browser cue)`, pero el modelo (Kimi) llamó `gmail_search` (API) en el round 1 en vez de las browser tools. Solo cayó al navegador en round 2, tras fallar la API ([[KI-24]]).
 **Root cause:** la modalidad se loggea y activa el modo supervisado, pero **no restringía el tool-set ni sesgaba el prompt** hacia las browser tools. El modelo veía las 22 tools (incluidas `gmail_*`) y elegía la API por costumbre.
 **Fix shipped:** `orchestrator._apply_supervised_browser_tools()` — cuando `modality == supervised_browser`, (a) **oculta** las tools `gmail_*`/`calendar_*`/`drive_*` del tool-set de ese turno (filtro por prefijo `_SUPERVISED_BROWSER_HIDDEN_PREFIXES`), y (b) reconstruye `messages[0]` con `SUPERVISED_BROWSER_DIRECTIVE` (persona): "usa `browser_*` EXCLUSIVAMENTE, las APIs no están disponibles este turno". `PersonaContext` ganó `modality_hint`. Cableado en `begin_stream` (streaming/TUI) y en el path no-bridge de `process_text` (CLI). 5 tests nuevos (persona + helper).
 **Gap pendiente:** el **bridge path** de `process_text` (`use_bridge=True`) corre el tool-loop ANTES de calcular la modalidad, así que ahí el filtro aún no aplica. El TUI usa `begin_stream` (cubierto) y el CLI por defecto usa el path no-bridge (cubierto). Documentado para cuando se toque el bridge.
+**OJO (2026-06-17):** este fix actúa **solo cuando la modalidad ya es `supervised_browser`**. El dolor real reportado por Javier es que la modalidad **no se detecta** con lenguaje natural → ver [[KI-28]] (la detección, no el tool-set, es el agujero).
 **Prioridad:** era Alta. Resuelto en los paths que usan TUI/CLI. Pendiente revalidar live junto con [[KI-25]] (velocidad).
 
 ### ~~KI-27 — Modalidad no es pegajosa: follow-ups sin cue salen del navegador~~ ✅ RESUELTO (2026-06-07)

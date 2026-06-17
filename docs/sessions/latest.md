@@ -1,1 +1,1 @@
-2026-06-08-browseros-mcp-migration.md
+2026-06-17-ki25-snapshot-prune.md
