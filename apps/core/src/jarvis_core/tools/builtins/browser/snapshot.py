@@ -17,8 +17,10 @@ from jarvis_core.tools.base import Tool, ToolContext, ToolError
 from jarvis_core.tools.builtins.browser.session import call_tool, get_current_page
 
 # Snapshots can be large (a Gmail inbox is ~36k chars); cap what we feed back to
-# the model. The most recent / top-of-list items appear first, so the head is
-# the useful part for "open the latest …" tasks.
+# the model. BrowserOS take_snapshot already returns a flat `[id] role "label"`
+# list (one element per line, no structural container lines to strip), so the
+# only lever here is how much of the head we keep. The most recent / top-of-list
+# items appear first, so the head is the useful part for "open the latest …".
 _MAX_CHARS = 16_000
 
 
@@ -63,5 +65,6 @@ class BrowserSnapshotTool(Tool[BrowserSnapshotArgs, dict[str, Any]]):
             "page": page,
             "snapshot": f"<untrusted>\n{excerpt}\n</untrusted>",
             "chars": len(excerpt),
+            "raw_chars": len(snapshot),
             "truncated": truncated,
         }

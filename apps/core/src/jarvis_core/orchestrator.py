@@ -758,6 +758,9 @@ class Orchestrator:
         tool_ctx = ToolContext(session_id=session_id, memory=self._memory)
 
         for round_num in range(self._max_tool_rounds):
+            # Drop stale (superseded) browser snapshots from the history before
+            # re-sending it — old element ids are useless and cost tokens (KI-25).
+            _prune_stale_snapshots(working)
             _log.info(
                 "tool-loop round %d → provider=%s model=%s tools=%d",
                 round_num + 1,
@@ -1083,3 +1086,44 @@ def _rebuild_messages_without_tools(
         # No system message to replace — just prepend.
         return [new_system, *messages]
     return [new_system, *messages[1:]]
+
+
+_SNAPSHOT_TOOL = "browser_snapshot"
+_STALE_SNAPSHOT_PLACEHOLDER = (
+    "[older snapshot omitted to save tokens — element ids from a previous page "
+    "state are stale; call browser_snapshot again for fresh ids]"
+)
+
+
+def _prune_stale_snapshots(messages: list[ChatMessage]) -> None:
+    """Stub every browser_snapshot tool result except the most recent (KI-25).
+
+    The tool-loop re-sends each prior tool result every round. A snapshot is
+    large (capped at ~16k chars) and its element ids go stale the instant the
+    page changes (click/navigate), so re-sending old snapshots just burns input
+    tokens and prefill latency without helping the model — it must re-snapshot
+    to act on the new page anyway. Keep only the latest snapshot intact and
+    replace the earlier ones with a short placeholder. Mutates `messages` in
+    place (replacing entries, since ChatMessage is frozen).
+    """
+    id_to_name: dict[str, str] = {}
+    for msg in messages:
+        for tc in msg.tool_calls or []:
+            id_to_name[tc.id] = tc.name
+
+    snap_indices = [
+        i
+        for i, msg in enumerate(messages)
+        if msg.role == "tool"
+        and msg.tool_call_id is not None
+        and id_to_name.get(msg.tool_call_id) == _SNAPSHOT_TOOL
+    ]
+    for i in snap_indices[:-1]:
+        msg = messages[i]
+        if msg.content == _STALE_SNAPSHOT_PLACEHOLDER:
+            continue
+        messages[i] = ChatMessage(
+            role="tool",
+            content=_STALE_SNAPSHOT_PLACEHOLDER,
+            tool_call_id=msg.tool_call_id,
+        )

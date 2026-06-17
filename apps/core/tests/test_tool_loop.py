@@ -389,3 +389,75 @@ def test_tool_to_openai_schema_shape() -> None:
 def test_tool_to_openai_schema_description() -> None:
     schema = tool_to_openai_schema(_EchoTool())
     assert schema["function"]["description"] == "Returns the message back"
+
+
+# ── _prune_stale_snapshots (KI-25) ────────────────────────────────────
+
+
+def _snapshot_round(call_id: str, snapshot: str) -> list[ChatMessage]:
+    """assistant browser_snapshot request + its tool result, as the loop builds it."""
+    return [
+        ChatMessage(
+            role="assistant",
+            content="",
+            tool_calls=[ToolCallRequest(id=call_id, name="browser_snapshot", arguments="{}")],
+        ),
+        ChatMessage(role="tool", content=snapshot, tool_call_id=call_id),
+    ]
+
+
+def test_prune_keeps_only_latest_snapshot() -> None:
+    from jarvis_core.orchestrator import _STALE_SNAPSHOT_PLACEHOLDER, _prune_stale_snapshots
+
+    messages = [
+        ChatMessage(role="user", content="open my mail"),
+        *_snapshot_round("s1", "[1] link OLD"),
+        *_snapshot_round("s2", "[2] link NEWER"),
+        *_snapshot_round("s3", "[3] link LATEST"),
+    ]
+    _prune_stale_snapshots(messages)
+
+    results = [m for m in messages if m.role == "tool"]
+    assert results[0].content == _STALE_SNAPSHOT_PLACEHOLDER
+    assert results[1].content == _STALE_SNAPSHOT_PLACEHOLDER
+    assert results[2].content == "[3] link LATEST"  # latest kept intact
+
+
+def test_prune_leaves_non_snapshot_results_untouched() -> None:
+    from jarvis_core.orchestrator import _prune_stale_snapshots
+
+    messages = [
+        ChatMessage(
+            role="assistant",
+            content="",
+            tool_calls=[ToolCallRequest(id="c1", name="browser_extract", arguments="{}")],
+        ),
+        ChatMessage(role="tool", content="the full email body", tool_call_id="c1"),
+        *_snapshot_round("s1", "[1] link OLD"),
+        *_snapshot_round("s2", "[2] link LATEST"),
+    ]
+    _prune_stale_snapshots(messages)
+
+    # browser_extract result is content the model may still need — never stubbed.
+    assert messages[1].content == "the full email body"
+
+
+def test_prune_is_idempotent() -> None:
+    from jarvis_core.orchestrator import _prune_stale_snapshots
+
+    messages = [
+        *_snapshot_round("s1", "[1] link OLD"),
+        *_snapshot_round("s2", "[2] link LATEST"),
+    ]
+    _prune_stale_snapshots(messages)
+    first = [m.content for m in messages]
+    _prune_stale_snapshots(messages)  # second pass must not change anything
+    assert [m.content for m in messages] == first
+
+
+def test_prune_noop_with_single_snapshot() -> None:
+    from jarvis_core.orchestrator import _prune_stale_snapshots
+
+    messages = [*_snapshot_round("s1", "[1] link ONLY")]
+    _prune_stale_snapshots(messages)
+    assert messages[1].content == "[1] link ONLY"
