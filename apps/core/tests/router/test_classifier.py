@@ -234,6 +234,12 @@ async def test_rule_classifier_detects_realtime_phrases(phrase: str) -> None:
         "gracias",
         "ok",
         "perfecto",
+        # Chitchat carrying a temporal word must NOT trigger realtime — routing
+        # "¿cómo estás hoy?" to the opencode CLI cost ~20s for "bien" (2026-06-17).
+        "¿cómo estás hoy?",
+        "cómo estás hoy",
+        "hola, cómo te va hoy",
+        "how are you doing today",
         # Static knowledge — LLM can answer from training
         "qué opinas de la IA?",
         "explícame qué es un algoritmo",

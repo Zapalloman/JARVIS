@@ -378,6 +378,22 @@ _CHAT_ONLY_PHRASES: Final[frozenset[str]] = frozenset(
     ]
 )
 
+# Conversational "how are you" chitchat. These embed temporal words ("¿cómo
+# estás hoy?") that would otherwise trip the realtime path and delegate a
+# one-word answer to the slow opencode CLI (~20s for "bien", observed
+# 2026-06-17). Matched as accent-folded substrings so they suppress
+# realtime/action without affecting real data lookups ("Wordle de hoy").
+_CHITCHAT_PATTERNS: Final[tuple[str, ...]] = (
+    "como estas",
+    "como te va",
+    "como andas",
+    "como te encuentras",
+    "que tal",
+    "how are you",
+    "how is it going",
+    "how do you do",
+)
+
 _PERSONAL_KEYWORDS: Final[frozenset[str]] = frozenset(
     [
         # English
@@ -420,8 +436,11 @@ class RuleBasedClassifier:
         # Single-word utterances ("hola", "ok", "sí") OR a pure subset of
         # chat-only phrases ("hola gracias", "ok claro") skip realtime/action
         # detection. Two-word commands like "launch firefox" or "search BTC"
-        # must still classify normally.
-        is_chat_only = words <= _CHAT_ONLY_PHRASES or len(words) <= 1
+        # must still classify normally. "how are you"-style chitchat is also
+        # chat-only even when it carries a temporal word ("¿cómo estás hoy?").
+        folded_text = _fold(lower)
+        is_chitchat = any(p in folded_text for p in _CHITCHAT_PATTERNS)
+        is_chat_only = words <= _CHAT_ONLY_PHRASES or len(words) <= 1 or is_chitchat
 
         folded = {_fold(w) for w in words}
         productivity_hit = bool(folded & _PRODUCTIVITY_NOUNS)
