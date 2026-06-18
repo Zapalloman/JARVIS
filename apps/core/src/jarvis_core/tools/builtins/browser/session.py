@@ -30,8 +30,11 @@ import asyncio
 import logging
 import os
 import re
-from contextlib import AsyncExitStack
+import shutil
+import subprocess
+from contextlib import AsyncExitStack, suppress
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
@@ -44,6 +47,24 @@ _MISSING_MSG = (
 # BrowserOS MCP server endpoint. The port varies per install; read it from
 # chrome://browseros/mcp inside BrowserOS and override here if needed.
 MCP_URL: str = os.environ.get("JARVIS_BROWSEROS_MCP_URL", "http://127.0.0.1:9000/mcp")
+
+# Auto-launch: if BrowserOS is not running when a tool needs it, Jarvis starts it
+# itself (the owner wants zero manual setup). Disable with
+# JARVIS_BROWSEROS_AUTOLAUNCH=0. Binary via JARVIS_BROWSEROS_BIN, else autodetect.
+_AUTOLAUNCH: bool = os.environ.get("JARVIS_BROWSEROS_AUTOLAUNCH", "1").lower() not in (
+    "0",
+    "false",
+    "no",
+)
+_BIN_CANDIDATES: tuple[str, ...] = (
+    "~/apps/BrowserOS.AppImage",
+    "~/Applications/BrowserOS.AppImage",
+    "~/.local/bin/browseros",
+    "/opt/BrowserOS/browseros",
+)
+# BrowserOS + its MCP server take a few seconds to come up after a cold launch.
+_LAUNCH_WAIT_SECONDS: float = 30.0
+_LAUNCH_POLL_INTERVAL: float = 0.5
 
 _ACTIVE_PAGE_RE = re.compile(r"Active page:\s*(\d+)")
 _PAGE_ID_RE = re.compile(r"^\s*(\d+)\.")
@@ -79,6 +100,96 @@ def is_session_supervised() -> bool:
     return _session is not None
 
 
+# ── Auto-launch ──────────────────────────────────────────────────────────
+
+
+def _find_browseros_bin() -> str | None:
+    """Locate the BrowserOS executable: env override, PATH, then known paths."""
+    env = os.environ.get("JARVIS_BROWSEROS_BIN")
+    if env:
+        return env if Path(env).expanduser().is_file() else None
+    on_path = shutil.which("browseros")
+    if on_path:
+        return on_path
+    for cand in _BIN_CANDIDATES:
+        p = Path(cand).expanduser()
+        if p.is_file():
+            return str(p)
+    return None
+
+
+def _spawn_detached(binary: str) -> None:
+    """Launch the browser fully detached from this process (fire-and-forget).
+
+    For ``.AppImage`` binaries we set ``APPIMAGE_EXTRACT_AND_RUN=1`` so they run
+    on hosts that ship FUSE3 but not the libfuse2 AppImages need (e.g. Arch).
+    """
+    env = os.environ.copy()
+    if binary.endswith(".AppImage"):
+        env["APPIMAGE_EXTRACT_AND_RUN"] = "1"
+    subprocess.Popen(
+        [binary],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+        env=env,
+    )
+
+
+async def _mcp_endpoint_up(probe_timeout: float = 1.0) -> bool:
+    """True if something is listening on the MCP host:port (a quick TCP probe)."""
+    parsed = urlparse(MCP_URL)
+    host, port = parsed.hostname or "127.0.0.1", parsed.port or 80
+    try:
+        _, writer = await asyncio.wait_for(asyncio.open_connection(host, port), probe_timeout)
+    except (OSError, TimeoutError):
+        return False
+    writer.close()
+    with suppress(OSError):
+        await writer.wait_closed()
+    return True
+
+
+async def _ensure_browseros_running() -> bool:
+    """Make BrowserOS reachable, launching it if needed. True when the endpoint is up.
+
+    No-op when already up or auto-launch is disabled. On a cold start, spawns the
+    BrowserOS binary detached and polls the MCP endpoint until it answers or
+    ``_LAUNCH_WAIT_SECONDS`` elapses. Returns False (rather than raising) so the
+    caller's connect attempt produces the normal, actionable error.
+    """
+    if await _mcp_endpoint_up():
+        return True
+    if not _AUTOLAUNCH:
+        return False
+    binary = _find_browseros_bin()
+    if binary is None:
+        _log.warning(
+            "[browser] BrowserOS is not running and no binary was found to launch "
+            "it; set JARVIS_BROWSEROS_BIN or open BrowserOS manually"
+        )
+        return False
+    _log.info("[browser] BrowserOS not running — launching %s", binary)
+    try:
+        await asyncio.to_thread(_spawn_detached, binary)
+    except OSError:
+        _log.exception("[browser] failed to launch BrowserOS")
+        return False
+    waited = 0.0
+    while waited < _LAUNCH_WAIT_SECONDS:
+        await asyncio.sleep(_LAUNCH_POLL_INTERVAL)
+        waited += _LAUNCH_POLL_INTERVAL
+        if await _mcp_endpoint_up():
+            _log.info("[browser] BrowserOS MCP endpoint is up (%.1fs)", waited)
+            return True
+    _log.warning(
+        "[browser] BrowserOS launched but its MCP endpoint never answered; "
+        "enable it once at chrome://browseros/mcp"
+    )
+    return False
+
+
 # ── Connection lifecycle ─────────────────────────────────────────────────
 
 
@@ -86,12 +197,15 @@ async def _connect() -> _McpBrowser:
     """Open and initialize an MCP connection to the BrowserOS server.
 
     Separated from `get_session` so tests can patch this without a real server.
+    Auto-launches BrowserOS first when it is not already running.
     """
     try:
         from mcp import ClientSession
         from mcp.client.streamable_http import streamablehttp_client
     except ImportError as exc:
         raise ImportError(_MISSING_MSG) from exc
+
+    await _ensure_browseros_running()
 
     stack = AsyncExitStack()
     try:

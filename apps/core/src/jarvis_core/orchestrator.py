@@ -27,12 +27,13 @@ break the user's turn.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Final
 
 from jarvis_core.llm.base import (
     ChatMessage,
@@ -45,6 +46,10 @@ from jarvis_core.llm.base import (
 from jarvis_core.memory.manager import MemoryManager
 from jarvis_core.persona import PersonaContext, assemble_system_prompt
 from jarvis_core.router.bridge import BridgeHandle
+from jarvis_core.router.browser_intent import (
+    BrowserIntentDetector,
+    make_browser_intent_detector,
+)
 from jarvis_core.router.classifier import Classification
 from jarvis_core.router.modality import ModalityDecision, select_modality
 from jarvis_core.router.override import RoutingOverride, extract_override
@@ -55,6 +60,13 @@ from jarvis_core.tools.dispatcher import ToolDispatcher
 from jarvis_core.tools.schema import tool_to_openai_schema
 
 _log = logging.getLogger(__name__)
+
+
+class _Unset:
+    """Sentinel for a not-yet-built lazy value (distinct from a cached None)."""
+
+
+_UNSET: Final[_Unset] = _Unset()
 
 
 @dataclass(frozen=True)
@@ -145,6 +157,10 @@ class Orchestrator:
         self._owner_email = owner_email
         self._max_context_turns = max_context_turns
         self._max_tool_rounds = max_tool_rounds
+        # Built lazily on first modality decision (loading the embedder + seed is
+        # ~one-time and costs a few seconds). ``_UNSET`` distinguishes "not built
+        # yet" from a cached ``None`` (embeddings unavailable → cues-only).
+        self._browser_intent_detector: BrowserIntentDetector | None | _Unset = _UNSET
 
     async def ensure_session(self, session_id: str | None = None) -> str:
         """Return a session id, creating one if not provided."""
@@ -152,6 +168,21 @@ class Orchestrator:
             return session_id
         s = await self._memory.start_session(source="cli")
         return s.id
+
+    async def _detect_browser_intent(self, text: str) -> bool:
+        """Semantic browser-intent signal for ``select_modality`` (KI-28).
+
+        Builds the embedding detector once (off the event loop, since loading the
+        model blocks), caching ``None`` when embeddings are unavailable so the
+        router falls back to substring cues.
+        """
+        if isinstance(self._browser_intent_detector, _Unset):
+            self._browser_intent_detector = await asyncio.to_thread(make_browser_intent_detector)
+        detector = self._browser_intent_detector
+        if detector is None:
+            return False
+        prediction = await asyncio.to_thread(detector.predict, text)
+        return prediction.is_browser
 
     async def _select_and_log_modality(
         self, text: str, classification: Classification
@@ -173,12 +204,14 @@ class Orchestrator:
         )
 
         active_supervised = is_session_active() and is_session_supervised()
+        semantic_browser_intent = await self._detect_browser_intent(text)
         modality = select_modality(
             text,
             classification,
             has_api_tool=classification.needs_action_tool,
             supervised_available=self._router.supervised_browser_enabled,
             extra_browser_cues=self._router.browser_cues,
+            semantic_browser_intent=semantic_browser_intent,
             active_supervised_session=active_supervised,
         )
         if modality is None:

@@ -467,6 +467,12 @@ A standalone web view (no chat input by default) whose only job is to *look* lik
 
 ### 5.0 — Router v2: hybrid classifier + difficulty→model execution tiers (L)
 
+> **Estado (2026-06-18):** sub-fase **(a) detector semántico de intención-browser SHIPPED**
+> (resuelve la detección de [[KI-28]]): `router/browser_intent.py` (kNN sobre embeddings, seed
+> en `router/seeds/`), cableado en `modality.py` + `orchestrator`. Pendiente: estabilizar el flujo
+> (KI-32) y la latencia del 1er turno (KI-31, cold-load → warm-up). Sub-fase **(b) execution tiers
+> en los paths de CLI** (`run_opencode`, coding-agent) SIN empezar.
+
 **Goal:** A fast, reliable request classifier (not a chat LLM) whose only job is to map input →
 category, and a mapping from that category to a *concrete model fixed before execution* — applied
 not just to the chat path (already done via the matrix) but to the **CLI-delegation paths**

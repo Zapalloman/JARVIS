@@ -177,3 +177,43 @@ def test_sticky_downgrades_when_supervised_unavailable() -> None:
     assert d is not None
     assert d.modality == "fast_api"
     assert d.downgraded_from == "supervised_browser"
+
+
+def test_semantic_browser_intent_enters_browser() -> None:
+    # KI-28: no literal cue, but the embedding detector flagged browser intent.
+    d = select_modality(
+        "léeme el correo",
+        _cls(action=True),
+        has_api_tool=True,
+        supervised_available=True,
+        semantic_browser_intent=True,
+    )
+    assert d is not None
+    assert d.modality == "supervised_browser"
+    assert d.reason == "semantic browser intent"
+
+
+def test_semantic_browser_intent_downgrades_when_unavailable() -> None:
+    d = select_modality(
+        "léeme el correo",
+        _cls(action=True),
+        has_api_tool=True,
+        supervised_available=False,
+        semantic_browser_intent=True,
+    )
+    assert d is not None
+    assert d.modality == "fast_api"
+    assert d.downgraded_from == "supervised_browser"
+
+
+def test_no_semantic_intent_keeps_fast_api() -> None:
+    # Detector said "not browser" → behave exactly as before (no regression).
+    d = select_modality(
+        "agéndame un evento el viernes",
+        _cls(action=True),
+        has_api_tool=True,
+        supervised_available=True,
+        semantic_browser_intent=False,
+    )
+    assert d is not None
+    assert d.modality == "fast_api"

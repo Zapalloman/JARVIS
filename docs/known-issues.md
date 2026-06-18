@@ -1,8 +1,45 @@
 # Known Issues & Pre-Phase Checklist
 
 > Cosas a verificar/arreglar antes de avanzar a la siguiente fase. Se actualiza cada sesión.
-> Última actualización: 2026-06-17 (LLM→OpenCode Go; KI-29 fix clasificador; KI-30 latencia Go;
-> KI-28 se abordará vía Router v2 Phase 5.0 — próximo gran trabajo)
+> Última actualización: 2026-06-18 (Router v2 sub-fase a: detector semántico browser shipped;
+> auto-launch BrowserOS; persona ultra-breve. **Nuevos bugs en smoke live de Javier: KI-31
+> (1er turno ~30s) y KI-32 (Jarvis se cuelga tras abrir Gmail) — arreglar primero la próxima sesión.**)
+
+---
+
+### KI-31 — Primer turno tarda ~30s (cold-load del detector semántico de browser) 🔴 ABIERTO (Alta — regresión introducida hoy)
+**Síntoma (Javier, smoke live 2026-06-18):** dijo "hola" y Jarvis tardó **~30s** en contestar; se
+quedó "procesando/cargando" abajo. El STT fue instantáneo (bien). El turno siguiente ("léeme el
+correo") ya fue rápido — confirma que el costo es **una sola vez, en el primer turno**.
+**Root cause (alta confianza):** el detector de intención-browser ([[KI-28]], `router/browser_intent.py`)
+se construye **lazy en el primer turno** (`orchestrator._detect_browser_intent` → `make_browser_intent_detector`):
+carga torch + el modelo `all-MiniLM-L6-v2` (puede descargar ~80MB la 1ª vez) y embebe las ~120 frases
+del seed. Eso bloquea ~10-30s. Además se llama **incondicionalmente**, incluso para chitchat como "hola"
+(que nunca necesita browser). Como "hola" fue el primer turno, pagó toda la carga fría.
+**Líneas de fix (próxima sesión, en orden):**
+1. **Warm-up en el arranque:** construir el detector en background al iniciar Jarvis (TUI/host),
+   antes del primer turno, para que ningún turno del usuario pague la carga. (Fix principal.)
+2. **No correr el detector en chitchat:** saltar `_detect_browser_intent` cuando el turno es
+   pure-chat (reusar la señal de `_CHITCHAT_PATTERNS`/`is_chat_only`). Barato y correcto.
+3. Considerar cachear el modelo/_embeddings del seed en disco para acelerar cargas posteriores.
+**Prioridad:** Alta — es una regresión que yo introduje hoy; el warm-up la elimina.
+
+### KI-32 — Jarvis se cuelga/silencia tras abrir Gmail (no responde, voz no reacciona) 🔴 ABIERTO (Alta — bug funcional)
+**Síntoma (Javier, smoke live 2026-06-18):** pidió "abre Gmail y muéstrame el último correo".
+Abrió Gmail en ~2s, tardó ~8-10s en seleccionar el último mensaje (leyó toda la bandeja). Pero
+**después de mostrar el Gmail se queda pegado**: no dice nada, parece cargando pero NO muestra
+"procesando", y si Javier habla **tampoco pasa nada**. Queda muerto.
+**Root cause:** SIN diagnosticar (no hay logs de esa sesión). Hipótesis a revisar:
+- El tool-loop del navegador supervisado no devuelve una respuesta final tras leer/seleccionar
+  el correo (se queda esperando otra ronda de tools o un final que no llega).
+- El estado del orquestador/stream queda bloqueado (no vuelve a estado idle), por eso el siguiente
+  turno de voz no se procesa.
+- Posible relación con `_apply_supervised_browser_tools` o el tool-loop tras `browser_*`.
+**Cómo retomar:** reproducir con logs (`JARVIS_LOG=DEBUG` o equivalente), mirar la última ronda del
+tool-loop tras el `browser_snapshot`/`browser_click`, ver si emite respuesta y si el stream cierra.
+**Latencia de lectura (~8-10s para seleccionar el mensaje):** es el modelo leyendo el snapshot de la
+bandeja — cae bajo [[KI-25]] (latencia del modelo en browser), no es el bug nuevo.
+**Prioridad:** Alta — rompe el flujo principal (correo por voz) justo después de entrar.
 
 ---
 
@@ -41,7 +78,18 @@ keywords. El **clasificador semántico** de Router v2 entiende "léeme el correo
 browser sin substrings literales. Plan: arrancar Router v2 por el clasificador semántico
 sembrado con las peticiones reales de Javier (incluida intención de browser). Ver `docs/roadmap.md`
 §5.0 y `PROGRESS.md`.
-**Prioridad:** **Alta — se aborda vía Router v2 (Phase 5.0), próximo gran trabajo.**
+**Actualización 2026-06-18 (sub-fase a SHIPPED, pendiente validación final):** detector semántico
+de intención-browser construido y cableado. `router/browser_intent.py` (kNN sobre embeddings del
+seed `router/seeds/browser_intent_seed.jsonl`, ~120 frases ES/EN); `make_browser_intent_detector()`
+→ `None` si no hay torch (degrada a cues). `modality.py` gana `semantic_browser_intent` (razón
+"semantic browser intent"); `orchestrator._detect_browser_intent` lo construye lazy y lo pasa.
+Verificado offline con el modelo real: "léeme el último correo"/"revisa mis notas"/"abre mi
+calendario" → browser; "qué temperatura hace"/"cuánto está el dólar"/"cómo estás" → other.
+**Smoke live de Javier (2026-06-18):** abrió Gmail al pedírselo con lenguaje natural (¡entra!), pero
+aparecieron [[KI-31]] (1er turno 30s = cold-load del detector) y [[KI-32]] (se cuelga tras abrir
+Gmail). **KI-28 NO se cierra hasta que el flujo completo (entrar + leer + responder) funcione sin
+colgarse — depende de arreglar KI-32.**
+**Prioridad:** **Alta — detección resuelta; falta estabilizar el flujo (KI-32) y la latencia fría (KI-31).**
 
 ### ~~KI-29 — Chitchat con palabra temporal ("¿cómo estás hoy?") se iba al CLI realtime (~20s)~~ ✅ RESUELTO (2026-06-17)
 **Síntoma (Javier, prueba live 2026-06-17):** "¿cómo estás hoy?" tardó **~20s en responder "bien"**.

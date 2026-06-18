@@ -1,1 +1,1 @@
-2026-06-17-opencode-go-and-router-v2-plan.md
+2026-06-18-router-v2-browser-intent.md

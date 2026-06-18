@@ -402,3 +402,53 @@ async def test_browser_open_runs_without_consent() -> None:
     with patch.object(sess_mod, "_connect", new=AsyncMock(return_value=fake)):
         result = await d.dispatch("browser_open", {"url": "https://example.com"}, CTX)
     assert result["page"] == 1
+
+
+# ── Auto-launch (KI: zero-setup BrowserOS) ───────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_ensure_running_noop_when_endpoint_up() -> None:
+    with (
+        patch.object(sess_mod, "_mcp_endpoint_up", new=AsyncMock(return_value=True)),
+        patch.object(sess_mod.subprocess, "Popen") as popen,
+    ):
+        assert await sess_mod._ensure_browseros_running() is True
+        popen.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_ensure_running_launches_then_waits(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Endpoint down on first probe, up after launch.
+    probe = AsyncMock(side_effect=[False, True])
+    monkeypatch.setattr(sess_mod, "_AUTOLAUNCH", True)
+    monkeypatch.setattr(sess_mod, "_LAUNCH_POLL_INTERVAL", 0.0)
+    with (
+        patch.object(sess_mod, "_mcp_endpoint_up", new=probe),
+        patch.object(sess_mod, "_find_browseros_bin", return_value="/fake/BrowserOS"),
+        patch.object(sess_mod.subprocess, "Popen") as popen,
+    ):
+        assert await sess_mod._ensure_browseros_running() is True
+        popen.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_ensure_running_no_binary_returns_false() -> None:
+    with (
+        patch.object(sess_mod, "_mcp_endpoint_up", new=AsyncMock(return_value=False)),
+        patch.object(sess_mod, "_find_browseros_bin", return_value=None),
+        patch.object(sess_mod.subprocess, "Popen") as popen,
+    ):
+        assert await sess_mod._ensure_browseros_running() is False
+        popen.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_ensure_running_disabled_skips_launch(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sess_mod, "_AUTOLAUNCH", False)
+    with (
+        patch.object(sess_mod, "_mcp_endpoint_up", new=AsyncMock(return_value=False)),
+        patch.object(sess_mod.subprocess, "Popen") as popen,
+    ):
+        assert await sess_mod._ensure_browseros_running() is False
+        popen.assert_not_called()

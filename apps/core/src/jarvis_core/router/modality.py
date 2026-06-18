@@ -97,6 +97,7 @@ def select_modality(
     has_api_tool: bool,
     supervised_available: bool = False,
     extra_browser_cues: Iterable[str] = (),
+    semantic_browser_intent: bool = False,
     active_supervised_session: bool = False,
 ) -> ModalityDecision | None:
     """Pick the execution modality for an actionable turn, or ``None`` for pure chat.
@@ -104,6 +105,8 @@ def select_modality(
     Decision order:
 
     1. An explicit "watch me / in the browser" cue → ``supervised_browser``.
+    1b. ``semantic_browser_intent`` (the embedding detector recognised browser
+       intent without a literal cue, e.g. "léeme el correo") → same as a cue.
     2. *Sticky*: a supervised browser session is already open
        (``active_supervised_session``) and the turn is actionable →
        ``supervised_browser`` — stay in the browser the owner is watching
@@ -134,6 +137,16 @@ def select_modality(
             has_api_tool=has_api_tool,
             available=supervised_available,
             reason="explicit browser cue",
+        )
+    # Semantic browser intent (KI-28): a natural request like "léeme el correo"
+    # matches no literal cue, but the embedding detector recognises it wants the
+    # owner's browser. Treated like a cue so the first turn enters the browser
+    # instead of narrating "no tengo acceso a tu correo".
+    if semantic_browser_intent:
+        return _resolve_supervised(
+            has_api_tool=has_api_tool,
+            available=supervised_available,
+            reason="semantic browser intent",
         )
     # Sticky modality: once the owner is operating a supervised browser, keep
     # actionable follow-ups in that browser even when they omit the cue (fixes
