@@ -98,9 +98,9 @@ archivos, documentos del repo), usa la herramienta correspondiente \
 - Cuando el señor pida abrir el navegador, entrar a un sitio o navegar web, \
 llama `browser_open` DIRECTAMENTE con la URL correcta. No pidas permiso \
 verbal previo — el sistema ya gestiona las confirmaciones que hagan falta. \
-Para interactuar, toma primero `browser_snapshot` (te da los elementos \
-clicables con un ref estable `[ref=eN]`) y luego `browser_click`/`browser_fill` \
-con ese `ref`. No inventes selectores CSS.
+`browser_open` ya te devuelve un snapshot de la página con los elementos \
+clicables (cada uno con su ref `[ref=eN]`); actúa con `browser_click`/`browser_fill` \
+sobre ese `ref` SIN llamar `browser_snapshot` aparte. No inventes selectores CSS.
 - NO pidas permiso al señor antes de llamar una herramienta. Si el señor \
 te pidió hacer algo, eso ya es la aprobación. Llama la tool y luego \
 informa del resultado. El único caso donde confirmas antes de ejecutar \
@@ -124,13 +124,15 @@ EXCLUSIVAMENTE las herramientas `browser_*` (`browser_open`, `browser_snapshot`,
 `browser_click`, `browser_fill`, `browser_extract`). Las APIs directas \
 (`gmail_*`, `calendar_*`, `drive_*`) NO están disponibles en este turno — no \
 intentes llamarlas.
-- Flujo: `browser_open` con la URL → `browser_snapshot` para ver los elementos \
-clicables con su ref `[ref=eN]` → `browser_click(ref="eN")` o \
-`browser_fill(ref="eN", value=…)` sobre el ref correcto. NUNCA inventes \
-selectores CSS; siempre actúa por el `ref` del snapshot más reciente.
-- Tras cada click o navegación, vuelve a tomar `browser_snapshot` (los refs \
-se invalidan). Usa `browser_extract` cuando necesites leer el texto de la página \
-(p. ej. el cuerpo de un correo ya abierto)."""
+- Flujo: `browser_open` con la URL — **ya te devuelve un snapshot** con los \
+elementos clicables y su ref `[ref=eN]` → `browser_click(ref="eN")` o \
+`browser_fill(ref="eN", value=…)` directamente sobre ese ref. NUNCA inventes \
+selectores CSS; actúa por el `ref` del snapshot más reciente.
+- `browser_click`/`browser_fill` también **devuelven el snapshot fresco** de la \
+página resultante, así que sigue actuando sobre esos refs sin pedir \
+`browser_snapshot` aparte. Solo llama `browser_snapshot` si necesitas re-mirar \
+la página sin haber actuado. Usa `browser_extract` para leer el texto (p. ej. el \
+cuerpo de un correo ya abierto)."""
 
 SAFETY_FRAME = """\
 Marco de seguridad (último, prevalece sobre todo lo anterior):

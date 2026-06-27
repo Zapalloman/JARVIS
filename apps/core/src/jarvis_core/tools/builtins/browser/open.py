@@ -11,6 +11,7 @@ from jarvis_core.tools.base import Tool, ToolContext, ToolError
 from jarvis_core.tools.builtins.browser.session import (
     call_tool,
     find_page_for_url,
+    format_page_view,
     get_current_page,
     is_session_active,
     set_current_page,
@@ -28,15 +29,17 @@ class BrowserOpenTool(Tool[BrowserOpenArgs, dict[str, Any]]):
 
     Connects to BrowserOS if needed. Navigates the current tab when one is
     already in use this session; otherwise reuses an already-open tab on the
-    same site (e.g. Gmail), falling back to a new visible tab. Follow with
-    browser_snapshot to see the interactive elements before clicking.
+    same site (e.g. Gmail), falling back to a new visible tab. Returns a fresh
+    snapshot of the loaded page (with [ref=eN] elements) so you can click
+    straight away — no separate browser_snapshot needed.
     """
 
     name = "browser_open"
     description = (
-        "Open a URL in the browser. Use before browser_snapshot/browser_click/"
-        "browser_fill. Reuses the current tab within a session (or an open tab "
-        "on the same site), else opens a new one."
+        "Open a URL in the browser and return a fresh snapshot of the page "
+        "(elements tagged [ref=eN]). Act on those refs with browser_click/"
+        "browser_fill directly — no separate browser_snapshot needed. Reuses the "
+        "current tab within a session (or an open tab on the same site)."
     )
     args_schema = BrowserOpenArgs
     sensitivity = "safe"
@@ -71,9 +74,8 @@ class BrowserOpenTool(Tool[BrowserOpenArgs, dict[str, Any]]):
                     # its page id, then navigate it to the target URL.
                     await call_tool("tabs", {"action": "new", "url": url_str, "background": False})
                     set_current_page(None)
-                    page = await find_page_for_url(url_str)
-                    if page is None:
-                        page = await get_current_page()
+                    found = await find_page_for_url(url_str)
+                    page = found if found is not None else await get_current_page()
                     result = await call_tool(
                         "navigate", {"page": page, "action": "url", "url": url_str}
                     )
@@ -83,4 +85,7 @@ class BrowserOpenTool(Tool[BrowserOpenArgs, dict[str, Any]]):
             raise ToolError(f"Failed to open {url_str}: {exc}") from exc
 
         set_current_page(page)
-        return {"url": url_str, "page": page, "status": result[:300]}
+        # `navigate` auto-includes a fresh accessibility snapshot in its result;
+        # hand it back so the model can click straight away without a separate
+        # browser_snapshot round-trip (KI-25).
+        return {"url": url_str, "page": page, **format_page_view(result)}

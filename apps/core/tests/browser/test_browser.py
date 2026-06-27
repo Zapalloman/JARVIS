@@ -52,11 +52,13 @@ def _fake_result(text: str, *, is_error: bool = False) -> MagicMock:
 
 # Canned MCP responses keyed by BrowserOS tool name (current API: tabs/navigate/
 # snapshot/act/read).
+# navigate/act auto-include a fresh snapshot in their result (real BrowserOS
+# behaviour), which browser_open/browser_click hand back to the model.
 _RESPONSES: dict[str, str] = {
     "tabs": "[1] https://mail.google.com/#inbox (Gmail)",
-    "navigate": "navigated (url) -> https://example.com/",
+    "navigate": 'navigated (url) -> https://example.com/\n- link "Open me" [ref=e5]',
     "snapshot": '- link "Open me" [ref=e5]\n- textbox "Search" [ref=e7]',
-    "act": "ok",
+    "act": 'ok (click)\n- link "Next" [ref=e9]',
     "read": "# Title\n\nSome page body text.",
 }
 
@@ -202,6 +204,17 @@ async def test_browser_open_new_tab_when_no_session() -> None:
     )
 
 
+async def test_browser_open_returns_inline_snapshot() -> None:
+    """browser_open hands back the snapshot navigate auto-includes, so the model
+    can click without a separate browser_snapshot round-trip (KI-25)."""
+    _seed_session()
+    sess_mod._current_page = 1
+    tool = BrowserOpenTool()
+    result = await tool.execute(tool.args_schema(url=_URL), CTX)
+    assert result["snapshot"].startswith("<untrusted>")
+    assert "[ref=e5]" in result["snapshot"]
+
+
 async def test_browser_open_reuses_open_tab_on_same_host() -> None:
     """No session + a tab already open on the target site → navigate it, no new tab."""
     fake = _make_fake_session()
@@ -271,7 +284,7 @@ async def test_browser_snapshot_returns_indexed_elements_untrusted() -> None:
 
 
 async def test_browser_snapshot_truncates() -> None:
-    from jarvis_core.tools.builtins.browser.snapshot import _MAX_CHARS
+    from jarvis_core.tools.builtins.browser.session import _SNAPSHOT_MAX_CHARS as _MAX_CHARS
 
     big = "- link [ref=e1] " * 5000
     _seed_session(overrides={"snapshot": big})
@@ -295,6 +308,17 @@ async def test_browser_click_clicks_by_ref() -> None:
     result = await tool.execute(tool.args_schema(ref="e5"), CTX)
     assert result["clicked"] == "e5"
     fake.session.call_tool.assert_any_await("act", {"page": 1, "kind": "click", "ref": "e5"})
+
+
+async def test_browser_click_returns_inline_snapshot() -> None:
+    """browser_click hands back the snapshot act auto-includes, so the model can
+    keep acting on the new page without a separate browser_snapshot (KI-25)."""
+    _seed_session()
+    sess_mod._current_page = 1
+    tool = BrowserClickTool()
+    result = await tool.execute(tool.args_schema(ref="e5"), CTX)
+    assert result["snapshot"].startswith("<untrusted>")
+    assert "[ref=e9]" in result["snapshot"]
 
 
 async def test_browser_click_raises_when_no_session() -> None:

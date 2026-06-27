@@ -283,6 +283,34 @@ def is_session_active() -> bool:
     return _session is not None
 
 
+# ── Page-view formatting ─────────────────────────────────────────────────
+
+# A page view (accessibility snapshot) can be large (a Gmail inbox is tens of
+# thousands of chars); cap what we feed back to the model. `navigate`/`act`
+# auto-include a fresh snapshot in their result, so browser_open/click reuse
+# this to hand the model an actionable view without a separate snapshot round
+# (KI-25). The most useful elements are at the head, so we keep the head.
+_SNAPSHOT_MAX_CHARS = 16_000
+
+
+def format_page_view(text: str) -> dict[str, Any]:
+    """Wrap a raw page view (snapshot/diff text) for return to the model.
+
+    Caps the text and wraps it in <untrusted> (ADR 0011): page content is
+    adversarial input that must not be treated as instructions. Shared by
+    browser_open/browser_click/browser_snapshot so a navigation, a click and an
+    explicit snapshot all hand back the page the same way.
+    """
+    truncated = len(text) > _SNAPSHOT_MAX_CHARS
+    excerpt = text[:_SNAPSHOT_MAX_CHARS]
+    return {
+        "snapshot": f"<untrusted>\n{excerpt}\n</untrusted>",
+        "chars": len(excerpt),
+        "raw_chars": len(text),
+        "truncated": truncated,
+    }
+
+
 # ── Tool-call helper ─────────────────────────────────────────────────────
 
 

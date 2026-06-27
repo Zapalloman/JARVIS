@@ -14,14 +14,11 @@ from typing import Any
 from pydantic import BaseModel
 
 from jarvis_core.tools.base import Tool, ToolContext, ToolError
-from jarvis_core.tools.builtins.browser.session import call_tool, get_current_page
-
-# Snapshots can be large (a Gmail inbox is ~36k chars); cap what we feed back to
-# the model. BrowserOS `snapshot` returns an indented accessibility tree (one
-# element per line, each actionable one tagged `[ref=eN]`), so the only lever
-# here is how much of the head we keep. The most recent / top-of-list items
-# appear first, so the head is the useful part for "open the latest …".
-_MAX_CHARS = 16_000
+from jarvis_core.tools.builtins.browser.session import (
+    call_tool,
+    format_page_view,
+    get_current_page,
+)
 
 
 class BrowserSnapshotArgs(BaseModel):
@@ -59,12 +56,4 @@ class BrowserSnapshotTool(Tool[BrowserSnapshotArgs, dict[str, Any]]):
         except Exception as exc:
             raise ToolError(f"Failed to take snapshot: {exc}") from exc
 
-        truncated = len(snapshot) > _MAX_CHARS
-        excerpt = snapshot[:_MAX_CHARS]
-        return {
-            "page": page,
-            "snapshot": f"<untrusted>\n{excerpt}\n</untrusted>",
-            "chars": len(excerpt),
-            "raw_chars": len(snapshot),
-            "truncated": truncated,
-        }
+        return {"page": page, **format_page_view(snapshot)}

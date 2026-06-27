@@ -1160,7 +1160,11 @@ def _rebuild_messages_without_tools(
     return [new_system, *messages[1:]]
 
 
-_SNAPSHOT_TOOL = "browser_snapshot"
+# Tools whose result carries a fresh page snapshot: the explicit snapshot tool
+# plus browser_open/browser_click, which now return the snapshot navigate/act
+# auto-include (KI-25 latency fix — saves a separate snapshot round-trip). All of
+# them go stale the instant the page changes, so only the most recent is useful.
+_SNAPSHOT_TOOLS = frozenset({"browser_snapshot", "browser_open", "browser_click"})
 _STALE_SNAPSHOT_PLACEHOLDER = (
     "[older snapshot omitted to save tokens — element refs from a previous page "
     "state are stale; call browser_snapshot again for fresh refs]"
@@ -1168,15 +1172,16 @@ _STALE_SNAPSHOT_PLACEHOLDER = (
 
 
 def _prune_stale_snapshots(messages: list[ChatMessage]) -> None:
-    """Stub every browser_snapshot tool result except the most recent (KI-25).
+    """Stub every snapshot-bearing tool result except the most recent (KI-25).
 
     The tool-loop re-sends each prior tool result every round. A snapshot is
-    large (capped at ~16k chars) and its element ids go stale the instant the
+    large (capped at ~16k chars) and its element refs go stale the instant the
     page changes (click/navigate), so re-sending old snapshots just burns input
     tokens and prefill latency without helping the model — it must re-snapshot
-    to act on the new page anyway. Keep only the latest snapshot intact and
-    replace the earlier ones with a short placeholder. Mutates `messages` in
-    place (replacing entries, since ChatMessage is frozen).
+    to act on the new page anyway. browser_open/browser_click now embed a fresh
+    snapshot too, so they are pruned alongside browser_snapshot. Keep only the
+    latest intact and replace the earlier ones with a short placeholder. Mutates
+    `messages` in place (replacing entries, since ChatMessage is frozen).
     """
     id_to_name: dict[str, str] = {}
     for msg in messages:
@@ -1188,7 +1193,7 @@ def _prune_stale_snapshots(messages: list[ChatMessage]) -> None:
         for i, msg in enumerate(messages)
         if msg.role == "tool"
         and msg.tool_call_id is not None
-        and id_to_name.get(msg.tool_call_id) == _SNAPSHOT_TOOL
+        and id_to_name.get(msg.tool_call_id) in _SNAPSHOT_TOOLS
     ]
     for i in snap_indices[:-1]:
         msg = messages[i]

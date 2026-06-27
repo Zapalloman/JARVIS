@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from jarvis_core.tools.base import Tool, ToolContext, ToolError
 from jarvis_core.tools.builtins.browser.session import (
     call_tool,
+    format_page_view,
     get_current_page,
     is_session_active,
 )
@@ -29,15 +30,17 @@ class BrowserClickArgs(BaseModel):
 class BrowserClickTool(Tool[BrowserClickArgs, dict[str, Any]]):
     """Click an element on the current page by its snapshot ref.
 
-    Call browser_snapshot first to get element refs. After clicking, the page may
-    change — take a fresh snapshot before clicking again. sensitivity='safe':
-    the supervised-browser flow gates risky actions at the modality layer.
+    Get refs from the snapshot returned by browser_open/browser_snapshot. Returns
+    a fresh snapshot of the resulting page, so you can keep acting without a
+    separate browser_snapshot. sensitivity='safe': the supervised-browser flow
+    gates risky actions at the modality layer.
     """
 
     name = "browser_click"
     description = (
-        "Click an element on the current page by its browser_snapshot ref "
-        '(browser_click(ref="e12")). Call browser_snapshot first to get refs.'
+        'Click an element by its ref (browser_click(ref="e12")) and return a '
+        "fresh snapshot of the resulting page. Get refs from the snapshot that "
+        "browser_open/browser_snapshot returned; act on the new refs directly."
     )
     args_schema = BrowserClickArgs
     sensitivity = "safe"
@@ -58,4 +61,7 @@ class BrowserClickTool(Tool[BrowserClickArgs, dict[str, Any]]):
         except Exception as exc:
             raise ToolError(f"Failed to click element [{args.ref}]: {exc}") from exc
 
-        return {"clicked": args.ref, "page": page, "status": result[:300]}
+        # `act` auto-includes a fresh snapshot/diff of the resulting page; hand it
+        # back so the model can act on the new state without a separate
+        # browser_snapshot round-trip (KI-25).
+        return {"clicked": args.ref, "page": page, **format_page_view(result)}

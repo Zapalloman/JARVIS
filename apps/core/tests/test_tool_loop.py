@@ -423,6 +423,35 @@ def test_prune_keeps_only_latest_snapshot() -> None:
     assert results[2].content == "[3] link LATEST"  # latest kept intact
 
 
+def _tool_round(call_id: str, tool: str, content: str) -> list[ChatMessage]:
+    """assistant <tool> request + its tool result, as the loop builds it."""
+    return [
+        ChatMessage(
+            role="assistant",
+            content="",
+            tool_calls=[ToolCallRequest(id=call_id, name=tool, arguments="{}")],
+        ),
+        ChatMessage(role="tool", content=content, tool_call_id=call_id),
+    ]
+
+
+def test_prune_covers_open_and_click_snapshots() -> None:
+    """browser_open/browser_click now embed a fresh snapshot, so they must be
+    pruned alongside browser_snapshot — only the latest page view survives (KI-25)."""
+    from jarvis_core.orchestrator import _STALE_SNAPSHOT_PLACEHOLDER, _prune_stale_snapshots
+
+    messages = [
+        ChatMessage(role="user", content="open my mail and read the latest"),
+        *_tool_round("o1", "browser_open", "snapshot of inbox [ref=e5]"),
+        *_tool_round("c1", "browser_click", "snapshot of the open email [ref=e9]"),
+    ]
+    _prune_stale_snapshots(messages)
+
+    results = [m for m in messages if m.role == "tool"]
+    assert results[0].content == _STALE_SNAPSHOT_PLACEHOLDER  # stale browser_open view
+    assert results[1].content == "snapshot of the open email [ref=e9]"  # latest kept
+
+
 def test_prune_leaves_non_snapshot_results_untouched() -> None:
     from jarvis_core.orchestrator import _prune_stale_snapshots
 

@@ -68,11 +68,11 @@ Las tres mejoras de mayor impacto y bajo riesgo para nosotros (detalle abajo):
 
 > A discutir antes de implementar (regla del repo). Ninguno implementado aún en esta sesión.
 
-1. **Colapsar el ciclo ver→actuar reusando el snapshot de `navigate`/`act`** *(mayor impacto, bajo
-   riesgo)*. La API nueva de BrowserOS hace que `navigate` y `act` **ya devuelvan un snapshot
-   fresco** en su resultado. Hoy `browser_open` solo guarda `status[:300]`; si en cambio devuelve
-   ese snapshot (envuelto untrusted, capado), el modelo puede **clicar sin un `browser_snapshot`
-   intermedio** → de ~5 rounds a ~3 para "abre y lee". Cada round ahorrado ≈ 2-3s.
+1. ✅ **HECHO (2026-06-27) — Colapsar el ciclo ver→actuar reusando el snapshot de `navigate`/`act`**
+   *(mayor impacto, bajo riesgo)*. `browser_open` y `browser_click` ahora devuelven el snapshot
+   fresco inline (`session.format_page_view`, untrusted+capado); el pruning de KI-25 se extendió a
+   esas tools (`_SNAPSHOT_TOOLS`). El modelo clica sin `browser_snapshot` intermedio → de ~5 a ~3
+   rounds para "abre y lee". Verificado end-to-end vivo. Cada round ahorrado ≈ 2-3s.
 2. **Tool de búsqueda surgical: exponer `grep`** como `browser_grep(pattern)` (o usarlo internamente
    en `browser_open` cuando el intent trae un término) → el modelo localiza "el último correo de
    Banco X" sin volcar la bandeja. Menos tokens/round = menos prefill = más rápido.

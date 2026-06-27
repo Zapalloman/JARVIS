@@ -1,11 +1,11 @@
 # Known Issues & Pre-Phase Checklist
 
 > Cosas a verificar/arreglar antes de avanzar a la siguiente fase. Se actualiza cada sesión.
-> Última actualización: 2026-06-27 (block 4). **Validado live por Javier:** ✅ KI-31 ("hola" rápido)
-> y ✅ KI-32 (Gmail abre) — ambos CERRADOS. KI-33 (TTS resample) fix shipped, pendiente que confirme
-> que suena (device default = HDMI; quizá fijar `JARVIS_SPEAKER_DEVICE`). La demora restante al abrir
-> el primer mensaje = latencia del modelo en el tool-loop → [[KI-25]]; investigación web de
-> optimización en `docs/research/browser-agent-latency.md` con plan priorizado.
+> Última actualización: 2026-06-27 (block 5). **Validado live:** ✅ KI-31 y ✅ KI-32 cerrados.
+> **KI-25 optimización #1 IMPLEMENTADA:** `browser_open`/`browser_click` devuelven el snapshot
+> inline (reusan el de `navigate`/`act`) → ~5→~3 rounds; verificado vivo. Investigación +
+> plan en `docs/research/browser-agent-latency.md`. KI-33 (TTS resample) pendiente que Javier
+> confirme que suena (device default = HDMI; quizá `JARVIS_SPEAKER_DEVICE`).
 
 ---
 
@@ -330,12 +330,17 @@ agent-browsers modernos recortan latencia (DOM>screenshots, menos rounds, menos 
 KV-cache, modelo rápido para pasos mecánicos). Confirma que la palanca es **rounds × latencia del
 modelo**, no el backend.
 **Pendientes para recortar latencia (priorizado, validado contra la literatura):**
-1. **Menos rounds — reusar el snapshot que ya devuelve la API nueva.** `navigate` y `act` (BrowserOS
-   nuevo) **ya retornan un snapshot fresco**; hacer que `browser_open`/`browser_click` lo devuelvan
-   (envuelto untrusted, capado) colapsa snapshot→acción→snapshot (~5→~3 rounds). Mayor impacto,
-   bajo riesgo. (Antes era difícil; ahora trivial gracias a la migración de API.)
+1. ✅ **HECHO (2026-06-27) — Menos rounds: reusar el snapshot que devuelve la API nueva.**
+   `browser_open` (vía `navigate`) y `browser_click` (vía `act`) ahora **devuelven el snapshot
+   fresco inline** (helper `session.format_page_view`, envuelto untrusted, capado a 16k). El modelo
+   actúa sobre los refs sin un `browser_snapshot` aparte → colapsa snapshot→acción→snapshot
+   (~5→~3 rounds). El prompt de persona lo refleja. El pruning de KI-25 se extendió a
+   `browser_open`/`browser_click` (`_SNAPSHOT_TOOLS`) para no acumular snapshots viejos. Verificado
+   end-to-end vivo (open de Gmail trae el snapshot del inbox con refs). Tests:
+   `test_browser_open_returns_inline_snapshot`, `test_browser_click_returns_inline_snapshot`,
+   `test_prune_covers_open_and_click_snapshots`.
 2. **`grep` surgical** (`browser_grep`): localizar el ítem (p.ej. "último correo de X") sin volcar
-   la bandeja entera → menos tokens/round.
+   la bandeja entera → menos tokens/round. (SIGUIENTE)
 3. **Modelo rápido para el tool-loop** (minimax-m3 para clicks, kimi solo para redactar) — validar
    que no abandone la tarea (Groq-scout/Gemini-flash la abandonan).
 4. **Orden KV-cache-friendly** (historial antes, snapshot al final) + **narración de progreso**
