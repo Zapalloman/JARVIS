@@ -452,6 +452,29 @@ async def test_ensure_running_launches_then_waits(monkeypatch: pytest.MonkeyPatc
 
 
 @pytest.mark.asyncio
+async def test_mcp_endpoint_up_treats_503_as_not_ready() -> None:
+    """A 503 means BrowserOS opened the port but its MCP server is still starting;
+    connecting then hangs forever (KI-32). The probe must report not-ready."""
+    import httpx
+    import respx
+
+    with respx.mock:
+        respx.get(sess_mod.MCP_URL).mock(return_value=httpx.Response(503))
+        assert await sess_mod._mcp_endpoint_up() is False
+
+
+@pytest.mark.asyncio
+async def test_mcp_endpoint_up_ready_on_non_503() -> None:
+    """Any non-503 response (even a 4xx) means the server is serving → ready."""
+    import httpx
+    import respx
+
+    with respx.mock:
+        respx.get(sess_mod.MCP_URL).mock(return_value=httpx.Response(405))
+        assert await sess_mod._mcp_endpoint_up() is True
+
+
+@pytest.mark.asyncio
 async def test_ensure_running_no_binary_returns_false() -> None:
     with (
         patch.object(sess_mod, "_mcp_endpoint_up", new=AsyncMock(return_value=False)),

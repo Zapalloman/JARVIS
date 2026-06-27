@@ -870,6 +870,35 @@ async def test_prewarm_builds_browser_intent_detector_once(
     assert calls == 1
 
 
+async def test_detect_browser_intent_is_non_blocking_until_built(
+    memory: MemoryManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The per-turn path must NOT block on the model load (KI-31).
+
+    Until the detector is built, _detect_browser_intent returns False (router
+    falls back to cues) and kicks off the background build; once it finishes,
+    later turns get the real semantic prediction.
+    """
+    import jarvis_core.orchestrator as orch_mod
+    from jarvis_core.router.browser_intent import BrowserIntentPrediction
+
+    class _Detector:
+        def predict(self, text: str) -> BrowserIntentPrediction:
+            return BrowserIntentPrediction(is_browser=True, confidence=0.9)
+
+    monkeypatch.setattr(orch_mod, "make_browser_intent_detector", lambda: _Detector())
+    router = _make_router({"local": _FakeProvider("local")}, _matrix())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    # First turn: detector not built yet → falls back to cues (False), no block.
+    assert await orch._detect_browser_intent("léeme el correo") is False
+    assert orch._browser_intent_build is not None
+
+    # Let the background build finish, then a later turn gets semantic detection.
+    await orch._browser_intent_build
+    assert await orch._detect_browser_intent("léeme el correo") is True
+
+
 async def test_prewarm_caches_none_when_detector_unavailable(
     memory: MemoryManager, monkeypatch: pytest.MonkeyPatch
 ) -> None:

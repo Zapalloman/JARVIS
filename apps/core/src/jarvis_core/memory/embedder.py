@@ -48,7 +48,20 @@ class SentenceTransformerEmbedder:
                     "sentence-transformers is not installed. "
                     "Run: uv add sentence-transformers (requires PyTorch)."
                 ) from exc
-            self._model = SentenceTransformer(self._model_name)
+            # Load from the local HF cache without touching the network. A cached
+            # model otherwise fires ~30 HEAD/GET requests to huggingface.co to
+            # revalidate every file (~5-8s of round-trips), which lands squarely
+            # on the first user turn and is the bulk of KI-31's latency. Only fall
+            # back to an online (downloading) load when the model isn't cached yet.
+            try:
+                self._model = SentenceTransformer(self._model_name, local_files_only=True)
+            except Exception:
+                import logging
+
+                logging.getLogger(__name__).info(
+                    "embedder %r not in local cache — downloading once", self._model_name
+                )
+                self._model = SentenceTransformer(self._model_name)
         return self._model
 
     def embed(self, text: str) -> list[float]:

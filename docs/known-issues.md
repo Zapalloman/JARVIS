@@ -1,20 +1,35 @@
 # Known Issues & Pre-Phase Checklist
 
 > Cosas a verificar/arreglar antes de avanzar a la siguiente fase. Se actualiza cada sesión.
-> Última actualización: 2026-06-27 (fixes shipped para KI-31 —warm-up del detector en arranque— y
-> KI-32 —timeout duro en las llamadas MCP del navegador—. Ambos con tests; **pendiente validación
-> live de Javier** por voz antes de darlos por cerrados.)
+> Última actualización: 2026-06-27 (block 2). Smoke live de Javier mostró que el 1er fix de KI-31/32
+> NO bastó; con los logs de `/tmp/jarvis-tui.log` se hallaron los **root causes reales**: KI-31 = el
+> embedder revalida la caché online (~30 HTTP a HF) + doble carga; KI-32 = BrowserOS responde **503**
+> justo tras abrir el puerto y `_connect` se cuelga. Re-fix shipped (offline load + detección no
+> bloqueante; sonda HTTP de readiness + timeout de connect). **Pendiente validación live de Javier.**
 
 ---
 
-### KI-31 — Primer turno tarda ~30s (cold-load del detector semántico de browser) 🟡 FIX SHIPPED (pendiente validación live)
-**Fix (2026-06-27):** `Orchestrator.prewarm()` construye el detector (torch + modelo + embeddings
-del seed) en background al arrancar; el TUI lo lanza con `run_worker(..., group="prewarm")` y el
-host con `asyncio.create_task` (referencia retenida en `_background_tasks`). Así ningún turno del
-usuario —ni el primer "hola"— paga la carga fría; el `predict` por-turno ya es de ~ms. No se saltó
-el detector en chitchat a propósito: `semantic_browser_intent` se evalúa **antes** de la rama de
-chat en `select_modality`, así que saltarlo reabriría KI-28. Tests: `test_prewarm_*` (2). Pendiente:
-Javier confirma por voz que el primer turno ya es rápido.
+### KI-31 — Primer turno tarda ~30s (cold-load del detector semántico de browser) 🟡 RE-FIX SHIPPED (pendiente validación live)
+**Root cause REAL (2026-06-27, de `/tmp/jarvis-tui.log`):** el 1er fix (prewarm) no bastó. El log de
+"Hola Jarvis" mostró que al cargar `all-MiniLM-L6-v2` —aunque está en caché local— sentence-
+transformers/huggingface_hub dispara **~30 peticiones HTTP HEAD/GET a huggingface.co** para
+revalidar cada archivo de la caché (307/404, ~5-8s de round-trips), justo en el 1er turno. Además se
+cargaba **dos veces en paralelo** (líneas duplicadas en el log): el prewarm y el propio turno
+compitiendo, porque el detector se construía bloqueando si aún no estaba listo. (Un fallo de TTS
+`PortAudioError: Invalid sample rate` al final infla la latencia percibida — ver KI-33.)
+**Re-fix (2026-06-27):**
+1. **Carga offline:** `SentenceTransformerEmbedder._load` intenta `SentenceTransformer(model,
+   local_files_only=True)` primero (sin red; ~3.5s) y solo descarga online si no está en caché.
+   Elimina los ~30 HTTP a HF. Beneficia a memoria/knowledge **y** al detector.
+2. **Detección no bloqueante:** `_detect_browser_intent` ya **no** construye el detector en el
+   camino del turno; si no está listo devuelve `False` (router usa cues) y dispara el build en
+   background (`_start_browser_intent_build`). Ningún turno espera la carga; se auto-cura tras el
+   1er turno aunque el prewarm no corra. `prewarm` sigue construyéndolo al arrancar (TUI/host).
+Tests: `test_prewarm_*`, `test_detect_browser_intent_is_non_blocking_until_built`. Pendiente: Javier
+confirma por voz que "hola" ya es rápido.
+**1er fix (insuficiente):** `Orchestrator.prewarm()` en background (TUI `run_worker`, host
+`create_task`). Correcto pero no eliminaba ni los HTTP a HF ni la doble carga si el usuario hablaba
+antes de terminar el prewarm.
 **Síntoma (Javier, smoke live 2026-06-18):** dijo "hola" y Jarvis tardó **~30s** en contestar; se
 quedó "procesando/cargando" abajo. El STT fue instantáneo (bien). El turno siguiente ("léeme el
 correo") ya fue rápido — confirma que el costo es **una sola vez, en el primer turno**.
@@ -31,18 +46,28 @@ del seed. Eso bloquea ~10-30s. Además se llama **incondicionalmente**, incluso 
 3. Considerar cachear el modelo/_embeddings del seed en disco para acelerar cargas posteriores.
 **Prioridad:** Alta — es una regresión que yo introduje hoy; el warm-up la elimina.
 
-### KI-32 — Jarvis se cuelga/silencia tras abrir Gmail (no responde, voz no reacciona) 🟡 FIX SHIPPED (pendiente validación live)
-**Root cause encontrado (2026-06-27):** `browser.session.call_tool()` hacía
-`await sess.session.call_tool(...)` **sin timeout**. Si BrowserOS recibe la petición y nunca
-responde (p.ej. `take_snapshot`/`get_page_content` sobre una pestaña pesada de Gmail cuyo reply
-no llega), el await cuelga para siempre → bloquea el tool-loop → el coroutine del orchestrator →
-el voice loop. Por eso Jarvis quedaba mudo **incluso a voz nueva**: el turno nunca terminaba.
-**Fix:** `call_tool` envuelve la llamada en `asyncio.wait_for(_, _CALL_TIMEOUT_SECONDS)` (45s,
-configurable con `JARVIS_BROWSEROS_CALL_TIMEOUT`). En timeout lanza `RuntimeError` → cae en el
-`except` de `_execute_tool_call` → el modelo recibe un resultado de error, responde, y el turno
-**cierra** (la voz vuelve a reaccionar) en vez de colgarse. Test: `test_call_tool_times_out_*`.
-Pendiente: Javier reproduce "abre Gmail y léeme el último correo" por voz y confirma que ya no
-queda mudo. (La latencia de lectura ~8-10s sigue siendo del modelo → [[KI-25]], no este bug.)
+### KI-32 — Jarvis se cuelga/silencia tras abrir Gmail (no responde, voz no reacciona) 🟡 RE-FIX SHIPPED (pendiente validación live)
+**Root cause REAL (2026-06-27, de `/tmp/jarvis-tui.log`):** NO era el `call_tool` sin timeout (eso
+fue una hipótesis equivocada del 1er intento). La secuencia real: `browser_open` lanza BrowserOS,
+el **puerto TCP** acepta a los 3.5s, pero el 1er POST MCP devuelve **`503 Service Unavailable`**
+(`POST http://127.0.0.1:9000/mcp "503"`) porque el server MCP aún está inicializando. `_connect`
+(`streamablehttp_client` + `session.initialize()`) entonces **se cuelga ~63s** esperando una
+respuesta/SSE que nunca llega (el cliente MCP no reintenta ni corta), hasta que Javier corta la voz.
+El bug estaba en `_connect`, ANTES del `call_tool` que parché primero. La causa de raíz: la sonda
+`_mcp_endpoint_up` declaraba "listo" con solo un **probe TCP** (puerto abierto ≠ MCP sirviendo).
+**Re-fix (2026-06-27):**
+1. **Sonda de readiness HTTP real:** `_mcp_endpoint_up` ahora hace `httpx.get(MCP_URL)` y trata
+   **503 (y errores de conexión) como NO listo**; cualquier otro status = sirviendo. Así el poll de
+   `_ensure_browseros_running` espera hasta que el server realmente responde, no solo el puerto.
+   (Fallback al probe TCP si no hay httpx.)
+2. **Timeout en `_connect`:** `async with asyncio.timeout(_CONNECT_TIMEOUT_SECONDS)` (20s, env
+   `JARVIS_BROWSEROS_CONNECT_TIMEOUT`) alrededor de `streamablehttp_client`+`initialize`, con
+   `aclose()` defensivo, para que un server medio-arriba no cuelgue el turno aunque pase la sonda.
+3. **(Defensa en profundidad, del 1er intento) timeout por `call_tool`** (`_CALL_TIMEOUT_SECONDS`,
+   45s) — se mantiene por si una llamada concreta se estanca después de conectar.
+Tests: `test_mcp_endpoint_up_treats_503_as_not_ready`, `test_mcp_endpoint_up_ready_on_non_503`,
+`test_call_tool_times_out_*`. Pendiente: Javier reproduce "abre Gmail y léeme el último correo" por
+voz y confirma que ya no queda mudo. (La latencia de lectura ~8-10s del modelo → [[KI-25]].)
 **Síntoma (Javier, smoke live 2026-06-18):** pidió "abre Gmail y muéstrame el último correo".
 Abrió Gmail en ~2s, tardó ~8-10s en seleccionar el último mensaje (leyó toda la bandeja). Pero
 **después de mostrar el Gmail se queda pegado**: no dice nada, parece cargando pero NO muestra
@@ -58,6 +83,19 @@ tool-loop tras el `browser_snapshot`/`browser_click`, ver si emite respuesta y s
 **Latencia de lectura (~8-10s para seleccionar el mensaje):** es el modelo leyendo el snapshot de la
 bandeja — cae bajo [[KI-25]] (latencia del modelo en browser), no es el bug nuevo.
 **Prioridad:** Alta — rompe el flujo principal (correo por voz) justo después de entrar.
+
+### KI-33 — TTS falla con `PortAudioError: Invalid sample rate` 🔴 ABIERTO (Media — hallado en logs 2026-06-27)
+**Síntoma (de `/tmp/jarvis-tui.log`, 2026-06-27):** tras generar la respuesta, la reproducción
+falla: `jarvis_tui.voice | TTS/playback failed for sentence` → `sounddevice.PortAudioError: Error
+opening OutputStream: Invalid sample rate [PaErrorCode -9997]` (en `voice.py:339`, `_player.play`).
+Jarvis "responde" (texto) pero **no suena**, e infla la latencia percibida del turno (reintentos).
+**Root cause (hipótesis):** el `AudioPlayer`/`speaker_device` abre el OutputStream a una sample-rate
+que el dispositivo de salida no soporta (EdgeTTS produce 24kHz; el device quizá espera 48kHz). Hay
+que resamplear a la tasa nativa del device o consultar su default y abrir el stream con esa.
+**Cómo retomar:** revisar `apps/tui/src/jarvis_tui/voice.py` (`AudioPlayer.play`) y la config de
+`speaker_device`/sample_rate; probar abriendo el stream con la default-samplerate del device o
+resampleando el WAV de EdgeTTS. **No tocado esta sesión** (foco en KI-31/32).
+**Prioridad:** Media — no cuelga, pero el dueño no escucha las respuestas por voz.
 
 ---
 

@@ -157,10 +157,13 @@ class Orchestrator:
         self._owner_email = owner_email
         self._max_context_turns = max_context_turns
         self._max_tool_rounds = max_tool_rounds
-        # Built lazily on first modality decision (loading the embedder + seed is
-        # ~one-time and costs a few seconds). ``_UNSET`` distinguishes "not built
-        # yet" from a cached ``None`` (embeddings unavailable → cues-only).
+        # Built in the background (``prewarm``, or kicked off by the first turn).
+        # Loading the embedder + seed costs a few seconds, so a turn NEVER blocks
+        # on it: until it is ready, browser intent falls back to substring cues.
+        # ``_UNSET`` distinguishes "not built yet" from a cached ``None``
+        # (embeddings unavailable → cues-only forever).
         self._browser_intent_detector: BrowserIntentDetector | None | _Unset = _UNSET
+        self._browser_intent_build: asyncio.Task[None] | None = None
 
     async def ensure_session(self, session_id: str | None = None) -> str:
         """Return a session id, creating one if not provided."""
@@ -169,29 +172,51 @@ class Orchestrator:
         s = await self._memory.start_session(source="cli")
         return s.id
 
+    def _start_browser_intent_build(self) -> None:
+        """Kick off building the detector in the background, exactly once.
+
+        Loading the embedding model + embedding the seed blocks for a few seconds,
+        so it runs in a thread off the event loop and stores the result. Safe to
+        call repeatedly: a second call while a build is in flight (or after it
+        finished) is a no-op.
+        """
+        if not isinstance(self._browser_intent_detector, _Unset):
+            return  # already built (detector or cached None)
+        if self._browser_intent_build is not None and not self._browser_intent_build.done():
+            return  # build already in flight
+
+        async def _build() -> None:
+            detector = await asyncio.to_thread(make_browser_intent_detector)
+            self._browser_intent_detector = detector
+
+        self._browser_intent_build = asyncio.create_task(_build())
+
     async def prewarm(self) -> None:
         """Build the browser-intent detector ahead of the first user turn (KI-31).
 
-        Loading torch + the embedding model + embedding the seed costs ~10-30s the
-        first time. Done lazily it lands on whatever turn happens first — even
-        "hola" — so the owner waits half a minute for a greeting. Callers (TUI,
-        host) should fire this in the background at startup so no user turn ever
-        pays the cold load. Idempotent and safe to call more than once; if the
-        detector is already built (or known unavailable) this is a no-op.
+        Loading the embedding model + embedding the seed costs a few seconds. Done
+        lazily it would land on whatever turn happens first — even "hola". Callers
+        (TUI, host) fire this in the background at startup so the model is ready
+        before the owner speaks. Awaits the build so a caller can know when it is
+        done; the per-turn path never awaits it (see ``_detect_browser_intent``).
         """
-        if isinstance(self._browser_intent_detector, _Unset):
-            self._browser_intent_detector = await asyncio.to_thread(make_browser_intent_detector)
+        self._start_browser_intent_build()
+        if self._browser_intent_build is not None:
+            await self._browser_intent_build
 
     async def _detect_browser_intent(self, text: str) -> bool:
         """Semantic browser-intent signal for ``select_modality`` (KI-28).
 
-        Builds the embedding detector once (off the event loop, since loading the
-        model blocks), caching ``None`` when embeddings are unavailable so the
-        router falls back to substring cues. ``prewarm`` normally builds it at
-        startup so this hits the cached value.
+        Non-blocking: if the detector is not built yet, kicks off the background
+        build and returns ``False`` for this turn (the router falls back to
+        substring cues) instead of stalling the turn on the model load — that
+        cold load on "hola" was the bulk of KI-31. Once the build finishes,
+        later turns get full semantic detection. A cached ``None`` (embeddings
+        unavailable) also yields ``False``.
         """
         if isinstance(self._browser_intent_detector, _Unset):
-            self._browser_intent_detector = await asyncio.to_thread(make_browser_intent_detector)
+            self._start_browser_intent_build()
+            return False
         detector = self._browser_intent_detector
         if detector is None:
             return False

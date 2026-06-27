@@ -72,6 +72,8 @@ _LAUNCH_POLL_INTERVAL: float = 0.5
 # and Jarvis goes mute even to new speech (KI-32). On timeout we raise so the
 # tool-loop gets an error result, lets the model reply, and the turn completes.
 _CALL_TIMEOUT_SECONDS: float = float(os.environ.get("JARVIS_BROWSEROS_CALL_TIMEOUT", "45"))
+# Ceiling on opening + initializing the MCP connection (separate from per-call).
+_CONNECT_TIMEOUT_SECONDS: float = float(os.environ.get("JARVIS_BROWSEROS_CONNECT_TIMEOUT", "20"))
 
 _ACTIVE_PAGE_RE = re.compile(r"Active page:\s*(\d+)")
 _PAGE_ID_RE = re.compile(r"^\s*(\d+)\.")
@@ -144,18 +146,37 @@ def _spawn_detached(binary: str) -> None:
     )
 
 
-async def _mcp_endpoint_up(probe_timeout: float = 1.0) -> bool:
-    """True if something is listening on the MCP host:port (a quick TCP probe)."""
-    parsed = urlparse(MCP_URL)
-    host, port = parsed.hostname or "127.0.0.1", parsed.port or 80
+async def _mcp_endpoint_up(probe_timeout: float = 2.0) -> bool:
+    """True when the BrowserOS MCP server is actually *ready to serve*.
+
+    A bare TCP probe is not enough: right after launch BrowserOS opens the port
+    but its MCP server still answers HTTP **503 Service Unavailable** for a few
+    seconds while it initializes. Connecting in that window makes the MCP client
+    hang forever waiting on a response that never comes (KI-32). So we do a real
+    HTTP request and treat 503 (and connection errors) as *not ready*; any other
+    status means the server is serving.
+    """
     try:
-        _, writer = await asyncio.wait_for(asyncio.open_connection(host, port), probe_timeout)
-    except (OSError, TimeoutError):
+        import httpx
+    except ImportError:
+        # No httpx → fall back to the TCP probe (best effort).
+        parsed = urlparse(MCP_URL)
+        host, port = parsed.hostname or "127.0.0.1", parsed.port or 80
+        try:
+            _, writer = await asyncio.wait_for(asyncio.open_connection(host, port), probe_timeout)
+        except (OSError, TimeoutError):
+            return False
+        writer.close()
+        with suppress(OSError):
+            await writer.wait_closed()
+        return True
+
+    try:
+        async with httpx.AsyncClient(timeout=probe_timeout) as client:
+            resp = await client.get(MCP_URL)
+    except (httpx.HTTPError, OSError):
         return False
-    writer.close()
-    with suppress(OSError):
-        await writer.wait_closed()
-    return True
+    return resp.status_code != 503
 
 
 async def _ensure_browseros_running() -> bool:
@@ -216,11 +237,15 @@ async def _connect() -> _McpBrowser:
 
     stack = AsyncExitStack()
     try:
-        read, write, _ = await stack.enter_async_context(streamablehttp_client(MCP_URL))
-        session = await stack.enter_async_context(ClientSession(read, write))
-        await session.initialize()
-    except Exception:
-        await stack.aclose()
+        # Bounded so a half-up MCP server (port open but still answering 503/no
+        # SSE) can't hang initialize() forever and freeze the whole turn (KI-32).
+        async with asyncio.timeout(_CONNECT_TIMEOUT_SECONDS):
+            read, write, _ = await stack.enter_async_context(streamablehttp_client(MCP_URL))
+            session = await stack.enter_async_context(ClientSession(read, write))
+            await session.initialize()
+    except (Exception, asyncio.CancelledError):
+        with suppress(Exception):
+            await stack.aclose()
         raise
     _log.info("[browser] connected to BrowserOS MCP at %s", MCP_URL)
     return _McpBrowser(stack=stack, session=session)
