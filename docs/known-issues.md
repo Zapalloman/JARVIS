@@ -1,11 +1,11 @@
 # Known Issues & Pre-Phase Checklist
 
 > Cosas a verificar/arreglar antes de avanzar a la siguiente fase. Se actualiza cada sesión.
-> Última actualización: 2026-06-27 (block 5). **Validado live:** ✅ KI-31 y ✅ KI-32 cerrados.
-> **KI-25 optimización #1 IMPLEMENTADA:** `browser_open`/`browser_click` devuelven el snapshot
-> inline (reusan el de `navigate`/`act`) → ~5→~3 rounds; verificado vivo. Investigación +
-> plan en `docs/research/browser-agent-latency.md`. KI-33 (TTS resample) pendiente que Javier
-> confirme que suena (device default = HDMI; quizá `JARVIS_SPEAKER_DEVICE`).
+> Última actualización: 2026-06-27 (block 6). **Validado live:** ✅ KI-31, ✅ KI-32 cerrados; ✅
+> KI-25 opt #1 (snapshot inline) — Javier: "abrió el correo mucho más rápido". **Backlog nuevo
+> (pedido de Javier):** KI-34 (STT/TTS lentos — investigar alternativa a Groq, voz en streaming) y
+> KI-35 (al mostrar el correo el TTS recita todo — debe ser breve, el dueño ya ve la pantalla).
+> KI-33 (TTS resample) pendiente que Javier confirme que suena.
 
 ---
 
@@ -115,6 +115,40 @@ rechaza con -9997.
 escuchará aunque ya no crashee. Fijar `JARVIS_SPEAKER_DEVICE` a sus parlantes/auriculares reales
 (p.ej. `pulse`). El resampleo es correcto sea cual sea el device.
 **Prioridad:** Media — ya no crashea ni mete reintentos; pendiente que Javier confirme que suena.
+
+### KI-34 — STT/TTS lentos: optimizar latencia de voz (¿reemplazar Groq?) 🔵 BACKLOG (Media — pedido por Javier 2026-06-27)
+**Pedido (Javier, 2026-06-27):** "STT y TTS no es muy rápido; he visto en la web gente que se hace
+asistentes mucho más rápidos que el mío, quiero optimizar eso lo más posible (al parecer hay una
+opción mejor que Groq)." El cuello de la latencia percibida por voz, ahora que el LLM y el navegador
+están rápidos, es el **pipeline de voz** (STT al subir/transcribir + TTS al generar/reproducir).
+**Estado actual:** STT = Groq whisper-large-v3 (red); TTS = EdgeTTS (red) — ver
+[[project_llm_voice_stack]] y [[reference_stt_backend]] (que hoy recomienda Groq).
+**A investigar (research + benchmark, como hicimos con el navegador):**
+- **STT más rápido:** STT en streaming (transcribir mientras habla, no al terminar); local con
+  GPU (faster-whisper / distil-whisper / whisper.cpp en la 1650S) vs servicios realtime
+  (Deepgram, AssemblyAI realtime, Groq). Medir TTFT y WER. Cuidado D4 (privacidad) si es cloud.
+- **TTS más rápido:** TTS en streaming por frases (ya hay `speak_sentences`); local con GPU
+  (Piper, Kokoro, XTTS) vs EdgeTTS; emitir audio en cuanto llega la 1ª frase.
+- **Métricas objetivo:** tiempo desde fin-de-habla → primer audio de respuesta. Documentar en
+  `docs/research/voice-latency.md` (paralelo a `browser-agent-latency.md`).
+**Relación:** combina con KI-30 (TTFT del LLM) para la latencia total por turno.
+
+### KI-35 — Al "mostrar el correo" el TTS lee TODO el contenido (rompe la persona breve) 🔵 BACKLOG (Media — pedido por Javier 2026-06-27)
+**Síntoma (Javier, 2026-06-27):** "si le pido que me muestre mi correo, igual me dice textualmente
+todo lo que está dentro. No quiero eso: que me lo **muestre en el navegador** (eso está bien) pero
+el TTS me habla demasiado, en contra de la personalidad que pedí (resumida y concisa)."
+**Root cause (hipótesis):** en modalidad `supervised_browser`, el modelo lee la página
+(`browser_extract`/`read` o el snapshot) y luego **vuelca todo el contenido en la respuesta final**,
+que el TTS narra entero. El dueño YA está viendo el navegador, así que la respuesta hablada debería
+ser una **confirmación/resumen de una línea**, no el correo completo.
+**Líneas de fix (a implementar):**
+1. **`SUPERVISED_BROWSER_DIRECTIVE` (persona.py):** instruir explícitamente que, cuando opera el
+   navegador y el dueño ve la pantalla, la respuesta hablada sea **brevísima** ("Aquí está tu
+   último correo, señor" o un resumen de 1 frase) y **NO** recite el contenido de la página.
+2. Opcional: cap duro de longitud para el TTS en turnos de navegador (truncar/resumir antes de
+   sintetizar).
+**Relación:** refuerza [[feedback_persona_brevity]] (CORE_PERSONA ya pide mínimo indispensable, pero
+el turno de navegador lo desborda). Barato y de alto impacto en UX.
 
 ---
 
