@@ -712,6 +712,9 @@ class JarvisApp(App[None]):
                 owner_email=settings.owner_email,
             )
             self._session_id = None
+            # Build the browser-intent detector in the background so no user turn
+            # pays its ~10-30s cold load — not even the first "hola" (KI-31).
+            self.run_worker(self._orch.prewarm(), exclusive=False, group="prewarm")
             log.push("sistema iniciado", highlight=True)
             provider_hint = (
                 "rule_based"

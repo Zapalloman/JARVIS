@@ -841,3 +841,47 @@ def test_apply_supervised_browser_passthrough_for_other_modality() -> None:
     )
     assert len(filtered) == 2  # nothing hidden
     assert messages[0].content == "unchanged"  # prompt untouched
+
+
+async def test_prewarm_builds_browser_intent_detector_once(
+    memory: MemoryManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """prewarm builds the detector ahead of the first turn and is idempotent (KI-31).
+
+    Without it the ~10-30s cold load lands on whatever user turn happens first —
+    even "hola". prewarm pays it at startup; a second call is a no-op.
+    """
+    import jarvis_core.orchestrator as orch_mod
+
+    calls = 0
+
+    def _fake_make() -> object:
+        nonlocal calls
+        calls += 1
+        return object()  # stand-in detector; never used by this test
+
+    monkeypatch.setattr(orch_mod, "make_browser_intent_detector", _fake_make)
+    router = _make_router({"local": _FakeProvider("local")}, _matrix())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    await orch.prewarm()
+    await orch.prewarm()  # idempotent
+
+    assert calls == 1
+
+
+async def test_prewarm_caches_none_when_detector_unavailable(
+    memory: MemoryManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """When embeddings are unavailable the factory returns None; prewarm caches it
+    so later turns fall back to substring cues without rebuilding."""
+    import jarvis_core.orchestrator as orch_mod
+
+    monkeypatch.setattr(orch_mod, "make_browser_intent_detector", lambda: None)
+    router = _make_router({"local": _FakeProvider("local")}, _matrix())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    await orch.prewarm()
+
+    assert orch._browser_intent_detector is None
+    assert await orch._detect_browser_intent("léeme el correo") is False

@@ -1,13 +1,20 @@
 # Known Issues & Pre-Phase Checklist
 
 > Cosas a verificar/arreglar antes de avanzar a la siguiente fase. Se actualiza cada sesión.
-> Última actualización: 2026-06-18 (Router v2 sub-fase a: detector semántico browser shipped;
-> auto-launch BrowserOS; persona ultra-breve. **Nuevos bugs en smoke live de Javier: KI-31
-> (1er turno ~30s) y KI-32 (Jarvis se cuelga tras abrir Gmail) — arreglar primero la próxima sesión.**)
+> Última actualización: 2026-06-27 (fixes shipped para KI-31 —warm-up del detector en arranque— y
+> KI-32 —timeout duro en las llamadas MCP del navegador—. Ambos con tests; **pendiente validación
+> live de Javier** por voz antes de darlos por cerrados.)
 
 ---
 
-### KI-31 — Primer turno tarda ~30s (cold-load del detector semántico de browser) 🔴 ABIERTO (Alta — regresión introducida hoy)
+### KI-31 — Primer turno tarda ~30s (cold-load del detector semántico de browser) 🟡 FIX SHIPPED (pendiente validación live)
+**Fix (2026-06-27):** `Orchestrator.prewarm()` construye el detector (torch + modelo + embeddings
+del seed) en background al arrancar; el TUI lo lanza con `run_worker(..., group="prewarm")` y el
+host con `asyncio.create_task` (referencia retenida en `_background_tasks`). Así ningún turno del
+usuario —ni el primer "hola"— paga la carga fría; el `predict` por-turno ya es de ~ms. No se saltó
+el detector en chitchat a propósito: `semantic_browser_intent` se evalúa **antes** de la rama de
+chat en `select_modality`, así que saltarlo reabriría KI-28. Tests: `test_prewarm_*` (2). Pendiente:
+Javier confirma por voz que el primer turno ya es rápido.
 **Síntoma (Javier, smoke live 2026-06-18):** dijo "hola" y Jarvis tardó **~30s** en contestar; se
 quedó "procesando/cargando" abajo. El STT fue instantáneo (bien). El turno siguiente ("léeme el
 correo") ya fue rápido — confirma que el costo es **una sola vez, en el primer turno**.
@@ -24,7 +31,18 @@ del seed. Eso bloquea ~10-30s. Además se llama **incondicionalmente**, incluso 
 3. Considerar cachear el modelo/_embeddings del seed en disco para acelerar cargas posteriores.
 **Prioridad:** Alta — es una regresión que yo introduje hoy; el warm-up la elimina.
 
-### KI-32 — Jarvis se cuelga/silencia tras abrir Gmail (no responde, voz no reacciona) 🔴 ABIERTO (Alta — bug funcional)
+### KI-32 — Jarvis se cuelga/silencia tras abrir Gmail (no responde, voz no reacciona) 🟡 FIX SHIPPED (pendiente validación live)
+**Root cause encontrado (2026-06-27):** `browser.session.call_tool()` hacía
+`await sess.session.call_tool(...)` **sin timeout**. Si BrowserOS recibe la petición y nunca
+responde (p.ej. `take_snapshot`/`get_page_content` sobre una pestaña pesada de Gmail cuyo reply
+no llega), el await cuelga para siempre → bloquea el tool-loop → el coroutine del orchestrator →
+el voice loop. Por eso Jarvis quedaba mudo **incluso a voz nueva**: el turno nunca terminaba.
+**Fix:** `call_tool` envuelve la llamada en `asyncio.wait_for(_, _CALL_TIMEOUT_SECONDS)` (45s,
+configurable con `JARVIS_BROWSEROS_CALL_TIMEOUT`). En timeout lanza `RuntimeError` → cae en el
+`except` de `_execute_tool_call` → el modelo recibe un resultado de error, responde, y el turno
+**cierra** (la voz vuelve a reaccionar) en vez de colgarse. Test: `test_call_tool_times_out_*`.
+Pendiente: Javier reproduce "abre Gmail y léeme el último correo" por voz y confirma que ya no
+queda mudo. (La latencia de lectura ~8-10s sigue siendo del modelo → [[KI-25]], no este bug.)
 **Síntoma (Javier, smoke live 2026-06-18):** pidió "abre Gmail y muéstrame el último correo".
 Abrió Gmail en ~2s, tardó ~8-10s en seleccionar el último mensaje (leyó toda la bandeja). Pero
 **después de mostrar el Gmail se queda pegado**: no dice nada, parece cargando pero NO muestra

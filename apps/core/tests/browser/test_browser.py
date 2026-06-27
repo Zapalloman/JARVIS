@@ -151,6 +151,25 @@ async def test_call_tool_raises_on_mcp_error() -> None:
         await sess_mod.call_tool("click", {"page": 1, "element": 99})
 
 
+async def test_call_tool_times_out_instead_of_hanging(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A stalled MCP reply must raise, not block forever (KI-32).
+
+    A frozen BrowserOS request used to hang the await → tool-loop → orchestrator
+    → voice loop, leaving Jarvis mute. The bounded timeout turns it into a normal
+    tool error the model can recover from.
+    """
+    fake = _seed_session()
+
+    async def _never_returns(name: str, args: dict[str, Any]) -> MagicMock:
+        await asyncio.Event().wait()  # blocks until cancelled
+        raise AssertionError("unreachable")
+
+    fake.session.call_tool = AsyncMock(side_effect=_never_returns)
+    monkeypatch.setattr(sess_mod, "_CALL_TIMEOUT_SECONDS", 0.05)
+    with pytest.raises(RuntimeError, match="timed out"):
+        await sess_mod.call_tool("take_snapshot", {"page": 1})
+
+
 async def test_get_current_page_autodetects_active_tab() -> None:
     _seed_session()
     assert await sess_mod.get_current_page() == 1

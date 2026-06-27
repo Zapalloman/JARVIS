@@ -66,6 +66,13 @@ _BIN_CANDIDATES: tuple[str, ...] = (
 _LAUNCH_WAIT_SECONDS: float = 30.0
 _LAUNCH_POLL_INTERVAL: float = 0.5
 
+# Hard ceiling on a single MCP tool call. Without it a stalled BrowserOS request
+# (e.g. take_snapshot on a heavy Gmail tab whose reply never arrives) blocks the
+# await forever, which freezes the whole tool-loop → orchestrator → voice loop
+# and Jarvis goes mute even to new speech (KI-32). On timeout we raise so the
+# tool-loop gets an error result, lets the model reply, and the turn completes.
+_CALL_TIMEOUT_SECONDS: float = float(os.environ.get("JARVIS_BROWSEROS_CALL_TIMEOUT", "45"))
+
 _ACTIVE_PAGE_RE = re.compile(r"Active page:\s*(\d+)")
 _PAGE_ID_RE = re.compile(r"^\s*(\d+)\.")
 _URL_RE = re.compile(r"https?://\S+")
@@ -270,7 +277,15 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> str:
     callers can surface it as a ToolError. Connects the session if needed.
     """
     sess = await get_session()
-    result = await sess.session.call_tool(name, arguments)
+    try:
+        result = await asyncio.wait_for(
+            sess.session.call_tool(name, arguments), _CALL_TIMEOUT_SECONDS
+        )
+    except TimeoutError as exc:
+        raise RuntimeError(
+            f"browser tool {name!r} timed out after {_CALL_TIMEOUT_SECONDS:.0f}s "
+            "(BrowserOS did not respond)"
+        ) from exc
     text = _flatten(result)
     if getattr(result, "isError", False):
         raise RuntimeError(text or f"{name} failed")

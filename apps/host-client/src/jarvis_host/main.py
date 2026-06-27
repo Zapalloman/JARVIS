@@ -49,6 +49,10 @@ from .player import AudioPlayer
 
 log = logging.getLogger(__name__)
 
+# Fire-and-forget background tasks (e.g. detector prewarm) parked here so they
+# aren't garbage-collected mid-flight; they self-remove when done.
+_background_tasks: set[asyncio.Task[None]] = set()
+
 _host_app = typer.Typer(name="jarvis-host", add_completion=False, no_args_is_help=False)
 
 
@@ -259,6 +263,11 @@ async def _run_host(
         dispatcher=dispatcher,
         timezone=host_cfg.timezone,
     )
+    # Build the browser-intent detector in the background so no user turn pays
+    # its ~10-30s cold load — not even the first "hola" (KI-31).
+    _prewarm_task = asyncio.create_task(orchestrator.prewarm())
+    _background_tasks.add(_prewarm_task)
+    _prewarm_task.add_done_callback(_background_tasks.discard)
 
     wakeword = OpenWakeWordDetector(
         model_name=settings.wakeword_model,

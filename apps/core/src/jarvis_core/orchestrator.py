@@ -169,12 +169,26 @@ class Orchestrator:
         s = await self._memory.start_session(source="cli")
         return s.id
 
+    async def prewarm(self) -> None:
+        """Build the browser-intent detector ahead of the first user turn (KI-31).
+
+        Loading torch + the embedding model + embedding the seed costs ~10-30s the
+        first time. Done lazily it lands on whatever turn happens first — even
+        "hola" — so the owner waits half a minute for a greeting. Callers (TUI,
+        host) should fire this in the background at startup so no user turn ever
+        pays the cold load. Idempotent and safe to call more than once; if the
+        detector is already built (or known unavailable) this is a no-op.
+        """
+        if isinstance(self._browser_intent_detector, _Unset):
+            self._browser_intent_detector = await asyncio.to_thread(make_browser_intent_detector)
+
     async def _detect_browser_intent(self, text: str) -> bool:
         """Semantic browser-intent signal for ``select_modality`` (KI-28).
 
         Builds the embedding detector once (off the event loop, since loading the
         model blocks), caching ``None`` when embeddings are unavailable so the
-        router falls back to substring cues.
+        router falls back to substring cues. ``prewarm`` normally builds it at
+        startup so this hits the cached value.
         """
         if isinstance(self._browser_intent_detector, _Unset):
             self._browser_intent_detector = await asyncio.to_thread(make_browser_intent_detector)
