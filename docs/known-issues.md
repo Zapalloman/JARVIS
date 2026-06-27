@@ -96,18 +96,21 @@ tool-loop tras el `browser_snapshot`/`browser_click`, ver si emite respuesta y s
 bandeja — cae bajo [[KI-25]] (latencia del modelo en browser), no es el bug nuevo.
 **Prioridad:** Alta — rompe el flujo principal (correo por voz) justo después de entrar.
 
-### KI-33 — TTS falla con `PortAudioError: Invalid sample rate` 🔴 ABIERTO (Media — hallado en logs 2026-06-27)
+### KI-33 — TTS falla con `PortAudioError: Invalid sample rate` 🟡 FIX SHIPPED (pendiente validación live)
 **Síntoma (de `/tmp/jarvis-tui.log`, 2026-06-27):** tras generar la respuesta, la reproducción
-falla: `jarvis_tui.voice | TTS/playback failed for sentence` → `sounddevice.PortAudioError: Error
-opening OutputStream: Invalid sample rate [PaErrorCode -9997]` (en `voice.py:339`, `_player.play`).
-Jarvis "responde" (texto) pero **no suena**, e infla la latencia percibida del turno (reintentos).
-**Root cause (hipótesis):** el `AudioPlayer`/`speaker_device` abre el OutputStream a una sample-rate
-que el dispositivo de salida no soporta (EdgeTTS produce 24kHz; el device quizá espera 48kHz). Hay
-que resamplear a la tasa nativa del device o consultar su default y abrir el stream con esa.
-**Cómo retomar:** revisar `apps/tui/src/jarvis_tui/voice.py` (`AudioPlayer.play`) y la config de
-`speaker_device`/sample_rate; probar abriendo el stream con la default-samplerate del device o
-resampleando el WAV de EdgeTTS. **No tocado esta sesión** (foco en KI-31/32).
-**Prioridad:** Media — no cuelga, pero el dueño no escucha las respuestas por voz.
+falla 3 veces: `jarvis_tui.voice | TTS/playback failed for sentence` → `sounddevice.PortAudioError:
+Invalid sample rate [PaErrorCode -9997]` (en `player.py:_play_blocking` → `sd.play`). Jarvis
+"responde" (texto) pero **no suena**, e infla la latencia percibida (cada reintento ~1.2s).
+**Root cause (confirmado):** EdgeTTS produce audio a **24 kHz** pero el dispositivo de salida solo
+acepta su tasa nativa (el default es **HDMI NVidia a 44.1 kHz**); `sd.play(samples, 24000)` la
+rechaza con -9997.
+**Fix (2026-06-27):** `_play_blocking` ahora consulta la tasa nativa del device
+(`_output_samplerate`) y **resamplea** el PCM a esa tasa con `scipy.signal.resample_poly` antes de
+`sd.play`. Tests: `TestResampleAndPlay` (4). scipy ya está en ambos venvs (core+tui).
+**OJO (config, no bug):** el device default es **HDMI**; si Javier no tiene audio por HDMI no
+escuchará aunque ya no crashee. Fijar `JARVIS_SPEAKER_DEVICE` a sus parlantes/auriculares reales
+(p.ej. `pulse`). El resampleo es correcto sea cual sea el device.
+**Prioridad:** Media — ya no crashea ni mete reintentos; pendiente que Javier confirme que suena.
 
 ---
 

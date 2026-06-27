@@ -7,7 +7,15 @@ import struct
 import wave
 from unittest.mock import patch
 
-from jarvis_host.player import AudioPlayer, _decode_wav, _resolve_output_device
+import numpy as np
+
+from jarvis_host.player import (
+    AudioPlayer,
+    _decode_wav,
+    _play_blocking,
+    _resample_int16,
+    _resolve_output_device,
+)
 
 
 def _make_wav(samples: list[int], rate: int = 16_000, channels: int = 1) -> bytes:
@@ -110,3 +118,40 @@ class TestAudioPlayer:
             await player.play(wav)
 
         assert mock_play.call_args[0][1] == 22_050
+
+
+class TestResampleAndPlay:
+    def test_resample_changes_length_to_target_rate(self) -> None:
+        src = (np.sin(np.linspace(0, 2 * np.pi * 440, 24_000)) * 1000).astype(np.int16)
+        out = _resample_int16(src, 24_000, 44_100)
+        assert out.dtype == np.int16
+        assert out.shape[0] == 44_100  # 1s of audio at the new rate
+
+    def test_resample_preserves_channels(self) -> None:
+        src = np.zeros((24_000, 2), dtype=np.int16)
+        out = _resample_int16(src, 24_000, 44_100)
+        assert out.shape == (44_100, 2)
+
+    def test_play_blocking_resamples_to_device_rate(self) -> None:
+        """EdgeTTS 24 kHz audio must be resampled to the device's 44.1 kHz native
+        rate before sd.play, or PortAudio rejects it with -9997 (KI-33)."""
+        pcm = struct.pack("<24000h", *([0] * 24_000))
+        with (
+            patch("jarvis_host.player._output_samplerate", return_value=44_100),
+            patch("sounddevice.play") as mock_sd_play,
+            patch("sounddevice.wait"),
+        ):
+            _play_blocking(pcm, 24_000, 1, None)
+        played_samples, played_rate = mock_sd_play.call_args[0][0], mock_sd_play.call_args[0][1]
+        assert played_rate == 44_100
+        assert played_samples.shape[0] == 44_100
+
+    def test_play_blocking_no_resample_when_rates_match(self) -> None:
+        pcm = struct.pack("<4h", 0, 100, -100, 0)
+        with (
+            patch("jarvis_host.player._output_samplerate", return_value=24_000),
+            patch("sounddevice.play") as mock_sd_play,
+            patch("sounddevice.wait"),
+        ):
+            _play_blocking(pcm, 24_000, 1, None)
+        assert mock_sd_play.call_args[0][1] == 24_000

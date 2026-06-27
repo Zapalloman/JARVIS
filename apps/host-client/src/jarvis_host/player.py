@@ -6,6 +6,7 @@ import asyncio
 import io
 import logging
 import wave
+from typing import Any
 
 _log = logging.getLogger(__name__)
 
@@ -75,13 +76,48 @@ def _decode_wav(wav_bytes: bytes) -> tuple[bytes, int, int]:
     return data, rate, n_ch
 
 
+def _output_samplerate(device: int | None) -> int | None:
+    """Return the output device's native sample rate, or None if unknown."""
+    try:
+        import sounddevice as sd
+
+        target = device if device is not None else sd.default.device[1]
+        info = sd.query_devices(target)
+    except Exception:  # pragma: no cover — defensive
+        return None
+    rate = info.get("default_samplerate")
+    return int(rate) if rate else None
+
+
+def _resample_int16(samples: Any, src_rate: int, dst_rate: int) -> Any:
+    """Resample int16 PCM from src_rate to dst_rate (channels in axis 0)."""
+    import numpy as np
+    from scipy.signal import resample_poly
+
+    as_float = samples.astype(np.float32)
+    resampled = resample_poly(as_float, dst_rate, src_rate, axis=0)
+    return np.clip(resampled, -32768, 32767).astype(np.int16)
+
+
 def _play_blocking(pcm: bytes, sample_rate: int, n_channels: int, device: int | None) -> None:
-    """Play raw PCM (int16) synchronously via sounddevice."""
+    """Play raw PCM (int16) synchronously via sounddevice.
+
+    EdgeTTS emits 24 kHz audio, but the output device often only supports its own
+    native rate (e.g. 44.1 kHz on HDMI), so playing at the WAV rate fails with
+    PortAudio ``Invalid sample rate [-9997]`` (KI-33). Resample to the device's
+    native rate first so playback actually happens.
+    """
     import numpy as np
     import sounddevice as sd
 
     samples = np.frombuffer(pcm, dtype=np.int16)
     if n_channels > 1:
         samples = samples.reshape(-1, n_channels)
+
+    target_rate = _output_samplerate(device)
+    if target_rate and target_rate != sample_rate:
+        samples = _resample_int16(samples, sample_rate, target_rate)
+        sample_rate = target_rate
+
     sd.play(samples, sample_rate, device=device)
     sd.wait()
