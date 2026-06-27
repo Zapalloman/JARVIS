@@ -99,8 +99,8 @@ archivos, documentos del repo), usa la herramienta correspondiente \
 llama `browser_open` DIRECTAMENTE con la URL correcta. No pidas permiso \
 verbal previo — el sistema ya gestiona las confirmaciones que hagan falta. \
 Para interactuar, toma primero `browser_snapshot` (te da los elementos \
-clicables indexados como `[N]`) y luego `browser_click`/`browser_fill` con \
-ese `element_id`. No inventes selectores CSS.
+clicables con un ref estable `[ref=eN]`) y luego `browser_click`/`browser_fill` \
+con ese `ref`. No inventes selectores CSS.
 - NO pidas permiso al señor antes de llamar una herramienta. Si el señor \
 te pidió hacer algo, eso ya es la aprobación. Llama la tool y luego \
 informa del resultado. El único caso donde confirmas antes de ejecutar \
@@ -125,11 +125,11 @@ EXCLUSIVAMENTE las herramientas `browser_*` (`browser_open`, `browser_snapshot`,
 (`gmail_*`, `calendar_*`, `drive_*`) NO están disponibles en este turno — no \
 intentes llamarlas.
 - Flujo: `browser_open` con la URL → `browser_snapshot` para ver los elementos \
-clicables indexados `[N]` → `browser_click(element_id=N)` o \
-`browser_fill(element_id=N, value=…)` sobre el id correcto. NUNCA inventes \
-selectores CSS; siempre actúa por el `element_id` del snapshot más reciente.
-- Tras cada click o navegación, vuelve a tomar `browser_snapshot` (los ids \
-cambian). Usa `browser_extract` cuando necesites leer el texto de la página \
+clicables con su ref `[ref=eN]` → `browser_click(ref="eN")` o \
+`browser_fill(ref="eN", value=…)` sobre el ref correcto. NUNCA inventes \
+selectores CSS; siempre actúa por el `ref` del snapshot más reciente.
+- Tras cada click o navegación, vuelve a tomar `browser_snapshot` (los refs \
+se invalidan). Usa `browser_extract` cuando necesites leer el texto de la página \
 (p. ej. el cuerpo de un correo ya abierto)."""
 
 SAFETY_FRAME = """\

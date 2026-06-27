@@ -50,16 +50,14 @@ def _fake_result(text: str, *, is_error: bool = False) -> MagicMock:
     return result
 
 
-# Canned MCP responses keyed by tool name.
+# Canned MCP responses keyed by BrowserOS tool name (current API: tabs/navigate/
+# snapshot/act/read).
 _RESPONSES: dict[str, str] = {
-    "get_active_page": "Active page: 1 (tab 42)",
-    "list_pages": "1. Gmail (tab 42)\n   https://mail.google.com/#inbox",
-    "new_page": "Opened https://example.com (page 1)",
-    "navigate_page": "Navigated to https://example.com",
-    "take_snapshot": '[5] link "Open me"\n[7] textbox "Search"',
-    "click": "Clicked element 5",
-    "fill": "Filled element 7",
-    "get_page_content": "# Title\n\nSome page body text.",
+    "tabs": "[1] https://mail.google.com/#inbox (Gmail)",
+    "navigate": "navigated (url) -> https://example.com/",
+    "snapshot": '- link "Open me" [ref=e5]\n- textbox "Search" [ref=e7]',
+    "act": "ok",
+    "read": "# Title\n\nSome page body text.",
 }
 
 
@@ -142,7 +140,7 @@ async def test_set_supervised_is_noop() -> None:
 
 async def test_call_tool_flattens_text() -> None:
     _seed_session()
-    assert await sess_mod.call_tool("take_snapshot", {"page": 1}) == _RESPONSES["take_snapshot"]
+    assert await sess_mod.call_tool("snapshot", {"page": 1}) == _RESPONSES["snapshot"]
 
 
 async def test_call_tool_raises_on_mcp_error() -> None:
@@ -170,7 +168,7 @@ async def test_call_tool_times_out_instead_of_hanging(monkeypatch: pytest.Monkey
         await sess_mod.call_tool("take_snapshot", {"page": 1})
 
 
-async def test_get_current_page_autodetects_active_tab() -> None:
+async def test_get_current_page_defaults_to_first_tab() -> None:
     _seed_session()
     assert await sess_mod.get_current_page() == 1
     # Cached afterwards.
@@ -192,13 +190,16 @@ _URL = "https://example.com/"
 
 
 async def test_browser_open_new_tab_when_no_session() -> None:
+    # `tabs` lists only a Gmail tab, so example.com has no existing tab → open new.
     fake = _make_fake_session()
     tool = BrowserOpenTool()
     with patch.object(sess_mod, "_connect", new=AsyncMock(return_value=fake)):
         result = await tool.execute(tool.args_schema(url=_URL), CTX)
     assert result["url"] == _URL
     assert result["page"] == 1
-    fake.session.call_tool.assert_any_await("new_page", {"url": _URL, "background": False})
+    fake.session.call_tool.assert_any_await(
+        "tabs", {"action": "new", "url": _URL, "background": False}
+    )
 
 
 async def test_browser_open_reuses_open_tab_on_same_host() -> None:
@@ -209,15 +210,18 @@ async def test_browser_open_reuses_open_tab_on_same_host() -> None:
     with patch.object(sess_mod, "_connect", new=AsyncMock(return_value=fake)):
         result = await tool.execute(tool.args_schema(url=url), CTX)
     assert result["page"] == 1
-    fake.session.call_tool.assert_any_await(
-        "navigate_page", {"page": 1, "action": "url", "url": url}
-    )
-    called = [c.args[0] for c in fake.session.call_tool.await_args_list]
-    assert "new_page" not in called
+    fake.session.call_tool.assert_any_await("navigate", {"page": 1, "action": "url", "url": url})
+    # action=new must not have been used (we reused the open Gmail tab).
+    new_calls = [
+        c
+        for c in fake.session.call_tool.await_args_list
+        if c.args[0] == "tabs" and c.args[1].get("action") == "new"
+    ]
+    assert not new_calls
 
 
 async def test_find_page_for_url_matches_www_and_inline_url() -> None:
-    _seed_session(overrides={"list_pages": "2. Example (tab 9) https://www.example.com/x"})
+    _seed_session(overrides={"tabs": "[2] https://www.example.com/x (Example)"})
     assert await sess_mod.find_page_for_url("https://example.com/") == 2
 
 
@@ -227,7 +231,7 @@ async def test_find_page_for_url_none_when_no_match() -> None:
 
 
 async def test_find_page_for_url_none_on_listing_failure() -> None:
-    _seed_session(overrides={"list_pages": lambda n, a: _fake_result("boom", is_error=True)})
+    _seed_session(overrides={"tabs": lambda n, a: _fake_result("boom", is_error=True)})
     assert await sess_mod.find_page_for_url("https://example.com/") is None
 
 
@@ -236,9 +240,7 @@ async def test_browser_open_navigates_existing_tab() -> None:
     sess_mod._current_page = 3
     tool = BrowserOpenTool()
     await tool.execute(tool.args_schema(url=_URL), CTX)
-    fake.session.call_tool.assert_any_await(
-        "navigate_page", {"page": 3, "action": "url", "url": _URL}
-    )
+    fake.session.call_tool.assert_any_await("navigate", {"page": 3, "action": "url", "url": _URL})
 
 
 async def test_browser_open_sensitivity_is_safe() -> None:
@@ -246,9 +248,7 @@ async def test_browser_open_sensitivity_is_safe() -> None:
 
 
 async def test_browser_open_raises_tool_error_on_failure() -> None:
-    fake = _make_fake_session(
-        overrides={"new_page": lambda n, a: _fake_result("boom", is_error=True)}
-    )
+    fake = _make_fake_session(overrides={"tabs": lambda n, a: _fake_result("boom", is_error=True)})
     tool = BrowserOpenTool()
     with (
         patch.object(sess_mod, "_connect", new=AsyncMock(return_value=fake)),
@@ -266,15 +266,15 @@ async def test_browser_snapshot_returns_indexed_elements_untrusted() -> None:
     result = await tool.execute(tool.args_schema(), CTX)
     assert result["snapshot"].startswith("<untrusted>")
     assert result["snapshot"].endswith("</untrusted>")
-    assert "[5] link" in result["snapshot"]
+    assert "[ref=e5]" in result["snapshot"]
     assert result["page"] == 1
 
 
 async def test_browser_snapshot_truncates() -> None:
     from jarvis_core.tools.builtins.browser.snapshot import _MAX_CHARS
 
-    big = "[1] x " * 5000
-    _seed_session(overrides={"take_snapshot": big})
+    big = "- link [ref=e1] " * 5000
+    _seed_session(overrides={"snapshot": big})
     tool = BrowserSnapshotTool()
     result = await tool.execute(tool.args_schema(), CTX)
     assert result["truncated"] is True
@@ -288,26 +288,26 @@ async def test_browser_snapshot_sensitivity_is_safe() -> None:
 # ── BrowserClickTool ─────────────────────────────────────────────────────
 
 
-async def test_browser_click_clicks_by_element_id() -> None:
+async def test_browser_click_clicks_by_ref() -> None:
     fake = _seed_session()
     sess_mod._current_page = 1
     tool = BrowserClickTool()
-    result = await tool.execute(tool.args_schema(element_id=5), CTX)
-    assert result["clicked"] == 5
-    fake.session.call_tool.assert_any_await("click", {"page": 1, "element": 5})
+    result = await tool.execute(tool.args_schema(ref="e5"), CTX)
+    assert result["clicked"] == "e5"
+    fake.session.call_tool.assert_any_await("act", {"page": 1, "kind": "click", "ref": "e5"})
 
 
 async def test_browser_click_raises_when_no_session() -> None:
     tool = BrowserClickTool()
     with pytest.raises(ToolError, match="No browser session"):
-        await tool.execute(tool.args_schema(element_id=5), CTX)
+        await tool.execute(tool.args_schema(ref="e5"), CTX)
 
 
 async def test_browser_click_raises_tool_error_on_failure() -> None:
-    _seed_session(overrides={"click": lambda n, a: _fake_result("not found", is_error=True)})
+    _seed_session(overrides={"act": lambda n, a: _fake_result("not found", is_error=True)})
     tool = BrowserClickTool()
     with pytest.raises(ToolError, match="Failed to click"):
-        await tool.execute(tool.args_schema(element_id=99), CTX)
+        await tool.execute(tool.args_schema(ref="e99"), CTX)
 
 
 async def test_browser_click_sensitivity_is_safe() -> None:
@@ -317,19 +317,21 @@ async def test_browser_click_sensitivity_is_safe() -> None:
 # ── BrowserFillTool ──────────────────────────────────────────────────────
 
 
-async def test_browser_fill_fills_by_element_id() -> None:
+async def test_browser_fill_fills_by_ref() -> None:
     fake = _seed_session()
     sess_mod._current_page = 1
     tool = BrowserFillTool()
-    result = await tool.execute(tool.args_schema(element_id=7, value="hola@x.com"), CTX)
-    assert result["filled"] == 7
-    fake.session.call_tool.assert_any_await("fill", {"page": 1, "element": 7, "text": "hola@x.com"})
+    result = await tool.execute(tool.args_schema(ref="e7", value="hola@x.com"), CTX)
+    assert result["filled"] == "e7"
+    fake.session.call_tool.assert_any_await(
+        "act", {"page": 1, "kind": "fill", "ref": "e7", "value": "hola@x.com"}
+    )
 
 
 async def test_browser_fill_raises_when_no_session() -> None:
     tool = BrowserFillTool()
     with pytest.raises(ToolError, match="No browser session"):
-        await tool.execute(tool.args_schema(element_id=7, value="x"), CTX)
+        await tool.execute(tool.args_schema(ref="e7", value="x"), CTX)
 
 
 async def test_browser_fill_sensitivity_is_safe() -> None:
@@ -352,7 +354,9 @@ async def test_browser_extract_passes_selector() -> None:
     sess_mod._current_page = 1
     tool = BrowserExtractTool()
     await tool.execute(tool.args_schema(selector="main"), CTX)
-    fake.session.call_tool.assert_any_await("get_page_content", {"page": 1, "selector": "main"})
+    fake.session.call_tool.assert_any_await(
+        "read", {"page": 1, "format": "markdown", "selector": "main"}
+    )
 
 
 async def test_browser_extract_raises_when_no_session() -> None:

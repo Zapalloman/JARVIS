@@ -1,4 +1,4 @@
-"""BrowserFillTool — type into an element by its snapshot id (BrowserOS MCP)."""
+"""BrowserFillTool — type into an element by its snapshot ref (BrowserOS MCP)."""
 
 from __future__ import annotations
 
@@ -18,27 +18,27 @@ _log = logging.getLogger(__name__)
 
 
 class BrowserFillArgs(BaseModel):
-    element_id: int = Field(
+    ref: str = Field(
         description=(
-            "The input/textarea element id from the most recent browser_snapshot "
-            '(the number inside the brackets, e.g. 242 for `[242] textbox "…"`).'
+            "The input/textarea element ref from the most recent browser_snapshot "
+            '(the value inside [ref=…], e.g. "e8" for `- textbox "…" [ref=e8]`).'
         ),
     )
     value: str = Field(description="Text value to type into the input.")
 
 
 class BrowserFillTool(Tool[BrowserFillArgs, dict[str, Any]]):
-    """Fill a text input on the current page by its snapshot id.
+    """Fill a text input on the current page by its snapshot ref.
 
     Clears the field first, then types the value. Call browser_snapshot first to
-    get element ids. sensitivity='safe': the supervised-browser flow gates risky
+    get element refs. sensitivity='safe': the supervised-browser flow gates risky
     actions at the modality layer.
     """
 
     name = "browser_fill"
     description = (
-        "Type text into an input on the current page by its browser_snapshot id "
-        '(browser_fill(element_id=N, value="…")). Call browser_snapshot first.'
+        "Type text into an input on the current page by its browser_snapshot ref "
+        '(browser_fill(ref="e8", value="…")). Call browser_snapshot first.'
     )
     args_schema = BrowserFillArgs
     sensitivity = "safe"
@@ -48,15 +48,17 @@ class BrowserFillTool(Tool[BrowserFillArgs, dict[str, Any]]):
             raise ToolError("No browser session is open. Call browser_open first.")
 
         narrate = ctx.extras.get("narrate")
-        msg = f"Escribiendo en el elemento [{args.element_id}]…"
+        msg = f"Escribiendo en el elemento [{args.ref}]…"
         _log.info("[browser] %s", msg)
         if narrate:
             narrate(msg)
 
         try:
             page = await get_current_page()
-            await call_tool("fill", {"page": page, "element": args.element_id, "text": args.value})
+            await call_tool(
+                "act", {"page": page, "kind": "fill", "ref": args.ref, "value": args.value}
+            )
         except Exception as exc:
-            raise ToolError(f"Failed to fill element [{args.element_id}]: {exc}") from exc
+            raise ToolError(f"Failed to fill element [{args.ref}]: {exc}") from exc
 
-        return {"filled": args.element_id, "page": page}
+        return {"filled": args.ref, "page": page}

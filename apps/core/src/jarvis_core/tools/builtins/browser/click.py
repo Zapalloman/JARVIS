@@ -1,4 +1,4 @@
-"""BrowserClickTool — click an element by its snapshot id (BrowserOS MCP)."""
+"""BrowserClickTool — click an element by its snapshot ref (BrowserOS MCP)."""
 
 from __future__ import annotations
 
@@ -18,26 +18,26 @@ _log = logging.getLogger(__name__)
 
 
 class BrowserClickArgs(BaseModel):
-    element_id: int = Field(
+    ref: str = Field(
         description=(
-            "The element id from the most recent browser_snapshot — the number "
-            'inside the brackets, e.g. 1089 for `[1089] link "…"`.'
+            "The element ref from the most recent browser_snapshot — the value "
+            'inside [ref=…], e.g. "e12" for `- link "…" [ref=e12]`.'
         ),
     )
 
 
 class BrowserClickTool(Tool[BrowserClickArgs, dict[str, Any]]):
-    """Click an element on the current page by its snapshot id.
+    """Click an element on the current page by its snapshot ref.
 
-    Call browser_snapshot first to get element ids. After clicking, the page may
+    Call browser_snapshot first to get element refs. After clicking, the page may
     change — take a fresh snapshot before clicking again. sensitivity='safe':
     the supervised-browser flow gates risky actions at the modality layer.
     """
 
     name = "browser_click"
     description = (
-        "Click an element on the current page by its browser_snapshot id "
-        "(browser_click(element_id=N)). Call browser_snapshot first to get ids."
+        "Click an element on the current page by its browser_snapshot ref "
+        '(browser_click(ref="e12")). Call browser_snapshot first to get refs.'
     )
     args_schema = BrowserClickArgs
     sensitivity = "safe"
@@ -47,15 +47,15 @@ class BrowserClickTool(Tool[BrowserClickArgs, dict[str, Any]]):
             raise ToolError("No browser session is open. Call browser_open first.")
 
         narrate = ctx.extras.get("narrate")
-        msg = f"Haciendo clic en el elemento [{args.element_id}]…"
+        msg = f"Haciendo clic en el elemento [{args.ref}]…"
         _log.info("[browser] %s", msg)
         if narrate:
             narrate(msg)
 
         try:
             page = await get_current_page()
-            result = await call_tool("click", {"page": page, "element": args.element_id})
+            result = await call_tool("act", {"page": page, "kind": "click", "ref": args.ref})
         except Exception as exc:
-            raise ToolError(f"Failed to click element [{args.element_id}]: {exc}") from exc
+            raise ToolError(f"Failed to click element [{args.ref}]: {exc}") from exc
 
-        return {"clicked": args.element_id, "page": page, "status": result[:300]}
+        return {"clicked": args.ref, "page": page, "status": result[:300]}

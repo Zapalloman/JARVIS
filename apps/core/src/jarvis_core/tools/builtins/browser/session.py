@@ -75,8 +75,8 @@ _CALL_TIMEOUT_SECONDS: float = float(os.environ.get("JARVIS_BROWSEROS_CALL_TIMEO
 # Ceiling on opening + initializing the MCP connection (separate from per-call).
 _CONNECT_TIMEOUT_SECONDS: float = float(os.environ.get("JARVIS_BROWSEROS_CONNECT_TIMEOUT", "20"))
 
-_ACTIVE_PAGE_RE = re.compile(r"Active page:\s*(\d+)")
-_PAGE_ID_RE = re.compile(r"^\s*(\d+)\.")
+# `tabs` (action=list) prints one page per line: `[3] https://mail.google.com/… (Title)`.
+_PAGE_ID_RE = re.compile(r"^\s*\[(\d+)\]")
 _URL_RE = re.compile(r"https?://\S+")
 
 
@@ -328,25 +328,22 @@ def _host(url: str) -> str:
 async def find_page_for_url(url: str) -> int | None:
     """Return the id of an already-open page on the same host as `url`, if any.
 
-    Parses `list_pages` output ("N. Title (tab X)" lines, URL on the same or the
-    following indented line). Returns None on no match or any listing failure —
-    callers then fall back to opening a new tab.
+    Parses `tabs` (action=list) output — one `[id] url (title)` line per page.
+    Returns None on no match or any listing failure — callers then fall back to
+    opening a new tab.
     """
     target = _host(url)
     if not target:
         return None
     try:
-        text = await call_tool("list_pages", {})
+        text = await call_tool("tabs", {"action": "list"})
     except Exception:
         return None
-    page: int | None = None
     for line in text.splitlines():
         id_match = _PAGE_ID_RE.match(line)
-        if id_match:
-            page = int(id_match.group(1))
         url_match = _URL_RE.search(line)
-        if page is not None and url_match and _host(url_match.group(0)) == target:
-            return page
+        if id_match and url_match and _host(url_match.group(0)) == target:
+            return int(id_match.group(1))
     return None
 
 
@@ -356,13 +353,19 @@ def set_current_page(page: int | None) -> None:
 
 
 async def get_current_page() -> int:
-    """Return the current page id, auto-detecting the active tab if unset."""
+    """Return the current page id, defaulting to the first open tab if unset.
+
+    BrowserOS `tabs` does not flag an "active" tab, so when we have not adopted a
+    page yet we take the first one it lists (best effort for "read what's already
+    open"). Callers that open a page set the current page explicitly.
+    """
     global _current_page
     if _current_page is not None:
         return _current_page
-    text = await call_tool("get_active_page", {})
-    match = _ACTIVE_PAGE_RE.search(text)
-    if not match:
-        raise RuntimeError(f"could not determine active page from: {text[:200]!r}")
-    _current_page = int(match.group(1))
-    return _current_page
+    text = await call_tool("tabs", {"action": "list"})
+    for line in text.splitlines():
+        match = _PAGE_ID_RE.match(line)
+        if match:
+            _current_page = int(match.group(1))
+            return _current_page
+    raise RuntimeError(f"could not determine a page from tabs list: {text[:200]!r}")

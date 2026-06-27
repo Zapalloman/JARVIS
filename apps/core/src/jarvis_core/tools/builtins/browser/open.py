@@ -53,7 +53,7 @@ class BrowserOpenTool(Tool[BrowserOpenArgs, dict[str, Any]]):
             if is_session_active():
                 page = await get_current_page()
                 result = await call_tool(
-                    "navigate_page", {"page": page, "action": "url", "url": url_str}
+                    "navigate", {"page": page, "action": "url", "url": url_str}
                 )
             else:
                 # First navigation of the session: reuse an already-open tab on
@@ -62,13 +62,21 @@ class BrowserOpenTool(Tool[BrowserOpenArgs, dict[str, Any]]):
                 existing = await find_page_for_url(url_str)
                 if existing is not None:
                     result = await call_tool(
-                        "navigate_page", {"page": existing, "action": "url", "url": url_str}
+                        "navigate", {"page": existing, "action": "url", "url": url_str}
                     )
                     page = existing
                 else:
-                    result = await call_tool("new_page", {"url": url_str, "background": False})
+                    # `tabs` (action=new) opens the tab; bring it to the front
+                    # (background=False) so the owner sees it. Re-list to learn
+                    # its page id, then navigate it to the target URL.
+                    await call_tool("tabs", {"action": "new", "url": url_str, "background": False})
                     set_current_page(None)
-                    page = await get_current_page()
+                    page = await find_page_for_url(url_str)
+                    if page is None:
+                        page = await get_current_page()
+                    result = await call_tool(
+                        "navigate", {"page": page, "action": "url", "url": url_str}
+                    )
         except ImportError as exc:
             raise ToolError(str(exc)) from exc
         except Exception as exc:

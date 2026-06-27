@@ -1,11 +1,12 @@
 # Known Issues & Pre-Phase Checklist
 
 > Cosas a verificar/arreglar antes de avanzar a la siguiente fase. Se actualiza cada sesión.
-> Última actualización: 2026-06-27 (block 2). Smoke live de Javier mostró que el 1er fix de KI-31/32
-> NO bastó; con los logs de `/tmp/jarvis-tui.log` se hallaron los **root causes reales**: KI-31 = el
-> embedder revalida la caché online (~30 HTTP a HF) + doble carga; KI-32 = BrowserOS responde **503**
-> justo tras abrir el puerto y `_connect` se cuelga. Re-fix shipped (offline load + detección no
-> bloqueante; sonda HTTP de readiness + timeout de connect). **Pendiente validación live de Javier.**
+> Última actualización: 2026-06-27 (block 3). KI-31: "hola" bajó de ~30s a **~1.6s** (confirmado en
+> logs) con carga offline del embedder + detección no bloqueante. KI-32: el cuelgue del 503 se
+> arregló, pero el smoke destapó la causa final — **BrowserOS reescribió su API MCP** y todos
+> nuestros nombres de tools quedaron obsoletos (`Tool X not found`). Migrado el layer entero a la API
+> nueva (`tabs`/`navigate`/`snapshot`/`act`/`read`, refs `[ref=eN]`), **verificado end-to-end vivo**.
+> KI-33 (TTS PortAudioError) sigue abierto. **Pendiente validación live de Javier por voz.**
 
 ---
 
@@ -46,15 +47,26 @@ del seed. Eso bloquea ~10-30s. Además se llama **incondicionalmente**, incluso 
 3. Considerar cachear el modelo/_embeddings del seed en disco para acelerar cargas posteriores.
 **Prioridad:** Alta — es una regresión que yo introduje hoy; el warm-up la elimina.
 
-### KI-32 — Jarvis se cuelga/silencia tras abrir Gmail (no responde, voz no reacciona) 🟡 RE-FIX SHIPPED (pendiente validación live)
-**Root cause REAL (2026-06-27, de `/tmp/jarvis-tui.log`):** NO era el `call_tool` sin timeout (eso
-fue una hipótesis equivocada del 1er intento). La secuencia real: `browser_open` lanza BrowserOS,
-el **puerto TCP** acepta a los 3.5s, pero el 1er POST MCP devuelve **`503 Service Unavailable`**
-(`POST http://127.0.0.1:9000/mcp "503"`) porque el server MCP aún está inicializando. `_connect`
-(`streamablehttp_client` + `session.initialize()`) entonces **se cuelga ~63s** esperando una
-respuesta/SSE que nunca llega (el cliente MCP no reintenta ni corta), hasta que Javier corta la voz.
-El bug estaba en `_connect`, ANTES del `call_tool` que parché primero. La causa de raíz: la sonda
-`_mcp_endpoint_up` declaraba "listo" con solo un **probe TCP** (puerto abierto ≠ MCP sirviendo).
+### KI-32 — Jarvis se cuelga/no abre Gmail tras abrir el navegador 🟡 RE-FIX 2 SHIPPED (pendiente validación live)
+**Root cause FINAL (2026-06-27 block 3, reproducido en vivo):** **BrowserOS reescribió por completo
+su API MCP** (2ª migración del backend). Los nombres de tools que usaba todo nuestro código
+(`list_pages`, `new_page`, `get_active_page`, `navigate_page`, `take_snapshot`, `click`, `fill`,
+`get_page_content`) **ya no existen** — el server responde `MCP error -32602: Tool X not found`. Por
+eso, una vez que conectaba (BrowserOS ya estaba arriba y sano, GET/POST 200), `browser_open` fallaba
+y el modelo decía "No puedo abrir Gmail, la sesión no respondió". La API nueva es: `tabs` (list/new/
+close), `navigate`, `snapshot`, `act` (click/type/fill/press…), `read`, `diff`, `grep`, `screenshot`.
+Los element ids `[N]` enteros pasaron a refs `[ref=eN]` string; `act` toma `ref`.
+**Re-fix 2 (2026-06-27):** migrado todo el layer de tools a la API nueva — `session.py`
+(`find_page_for_url`/`get_current_page` vía `tabs list`, regex `^\[(\d+)\]`), `open.py`
+(`tabs new` + `navigate`), `snapshot.py` (`snapshot`), `click.py`/`fill.py` (`act`, arg `ref:str`),
+`extract.py` (`read`), y el prompt de persona (`[ref=eN]`/`ref`). **Verificado end-to-end contra el
+BrowserOS vivo**: `browser_open` abre Gmail e inbox, `browser_snapshot` devuelve el árbol con refs.
+Tests del layer actualizados (51 browser). Pendiente: Javier valida el flujo completo por voz.
+
+**Root cause anterior (block 2, de `/tmp/jarvis-tui.log`):** además, antes de reconectarse a un
+BrowserOS recién lanzado, el 1er POST MCP devolvía **503** (server inicializando) y `_connect` se
+colgaba ~63s. La sonda `_mcp_endpoint_up` declaraba "listo" con solo un **probe TCP**. Fix (sigue
+vigente):
 **Re-fix (2026-06-27):**
 1. **Sonda de readiness HTTP real:** `_mcp_endpoint_up` ahora hace `httpx.get(MCP_URL)` y trata
    **503 (y errores de conexión) como NO listo**; cualquier otro status = sirviendo. Así el poll de

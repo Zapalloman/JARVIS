@@ -1162,8 +1162,8 @@ def _rebuild_messages_without_tools(
 
 _SNAPSHOT_TOOL = "browser_snapshot"
 _STALE_SNAPSHOT_PLACEHOLDER = (
-    "[older snapshot omitted to save tokens — element ids from a previous page "
-    "state are stale; call browser_snapshot again for fresh ids]"
+    "[older snapshot omitted to save tokens — element refs from a previous page "
+    "state are stale; call browser_snapshot again for fresh refs]"
 )
 
 

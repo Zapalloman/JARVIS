@@ -51,10 +51,10 @@ class BrowserExtractTool(Tool[BrowserExtractArgs, dict[str, Any]]):
 
         try:
             page = await get_current_page()
-            mcp_args: dict[str, Any] = {"page": page}
+            mcp_args: dict[str, Any] = {"page": page, "format": "markdown"}
             if args.selector:
                 mcp_args["selector"] = args.selector
-            text = await call_tool("get_page_content", mcp_args)
+            text = await call_tool("read", mcp_args)
         except Exception as exc:
             raise ToolError(f"Failed to read page content: {exc}") from exc
 

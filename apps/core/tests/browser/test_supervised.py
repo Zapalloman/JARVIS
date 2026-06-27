@@ -36,7 +36,7 @@ async def _reset() -> AsyncGenerator[None, None]:
 def _seed_session() -> sess_mod._McpBrowser:
     def _dispatch(name: str, args: dict[str, Any]) -> MagicMock:
         block = MagicMock()
-        block.text = "Active page: 1 (tab 42)" if name == "get_active_page" else "ok"
+        block.text = "[1] https://mail.google.com/ (Gmail)" if name == "tabs" else "ok"
         result = MagicMock()
         result.content = [block]
         result.isError = False
@@ -85,8 +85,8 @@ async def test_browser_click_calls_narrate_callback() -> None:
     narrate_calls: list[str] = []
     ctx = ToolContext(extras={"narrate": narrate_calls.append})
     tool = BrowserClickTool()
-    await tool.execute(tool.args_schema(element_id=5), ctx)
-    assert any("5" in msg for msg in narrate_calls)
+    await tool.execute(tool.args_schema(ref="e5"), ctx)
+    assert any("e5" in msg for msg in narrate_calls)
 
 
 async def test_browser_fill_calls_narrate_callback() -> None:
@@ -94,12 +94,12 @@ async def test_browser_fill_calls_narrate_callback() -> None:
     narrate_calls: list[str] = []
     ctx = ToolContext(extras={"narrate": narrate_calls.append})
     tool = BrowserFillTool()
-    await tool.execute(tool.args_schema(element_id=7, value="test@example.com"), ctx)
-    assert any("7" in msg for msg in narrate_calls)
+    await tool.execute(tool.args_schema(ref="e7", value="test@example.com"), ctx)
+    assert any("e7" in msg for msg in narrate_calls)
 
 
 async def test_narrate_is_optional_no_crash_without_callback() -> None:
     _seed_session()
     ctx = ToolContext()  # no narrate in extras
     tool = BrowserClickTool()
-    await tool.execute(tool.args_schema(element_id=5), ctx)
+    await tool.execute(tool.args_schema(ref="e5"), ctx)
