@@ -1,16 +1,17 @@
 # Known Issues & Pre-Phase Checklist
 
 > Cosas a verificar/arreglar antes de avanzar a la siguiente fase. Se actualiza cada sesión.
-> Última actualización: 2026-06-27 (block 3). KI-31: "hola" bajó de ~30s a **~1.6s** (confirmado en
-> logs) con carga offline del embedder + detección no bloqueante. KI-32: el cuelgue del 503 se
-> arregló, pero el smoke destapó la causa final — **BrowserOS reescribió su API MCP** y todos
-> nuestros nombres de tools quedaron obsoletos (`Tool X not found`). Migrado el layer entero a la API
-> nueva (`tabs`/`navigate`/`snapshot`/`act`/`read`, refs `[ref=eN]`), **verificado end-to-end vivo**.
-> KI-33 (TTS PortAudioError) sigue abierto. **Pendiente validación live de Javier por voz.**
+> Última actualización: 2026-06-27 (block 4). **Validado live por Javier:** ✅ KI-31 ("hola" rápido)
+> y ✅ KI-32 (Gmail abre) — ambos CERRADOS. KI-33 (TTS resample) fix shipped, pendiente que confirme
+> que suena (device default = HDMI; quizá fijar `JARVIS_SPEAKER_DEVICE`). La demora restante al abrir
+> el primer mensaje = latencia del modelo en el tool-loop → [[KI-25]]; investigación web de
+> optimización en `docs/research/browser-agent-latency.md` con plan priorizado.
 
 ---
 
-### KI-31 — Primer turno tarda ~30s (cold-load del detector semántico de browser) 🟡 RE-FIX SHIPPED (pendiente validación live)
+### ~~KI-31 — Primer turno tarda ~30s (cold-load del detector semántico de browser)~~ ✅ RESUELTO (validado live 2026-06-27)
+**Validación live (Javier, 2026-06-27):** "el hola ahora es mucho más rápido". Log confirma ~1.6s
+(antes ~30s). Carga offline del embedder + detección no bloqueante. Cerrado.
 **Root cause REAL (2026-06-27, de `/tmp/jarvis-tui.log`):** el 1er fix (prewarm) no bastó. El log de
 "Hola Jarvis" mostró que al cargar `all-MiniLM-L6-v2` —aunque está en caché local— sentence-
 transformers/huggingface_hub dispara **~30 peticiones HTTP HEAD/GET a huggingface.co** para
@@ -47,7 +48,10 @@ del seed. Eso bloquea ~10-30s. Además se llama **incondicionalmente**, incluso 
 3. Considerar cachear el modelo/_embeddings del seed en disco para acelerar cargas posteriores.
 **Prioridad:** Alta — es una regresión que yo introduje hoy; el warm-up la elimina.
 
-### KI-32 — Jarvis se cuelga/no abre Gmail tras abrir el navegador 🟡 RE-FIX 2 SHIPPED (pendiente validación live)
+### ~~KI-32 — Jarvis se cuelga/no abre Gmail tras abrir el navegador~~ ✅ RESUELTO (validado live 2026-06-27)
+**Validación live (Javier, 2026-06-27):** "me abrió bien el Gmail". La migración a la API nueva de
+BrowserOS lo resolvió. La demora restante al abrir el primer mensaje es latencia del modelo →
+[[KI-25]] (ver `docs/research/browser-agent-latency.md`). Cerrado.
 **Root cause FINAL (2026-06-27 block 3, reproducido en vivo):** **BrowserOS reescribió por completo
 su API MCP** (2ª migración del backend). Los nombres de tools que usaba todo nuestro código
 (`list_pages`, `new_page`, `get_active_page`, `navigate_page`, `take_snapshot`, `click`, `fill`,
@@ -321,11 +325,24 @@ Mismo síntoma; KI-09 es la versión actualizada con root cause concreto (stream
 1. ✅ **Poda de snapshots viejos** (commit `a889992`): `orchestrator._prune_stale_snapshots()` reemplaza cada `browser_snapshot` del historial salvo el último por un placeholder antes de cada round (sus ids quedan obsoletos al cambiar de página). `browser_extract`/contenido real nunca se toca. **−66% del historial** en el caso típico de 3 rounds; validado live (BrowserOS+Moonshot: la poda dispara y la tarea completa correcta).
 2. ❌ **Filtrar estructura del snapshot — descartado.** Validación live mostró que `take_snapshot` **ya devuelve una lista plana** `[id] role "label"` (una por línea, sin líneas contenedoras que podar; el árbol indentado es `take_enhanced_snapshot`, ya descartado). El filtro era un no-op → revertido. Solo quedó `raw_chars` (observabilidad) + comentario del formato real.
 **Hallazgo clave de la validación live (2026-06-17):** la latencia la dominan los **rounds × ~5s de Kimi**, NO el tamaño del historial. La poda ahorra tokens/contexto (garantizado, sin riesgo) pero **no es la bala de plata de los ~15s**.
-**Pendientes para recortar latencia (la palanca real):**
-1. **Menos rounds (SIGUIENTE):** que `browser_open`/`browser_click` devuelvan un snapshot fresco inline para colapsar el ciclo snapshot→acción→snapshot (5→~3 rounds). Es lo que de verdad ataca los ~15s.
-2. **Streaming de progreso/narración** para que no se perciba colgado (`narrate` ya existe en las tools).
-3. Modelo de tools más rápido (sin sacrificar que complete la tarea — Groq-scout/Gemini-flash la abandonan).
-**Prioridad:** Media — funciona, solo es lento. **Por debajo de [[KI-28]]** (que no entre al navegador es peor que la lentitud). `moonshot-kimi` se queda al frente del `tools_chain`.
+**Investigación web (2026-06-27):** ver `docs/research/browser-agent-latency.md` — cómo los
+agent-browsers modernos recortan latencia (DOM>screenshots, menos rounds, menos tokens/round,
+KV-cache, modelo rápido para pasos mecánicos). Confirma que la palanca es **rounds × latencia del
+modelo**, no el backend.
+**Pendientes para recortar latencia (priorizado, validado contra la literatura):**
+1. **Menos rounds — reusar el snapshot que ya devuelve la API nueva.** `navigate` y `act` (BrowserOS
+   nuevo) **ya retornan un snapshot fresco**; hacer que `browser_open`/`browser_click` lo devuelvan
+   (envuelto untrusted, capado) colapsa snapshot→acción→snapshot (~5→~3 rounds). Mayor impacto,
+   bajo riesgo. (Antes era difícil; ahora trivial gracias a la migración de API.)
+2. **`grep` surgical** (`browser_grep`): localizar el ítem (p.ej. "último correo de X") sin volcar
+   la bandeja entera → menos tokens/round.
+3. **Modelo rápido para el tool-loop** (minimax-m3 para clicks, kimi solo para redactar) — validar
+   que no abandone la tarea (Groq-scout/Gemini-flash la abandonan).
+4. **Orden KV-cache-friendly** (historial antes, snapshot al final) + **narración de progreso**
+   (`narrate` ya existe) para que no se perciba colgado.
+**Prioridad:** Media — funciona, solo es lento. Tras cerrar [[KI-28]]/[[KI-32]] (ya resueltos), esta
+es la siguiente palanca de UX del navegador. `moonshot-kimi` se queda al frente del `tools_chain`
+por ahora.
 
 ### ~~KI-26 — Modalidad `supervised_browser` no fuerza browser tools (el modelo elige la API)~~ ✅ RESUELTO (2026-06-07, paths principales)
 **Síntoma (2026-06-07, log live):** aun pidiendo explícitamente "abre el navegador, entra a mi correo", el routing eligió bien `modality: supervised_browser (explicit browser cue)`, pero el modelo (Kimi) llamó `gmail_search` (API) en el round 1 en vez de las browser tools. Solo cayó al navegador en round 2, tras fallar la API ([[KI-24]]).
