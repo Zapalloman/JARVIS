@@ -116,7 +116,23 @@ escuchará aunque ya no crashee. Fijar `JARVIS_SPEAKER_DEVICE` a sus parlantes/a
 (p.ej. `pulse`). El resampleo es correcto sea cual sea el device.
 **Prioridad:** Media — ya no crashea ni mete reintentos; pendiente que Javier confirme que suena.
 
-### KI-34 — STT/TTS lentos: optimizar latencia de voz (¿reemplazar Groq?) 🔵 BACKLOG (Media — pedido por Javier 2026-06-27)
+### KI-34 — STT/TTS lentos: optimizar latencia de voz (¿reemplazar Groq?) 🔬 INVESTIGADO (2026-06-28) — plan listo, pendiente discutir/implementar
+**Research hecho (2026-06-28):** `docs/research/voice-latency.md`. **Hallazgo clave: el cuello NO es
+Groq, es el endpointing.** `loop.py` espera `silence_seconds=1.5` de silencio fijo antes de disparar
+el STT → ~1.5 s en CADA turno antes de transcribir. Presupuesto fin-de-habla→primer-audio: ~1.5 s
+(VAD) + ~0.5 s (Groq) + ~2 s (LLM TTFT, [[KI-30]], aparte) + ~0.5 s (EdgeTTS+ffmpeg). Plan priorizado:
+0. **Instrumentar** (timestamps fin-de-habla→STT→1er-token→1er-audio) antes de tocar motores.
+1. **Bajar/adaptar el endpointing** (`silence_seconds` 1.5→0.6-0.8 o Silero VAD) — mayor impacto, casi
+   gratis, recorta ~0.7-0.9 s por turno. Exponer env, validar live (riesgo: cortar al que habla lento).
+2. **TTS local Piper** (¡ya cableado en `voice.py`!): descargar modelos ES/EN a `data/tts_models/` →
+   elimina red EdgeTTS + subprocess ffmpeg, y es D4-limpio. Cero código. Alternativa GPU: Kokoro-82M.
+3. **STT local-GPU vs cloud con D4 por delante:** benchmark faster-whisper distil-large-v3/small int8
+   en la 1650S vs Groq (TTFT+WER reales); si la GPU da, ir local (sin red, D4-limpio).
+4. **STT en streaming** (whisper.cpp `--stream` / Deepgram Flux con EOT <300 ms) — cambio grande, al
+   final. **OJO D4:** STT/TTS cloud de contenido sensible (correos/banca) manda voz a terceros.
+**VRAM (4 GB):** si STT-GPU + TTS-GPU + detector [[KI-28]] compiten, medir antes; Piper-CPU libera GPU.
+**Pedido (Javier, 2026-06-27):** "STT y TTS no es muy rápido; he visto asistentes mucho más rápidos,
+al parecer hay mejor opción que Groq." (Lo de abajo es el detalle original del backlog.)
 **Pedido (Javier, 2026-06-27):** "STT y TTS no es muy rápido; he visto en la web gente que se hace
 asistentes mucho más rápidos que el mío, quiero optimizar eso lo más posible (al parecer hay una
 opción mejor que Groq)." El cuello de la latencia percibida por voz, ahora que el LLM y el navegador
