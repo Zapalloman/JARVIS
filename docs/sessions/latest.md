@@ -1,1 +1,1 @@
-2026-06-27-ki31-ki32-fixes.md
+2026-06-28-voice-quickwins-browser-dialect.md

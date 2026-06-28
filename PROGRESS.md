@@ -4,9 +4,13 @@
 Asistente personal IA 24/7, multi-LLM, multi-dispositivo. Roadmap en `docs/roadmap.md`.
 
 ## Current phase / status
-Fase **"Browser sólido"** (BrowserOS-MCP) cerrando + **giro de proveedor LLM a OpenCode Go**.
-Sesión 2026-06-17 (larga, 2 bloques). Próximo gran trabajo decidido: **Router v2 (Phase 5.0)
-que absorbe [[KI-28]]**. Commits en `main`: `a889992`, `99aba45`, `9f684ad`, `b726196`.
+Fase **"Browser sólido"** (BrowserOS-MCP) + voz. **Estado live al 2026-06-28** → handoff detallado:
+`docs/sessions/2026-06-28-voice-quickwins-browser-dialect.md` (= `docs/sessions/latest.md`).
+Última sesión: KI-35 (TTS breve navegador), KI-34 (voz: research + endpointing 0.8s + Piper local),
+**KI-32 re-resuelto** (3er flip de API BrowserOS → adaptador de dialecto, verificado live), KI-36
+nuevo (eco TTS↔mic, fix recomendado sin implementar). **Gate pendiente: validación live de Javier.**
+Próximo gran trabajo decidido: **Router v2 (Phase 5.0) que absorbe [[KI-28]]**. Commits 06-28 en
+`main`: `0025861`, `cd4ba32`, `ac2d38a`, `1cc63fa`, `8f5f83e`.
 
 ## Done (sesión 2026-06-17)
 ### Bloque 1 — KI-25 (latencia browser)
