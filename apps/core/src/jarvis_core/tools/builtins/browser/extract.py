@@ -8,9 +8,9 @@ from pydantic import BaseModel, Field
 
 from jarvis_core.tools.base import Tool, ToolContext, ToolError
 from jarvis_core.tools.builtins.browser.session import (
-    call_tool,
     get_current_page,
     is_session_active,
+    read_page,
 )
 
 _MAX_CHARS = 12_000
@@ -51,10 +51,7 @@ class BrowserExtractTool(Tool[BrowserExtractArgs, dict[str, Any]]):
 
         try:
             page = await get_current_page()
-            mcp_args: dict[str, Any] = {"page": page, "format": "markdown"}
-            if args.selector:
-                mcp_args["selector"] = args.selector
-            text = await call_tool("read", mcp_args)
+            text = await read_page(page, args.selector)
         except Exception as exc:
             raise ToolError(f"Failed to read page content: {exc}") from exc
 

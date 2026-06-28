@@ -95,6 +95,27 @@ _session: _McpBrowser | None = None
 _lock: asyncio.Lock = asyncio.Lock()
 _current_page: int | None = None
 
+# BrowserOS's MCP tool surface flip-flops between releases — observed THREE times
+# (2026-06-08, 06-27, 06-28). Two known dialects:
+#   "new": tabs / navigate / snapshot / act / read, element refs are strings "eN".
+#   "old": list_pages / navigate_page / take_snapshot / click / fill /
+#          get_page_content, element ids are integers N.
+# Rather than re-migrate the whole layer each flip, we detect the live dialect
+# from the advertised tool list at connect time and map our operations onto it.
+# Default to "old" (the dialect live on 2026-06-28) when detection hasn't run.
+_dialect: str | None = None
+
+
+def _detect_dialect(tool_names: set[str]) -> str:
+    """Pick the BrowserOS MCP dialect from the advertised tool names."""
+    if {"navigate", "snapshot", "act"} <= tool_names:
+        return "new"
+    return "old"
+
+
+def _active_dialect() -> str:
+    return _dialect or "old"
+
 
 # ── Supervised-mode shims (BrowserOS is always the owner's real browser) ──
 
@@ -243,11 +264,16 @@ async def _connect() -> _McpBrowser:
             read, write, _ = await stack.enter_async_context(streamablehttp_client(MCP_URL))
             session = await stack.enter_async_context(ClientSession(read, write))
             await session.initialize()
+            # Detect which tool dialect this BrowserOS build speaks (it changes
+            # between releases) so our operations target the right tool names.
+            global _dialect
+            listed = await session.list_tools()
+            _dialect = _detect_dialect({t.name for t in listed.tools})
     except (Exception, asyncio.CancelledError):
         with suppress(Exception):
             await stack.aclose()
         raise
-    _log.info("[browser] connected to BrowserOS MCP at %s", MCP_URL)
+    _log.info("[browser] connected to BrowserOS MCP at %s (dialect=%s)", MCP_URL, _dialect)
     return _McpBrowser(stack=stack, session=session)
 
 
@@ -345,6 +371,108 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> str:
     return text
 
 
+# ── Dialect-aware operations (the rest of the layer calls these, not call_tool) ──
+
+# Old-dialect `list_pages` prints `N. Title (tab X)` then the URL on the next
+# (indented) line; the new dialect prints `[N] URL (Title)` on one line.
+_OLD_PAGE_ID_RE = re.compile(r"^\s*(\d+)\.\s")
+
+
+def _ref_to_int(ref: str) -> int:
+    """Old dialect clicks/fills by integer element id; new uses 'eN' strings.
+
+    The snapshot the model sees shows `[132]` (old) or `[ref=e132]` (new); either
+    way we extract the digits so browser_click(ref="132"|"e132") both work.
+    """
+    digits = re.sub(r"\D", "", ref)
+    if not digits:
+        raise ValueError(f"no numeric element id in ref {ref!r}")
+    return int(digits)
+
+
+async def _list_pages_text() -> str:
+    if _active_dialect() == "new":
+        return await call_tool("tabs", {"action": "list"})
+    return await call_tool("list_pages", {})
+
+
+async def _list_pages_pairs() -> list[tuple[int, str]]:
+    """Return (page_id, url) for every open tab, normalizing both dialects."""
+    text = await _list_pages_text()
+    pairs: list[tuple[int, str]] = []
+    if _active_dialect() == "new":
+        for line in text.splitlines():
+            id_match = _PAGE_ID_RE.match(line)
+            url_match = _URL_RE.search(line)
+            if id_match and url_match:
+                pairs.append((int(id_match.group(1)), url_match.group(0)))
+    else:
+        current: int | None = None
+        for line in text.splitlines():
+            id_match = _OLD_PAGE_ID_RE.match(line)
+            if id_match:
+                current = int(id_match.group(1))
+            url_match = _URL_RE.search(line)
+            if current is not None and url_match:
+                pairs.append((current, url_match.group(0)))
+                current = None
+    return pairs
+
+
+async def nav_page(page: int, url: str) -> str:
+    """Navigate a page to a URL. The result auto-includes a fresh snapshot."""
+    tool = "navigate" if _active_dialect() == "new" else "navigate_page"
+    return await call_tool(tool, {"page": page, "action": "url", "url": url})
+
+
+async def open_new_tab(url: str) -> None:
+    """Open a new tab at `url`, brought to the front so the owner sees it."""
+    if _active_dialect() == "new":
+        await call_tool("tabs", {"action": "new", "url": url, "background": False})
+    else:
+        await call_tool("new_page", {"url": url, "background": False})
+
+
+async def snapshot_page(page: int) -> str:
+    """Take an accessibility snapshot of a page (elements tagged with refs)."""
+    tool = "snapshot" if _active_dialect() == "new" else "take_snapshot"
+    return await call_tool(tool, {"page": page})
+
+
+async def click_ref(page: int, ref: str) -> str:
+    """Click an element by its snapshot ref; return a fresh page snapshot.
+
+    New dialect's `act` auto-includes the resulting snapshot; old dialect's
+    `click` does not, so we re-snapshot to keep browser_click's inline-snapshot
+    behaviour (KI-25) uniform across dialects.
+    """
+    if _active_dialect() == "new":
+        return await call_tool("act", {"page": page, "kind": "click", "ref": ref})
+    await call_tool("click", {"page": page, "element": _ref_to_int(ref)})
+    return await snapshot_page(page)
+
+
+async def fill_ref(page: int, ref: str, value: str) -> str:
+    """Type `value` into an element by its snapshot ref; return a fresh snapshot."""
+    if _active_dialect() == "new":
+        return await call_tool("act", {"page": page, "kind": "fill", "ref": ref, "value": value})
+    await call_tool("fill", {"page": page, "element": _ref_to_int(ref), "text": value})
+    return await snapshot_page(page)
+
+
+async def read_page(page: int, selector: str | None = None) -> str:
+    """Read a page's content as text/markdown."""
+    if _active_dialect() == "new":
+        args: dict[str, Any] = {"page": page, "format": "markdown"}
+        if selector:
+            args["selector"] = selector
+        return await call_tool("read", args)
+    args = {"page": page}
+    if selector:
+        args["selector"] = selector
+    return await call_tool("get_page_content", args)
+
+
 # ── Current-page tracking (hides MCP `page` arg from the model) ───────────
 
 
@@ -356,7 +484,6 @@ def _host(url: str) -> str:
 async def find_page_for_url(url: str) -> int | None:
     """Return the id of an already-open page on the same host as `url`, if any.
 
-    Parses `tabs` (action=list) output — one `[id] url (title)` line per page.
     Returns None on no match or any listing failure — callers then fall back to
     opening a new tab.
     """
@@ -364,14 +491,12 @@ async def find_page_for_url(url: str) -> int | None:
     if not target:
         return None
     try:
-        text = await call_tool("tabs", {"action": "list"})
+        pairs = await _list_pages_pairs()
     except Exception:
         return None
-    for line in text.splitlines():
-        id_match = _PAGE_ID_RE.match(line)
-        url_match = _URL_RE.search(line)
-        if id_match and url_match and _host(url_match.group(0)) == target:
-            return int(id_match.group(1))
+    for page_id, page_url in pairs:
+        if _host(page_url) == target:
+            return page_id
     return None
 
 
@@ -383,17 +508,15 @@ def set_current_page(page: int | None) -> None:
 async def get_current_page() -> int:
     """Return the current page id, defaulting to the first open tab if unset.
 
-    BrowserOS `tabs` does not flag an "active" tab, so when we have not adopted a
-    page yet we take the first one it lists (best effort for "read what's already
-    open"). Callers that open a page set the current page explicitly.
+    BrowserOS does not flag an "active" tab in its list, so when we have not
+    adopted a page yet we take the first one it lists (best effort for "read
+    what's already open"). Callers that open a page set the current page.
     """
     global _current_page
     if _current_page is not None:
         return _current_page
-    text = await call_tool("tabs", {"action": "list"})
-    for line in text.splitlines():
-        match = _PAGE_ID_RE.match(line)
-        if match:
-            _current_page = int(match.group(1))
-            return _current_page
-    raise RuntimeError(f"could not determine a page from tabs list: {text[:200]!r}")
+    pairs = await _list_pages_pairs()
+    if pairs:
+        _current_page = pairs[0][0]
+        return _current_page
+    raise RuntimeError("could not determine a page from the open tab list")

@@ -15,9 +15,9 @@ from pydantic import BaseModel
 
 from jarvis_core.tools.base import Tool, ToolContext, ToolError
 from jarvis_core.tools.builtins.browser.session import (
-    call_tool,
     format_page_view,
     get_current_page,
+    snapshot_page,
 )
 
 
@@ -50,7 +50,7 @@ class BrowserSnapshotTool(Tool[BrowserSnapshotArgs, dict[str, Any]]):
         del args, ctx
         try:
             page = await get_current_page()
-            snapshot = await call_tool("snapshot", {"page": page})
+            snapshot = await snapshot_page(page)
         except ImportError as exc:
             raise ToolError(str(exc)) from exc
         except Exception as exc:

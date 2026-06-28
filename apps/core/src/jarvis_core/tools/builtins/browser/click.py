@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from jarvis_core.tools.base import Tool, ToolContext, ToolError
 from jarvis_core.tools.builtins.browser.session import (
-    call_tool,
+    click_ref,
     format_page_view,
     get_current_page,
     is_session_active,
@@ -21,8 +21,9 @@ _log = logging.getLogger(__name__)
 class BrowserClickArgs(BaseModel):
     ref: str = Field(
         description=(
-            "The element ref from the most recent browser_snapshot — the value "
-            'inside [ref=…], e.g. "e12" for `- link "…" [ref=e12]`.'
+            "The element id/ref from the most recent snapshot — the value inside "
+            'the brackets, e.g. "132" for `[132] link "…"` or "e12" for '
+            '`- link "…" [ref=e12]`.'
         ),
     )
 
@@ -57,11 +58,11 @@ class BrowserClickTool(Tool[BrowserClickArgs, dict[str, Any]]):
 
         try:
             page = await get_current_page()
-            result = await call_tool("act", {"page": page, "kind": "click", "ref": args.ref})
+            result = await click_ref(page, args.ref)
         except Exception as exc:
             raise ToolError(f"Failed to click element [{args.ref}]: {exc}") from exc
 
-        # `act` auto-includes a fresh snapshot/diff of the resulting page; hand it
-        # back so the model can act on the new state without a separate
+        # click_ref returns a fresh snapshot of the resulting page; hand it back
+        # so the model can act on the new state without a separate
         # browser_snapshot round-trip (KI-25).
         return {"clicked": args.ref, "page": page, **format_page_view(result)}

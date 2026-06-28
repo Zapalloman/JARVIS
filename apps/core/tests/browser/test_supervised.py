@@ -26,10 +26,12 @@ from jarvis_core.tools.builtins.browser.fill import BrowserFillTool
 async def _reset() -> AsyncGenerator[None, None]:
     sess_mod._session = None
     sess_mod._current_page = None
+    sess_mod._dialect = "new"  # refs are "eN"; dispatch answers the "tabs" list
     sess_mod._lock = asyncio.Lock()
     yield
     sess_mod._session = None
     sess_mod._current_page = None
+    sess_mod._dialect = None
     sess_mod._lock = asyncio.Lock()
 
 

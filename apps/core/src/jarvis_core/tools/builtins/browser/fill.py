@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from jarvis_core.tools.base import Tool, ToolContext, ToolError
 from jarvis_core.tools.builtins.browser.session import (
-    call_tool,
+    fill_ref,
     get_current_page,
     is_session_active,
 )
@@ -20,8 +20,9 @@ _log = logging.getLogger(__name__)
 class BrowserFillArgs(BaseModel):
     ref: str = Field(
         description=(
-            "The input/textarea element ref from the most recent browser_snapshot "
-            '(the value inside [ref=…], e.g. "e8" for `- textbox "…" [ref=e8]`).'
+            "The input/textarea element id/ref from the most recent snapshot — the "
+            'value inside the brackets, e.g. "189" for `[189] textbox "…"` or "e8" '
+            'for `- textbox "…" [ref=e8]`.'
         ),
     )
     value: str = Field(description="Text value to type into the input.")
@@ -55,9 +56,7 @@ class BrowserFillTool(Tool[BrowserFillArgs, dict[str, Any]]):
 
         try:
             page = await get_current_page()
-            await call_tool(
-                "act", {"page": page, "kind": "fill", "ref": args.ref, "value": args.value}
-            )
+            await fill_ref(page, args.ref, args.value)
         except Exception as exc:
             raise ToolError(f"Failed to fill element [{args.ref}]: {exc}") from exc
 

@@ -30,13 +30,19 @@ from jarvis_core.tools.dispatcher import ToolDispatcher, always_grant
 
 @pytest.fixture(autouse=True)
 async def _reset_session() -> AsyncGenerator[None, None]:
-    """Clear the module-level browser singleton between tests."""
+    """Clear the module-level browser singleton between tests.
+
+    Default the dialect to "new" (tabs/navigate/snapshot/act/read) since the
+    canned _RESPONSES model that API; old-dialect tests override _dialect.
+    """
     sess_mod._session = None
     sess_mod._current_page = None
+    sess_mod._dialect = "new"
     sess_mod._lock = asyncio.Lock()
     yield
     sess_mod._session = None
     sess_mod._current_page = None
+    sess_mod._dialect = None
     sess_mod._lock = asyncio.Lock()
 
 
@@ -522,3 +528,66 @@ async def test_ensure_running_disabled_skips_launch(monkeypatch: pytest.MonkeyPa
     ):
         assert await sess_mod._ensure_browseros_running() is False
         popen.assert_not_called()
+
+
+# ── Dialect detection + old-dialect mapping (BrowserOS API flip-flops) ─────
+
+_OLD_RESPONSES: dict[str, str] = {
+    "list_pages": "1. Gmail (tab 999)\n   https://mail.google.com/#inbox",
+    "navigate_page": 'Navigated to https://mail.google.com/#inbox\n[321] link "Open me"',
+    "take_snapshot": '[321] link "Open me"\n[29] combobox "Search"',
+    "click": "clicked element",
+    "fill": "filled element",
+    "get_page_content": "# Title\n\nBody text.",
+}
+
+
+def _seed_old_session() -> sess_mod._McpBrowser:
+    """Seed a fake session that speaks the OLD BrowserOS dialect."""
+    fake = _make_fake_session(overrides=dict(_OLD_RESPONSES))
+    sess_mod._session = fake
+    sess_mod._dialect = "old"
+    return fake
+
+
+def test_detect_dialect_new() -> None:
+    names = {"tabs", "navigate", "snapshot", "act", "read"}
+    assert sess_mod._detect_dialect(names) == "new"
+
+
+def test_detect_dialect_old() -> None:
+    names = {"list_pages", "navigate_page", "take_snapshot", "click", "fill"}
+    assert sess_mod._detect_dialect(names) == "old"
+
+
+async def test_browser_open_old_dialect_uses_old_tool_names() -> None:
+    """Old dialect → browser_open lists/navigates via list_pages/navigate_page."""
+    fake = _seed_old_session()
+    url = "https://mail.google.com/#inbox"
+    out = await BrowserOpenTool().execute(BrowserOpenTool().args_schema(url=url), CTX)
+    called = {c.args[0] for c in fake.session.call_tool.await_args_list}
+    assert "list_pages" in called
+    assert "navigate_page" in called
+    assert "navigate" not in called  # new-dialect name must NOT be used
+    assert "[321]" in out["snapshot"]  # the inline snapshot came back
+
+
+async def test_browser_click_old_dialect_converts_ref_and_resnapshots() -> None:
+    """Old dialect clicks by integer element id and re-snapshots for KI-25."""
+    fake = _seed_old_session()
+    sess_mod._current_page = 1
+    out = await BrowserClickTool().execute(BrowserClickTool().args_schema(ref="321"), CTX)
+    fake.session.call_tool.assert_any_await("click", {"page": 1, "element": 321})
+    # old `click` returns no snapshot, so click_ref takes take_snapshot itself.
+    called = {c.args[0] for c in fake.session.call_tool.await_args_list}
+    assert "take_snapshot" in called
+    assert "[29]" in out["snapshot"]
+
+
+async def test_browser_extract_old_dialect_uses_get_page_content() -> None:
+    fake = _seed_old_session()
+    sess_mod._current_page = 1
+    out = await BrowserExtractTool().execute(BrowserExtractTool().args_schema(), CTX)
+    called = {c.args[0] for c in fake.session.call_tool.await_args_list}
+    assert "get_page_content" in called
+    assert "Body text." in out["content"]

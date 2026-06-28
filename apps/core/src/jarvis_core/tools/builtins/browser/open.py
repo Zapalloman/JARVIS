@@ -9,11 +9,12 @@ from pydantic import BaseModel, Field, HttpUrl
 
 from jarvis_core.tools.base import Tool, ToolContext, ToolError
 from jarvis_core.tools.builtins.browser.session import (
-    call_tool,
     find_page_for_url,
     format_page_view,
     get_current_page,
     is_session_active,
+    nav_page,
+    open_new_tab,
     set_current_page,
 )
 
@@ -55,30 +56,23 @@ class BrowserOpenTool(Tool[BrowserOpenArgs, dict[str, Any]]):
         try:
             if is_session_active():
                 page = await get_current_page()
-                result = await call_tool(
-                    "navigate", {"page": page, "action": "url", "url": url_str}
-                )
+                result = await nav_page(page, url_str)
             else:
                 # First navigation of the session: reuse an already-open tab on
                 # the same site (e.g. Gmail already open) instead of piling up
                 # tabs; otherwise open a visible tab and adopt it as current.
                 existing = await find_page_for_url(url_str)
                 if existing is not None:
-                    result = await call_tool(
-                        "navigate", {"page": existing, "action": "url", "url": url_str}
-                    )
+                    result = await nav_page(existing, url_str)
                     page = existing
                 else:
-                    # `tabs` (action=new) opens the tab; bring it to the front
-                    # (background=False) so the owner sees it. Re-list to learn
-                    # its page id, then navigate it to the target URL.
-                    await call_tool("tabs", {"action": "new", "url": url_str, "background": False})
+                    # Open the tab and bring it to the front so the owner sees
+                    # it. Re-list to learn its page id, then navigate it.
+                    await open_new_tab(url_str)
                     set_current_page(None)
                     found = await find_page_for_url(url_str)
                     page = found if found is not None else await get_current_page()
-                    result = await call_tool(
-                        "navigate", {"page": page, "action": "url", "url": url_str}
-                    )
+                    result = await nav_page(page, url_str)
         except ImportError as exc:
             raise ToolError(str(exc)) from exc
         except Exception as exc:
