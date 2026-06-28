@@ -1,11 +1,12 @@
 # Known Issues & Pre-Phase Checklist
 
 > Cosas a verificar/arreglar antes de avanzar a la siguiente fase. Se actualiza cada sesión.
-> Última actualización: 2026-06-28. **Validado live:** ✅ KI-31, ✅ KI-32, ✅ KI-25 opt #1.
-> **Esta sesión (2026-06-28):** 🟡 KI-35 (TTS breve en navegador) fix shipped; 🔬 KI-34 (latencia de
-> voz) investigado + 2 quick wins shipped (endpointing 1.5→0.8 s, TTS local Piper). **Pendiente
-> validación live de Javier:** KI-35 (respuesta de 1 frase en navegador), KI-34 (voz más rápida +
-> suena con Piper), KI-33 (que el TTS suene; device default = HDMI).
+> Última actualización: 2026-06-28. **Validado live:** ✅ KI-31, ✅ KI-25 opt #1.
+> **Esta sesión (2026-06-28):** 🟡 KI-35 (TTS breve en navegador); 🔬 KI-34 (latencia de voz) +
+> 2 quick wins (endpointing 1.5→0.8 s, TTS local Piper); 🟢 KI-32 RE-RESUELTO (3er flip de API de
+> BrowserOS → adaptador que auto-detecta dialecto); 🔵 KI-36 NUEVO (eco TTS↔mic con parlante abierto).
+> **Pendiente validación live de Javier:** KI-32 (Gmail por voz de nuevo), KI-35, KI-34 (voz más
+> rápida + suena con Piper), KI-33.
 
 ---
 
@@ -48,7 +49,24 @@ del seed. Eso bloquea ~10-30s. Además se llama **incondicionalmente**, incluso 
 3. Considerar cachear el modelo/_embeddings del seed en disco para acelerar cargas posteriores.
 **Prioridad:** Alta — es una regresión que yo introduje hoy; el warm-up la elimina.
 
-### ~~KI-32 — Jarvis se cuelga/no abre Gmail tras abrir el navegador~~ ✅ RESUELTO (validado live 2026-06-27)
+### KI-32 — No abre Gmail / "la sesión no responde" 🟢 RE-RESUELTO (2026-06-28, 3er flip de API)
+**Regresión (Javier, live 2026-06-28):** abre BrowserOS pero "no puede abrir gmail ni nada".
+**Causa (reproducida con `session.list_tools()` en vivo):** **BrowserOS volvió a cambiar su API MCP
+— 3ª vez.** El servidor vivo ahora expone la API **vieja** (`list_pages`, `navigate_page`,
+`take_snapshot`, `click`, `fill`, `get_page_content`, ids enteros `[N]`), pero el código del
+2026-06-27 usaba la nueva (`tabs`/`navigate`/`snapshot`/`act`/`read`, `[ref=eN]`) → `MCP error
+-32602: Tool tabs not found` → `browser_open` falla → el modelo dice "la sesión no responde". (Los
+errores de cancel-scope del log son ruido al cerrar, no la causa.)
+**Fix (2026-06-28, commit dialecto):** en vez de re-migrar cada flip, `session.py` **auto-detecta el
+dialecto** desde la lista de tools al conectar (`_detect_dialect`) y mapea nuestras operaciones
+(`nav_page`/`open_new_tab`/`snapshot_page`/`click_ref`/`fill_ref`/`read_page`) a la API viva. El
+`click`/`fill` viejos no devuelven snapshot → `click_ref`/`fill_ref` hacen un snapshot extra (mantiene
+KI-25). Descripciones de `ref` y persona neutrales (`[132]` o `[ref=e12]`). **Verificado end-to-end
+vivo (dialect=old):** abre Gmail con snapshot inline. Tests: detección + mapeo old. Ver
+[[project_browseros_eval]] (BrowserOS = upstream volátil; listar tools reales antes de asumir bug).
+**Pendiente:** Javier revalida por voz el flujo completo.
+
+### ~~KI-32 (orig) — Jarvis se cuelga/no abre Gmail tras abrir el navegador~~ ✅ RESUELTO (validado live 2026-06-27)
 **Validación live (Javier, 2026-06-27):** "me abrió bien el Gmail". La migración a la API nueva de
 BrowserOS lo resolvió. La demora restante al abrir el primer mensaje es latencia del modelo →
 [[KI-25]] (ver `docs/research/browser-agent-latency.md`). Cerrado.
@@ -156,6 +174,25 @@ están rápidos, es el **pipeline de voz** (STT al subir/transcribir + TTS al ge
 - **Métricas objetivo:** tiempo desde fin-de-habla → primer audio de respuesta. Documentar en
   `docs/research/voice-latency.md` (paralelo a `browser-agent-latency.md`).
 **Relación:** combina con KI-30 (TTFT del LLM) para la latencia total por turno.
+
+### KI-36 — Eco acústico: el mic capta el TTS del parlante y Jarvis se repite 🔵 ABIERTO (Media — reportado 2026-06-28)
+**Síntoma (Javier, live 2026-06-28):** "el audio sale de mi parlante de monitor (lo dejé así a
+propósito) pero hace eco con el micrófono y Jarvis repite lo que dice el TTS." (Javier: "no sé cómo
+arreglarlo, solo informo".)
+**Root cause:** sin auriculares, el TTS suena por el parlante y el mic lo capta. La única mitigación
+actual es subir el umbral VAD ×3 mientras suena el TTS (`loop.py`, `effective_threshold`), pero un
+parlante de monitor supera ×3 → se dispara la captura → el STT transcribe el propio TTS → turno-eco.
+**Opciones de fix (a discutir):**
+1. **Supresión de auto-eco por transcript (recomendada, preserva barge-in):** la UI/loop recuerda el
+   texto que el TTS acaba de decir y, si una transcripción nueva (dentro de ~unos s) es muy similar,
+   la descarta. Quirúrgico contra el síntoma exacto, no estorba al barge-in real.
+2. **Multiplicador de barge-in configurable** (`JARVIS_BARGE_IN_MULTIPLIER`, subir ×3→×5/×6) —
+   mitigación barata e inmediata, pero también dificulta interrumpir hablando.
+3. **Supresión total del mic durante el TTS + cola de ~300-500 ms** — elimina el eco pero pierde el
+   barge-in por voz.
+4. **AEC real** (webrtc/speexdsp) — correcto pero pesado.
+**Prioridad:** Media. Javier lo bajó a "solo informo"; afecta UX con parlante abierto. Mientras: usar
+auriculares lo evita por completo.
 
 ### KI-35 — Al "mostrar el correo" el TTS lee TODO el contenido (rompe la persona breve) 🟡 FIX SHIPPED (pendiente validación live)
 **Fix (2026-06-28):** endurecido `SUPERVISED_BROWSER_DIRECTIVE` (persona.py) con una regla explícita
