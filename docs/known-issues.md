@@ -133,7 +133,14 @@ están rápidos, es el **pipeline de voz** (STT al subir/transcribir + TTS al ge
   `docs/research/voice-latency.md` (paralelo a `browser-agent-latency.md`).
 **Relación:** combina con KI-30 (TTFT del LLM) para la latencia total por turno.
 
-### KI-35 — Al "mostrar el correo" el TTS lee TODO el contenido (rompe la persona breve) 🔵 BACKLOG (Media — pedido por Javier 2026-06-27)
+### KI-35 — Al "mostrar el correo" el TTS lee TODO el contenido (rompe la persona breve) 🟡 FIX SHIPPED (pendiente validación live)
+**Fix (2026-06-28):** endurecido `SUPERVISED_BROWSER_DIRECTIVE` (persona.py) con una regla explícita
+de **respuesta hablada brevísima**: el señor está mirando el navegador, así que el modelo NO debe
+narrar/recitar el contenido de la página (correo, bandeja, documento); la respuesta final es UNA
+frase de confirmación (o 1-2 si pidió resumen), salvo que pida explícitamente "léemelo en voz alta".
+Test: `test_supervised_browser_directive_enforces_brief_spoken_reply`. El cap duro de longitud del
+TTS en turnos de navegador queda como fallback **si** la prueba live muestra que el prompt no basta.
+Pendiente: Javier valida por voz que al "muéstrame mi correo" Jarvis responde 1 frase y no lo recita.
 **Síntoma (Javier, 2026-06-27):** "si le pido que me muestre mi correo, igual me dice textualmente
 todo lo que está dentro. No quiero eso: que me lo **muestre en el navegador** (eso está bien) pero
 el TTS me habla demasiado, en contra de la personalidad que pedí (resumida y concisa)."

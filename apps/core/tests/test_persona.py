@@ -73,6 +73,14 @@ def test_supervised_browser_directive_absent_by_default() -> None:
     assert SUPERVISED_BROWSER_DIRECTIVE not in prompt
 
 
+def test_supervised_browser_directive_enforces_brief_spoken_reply() -> None:
+    """KI-35: in browser mode the spoken reply must be one sentence, not the page dump."""
+    # The owner is watching the screen, so the directive forbids reciting the
+    # email body / inbox and asks for a one-sentence confirmation instead.
+    assert "BREVÍSIMA" in SUPERVISED_BROWSER_DIRECTIVE
+    assert "NUNCA vuelques el cuerpo del correo" in SUPERVISED_BROWSER_DIRECTIVE
+
+
 def test_owner_email_injected_when_present() -> None:
     when = datetime(2026, 5, 7, 12, 0, tzinfo=UTC)
     ctx = PersonaContext(now_utc=when, owner_email="me@example.com")

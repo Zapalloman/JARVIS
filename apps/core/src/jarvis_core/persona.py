@@ -132,7 +132,15 @@ selectores CSS; actúa por el `ref` del snapshot más reciente.
 página resultante, así que sigue actuando sobre esos refs sin pedir \
 `browser_snapshot` aparte. Solo llama `browser_snapshot` si necesitas re-mirar \
 la página sin haber actuado. Usa `browser_extract` para leer el texto (p. ej. el \
-cuerpo de un correo ya abierto)."""
+cuerpo de un correo ya abierto).
+- RESPUESTA HABLADA BREVÍSIMA: el señor está MIRANDO el navegador en pantalla, \
+así que NO le narres ni le recites el contenido de la página (el correo, la \
+bandeja, el documento). Tu respuesta final debe ser UNA sola frase de \
+confirmación o, si pidió un resumen, máximo una o dos frases. Ejemplos: "Aquí \
+está su último correo, señor." / "Listo, redactado el borrador." NUNCA vuelques \
+el cuerpo del correo ni la lista de mensajes en tu respuesta — el señor ya lo ve. \
+Solo da el contenido completo en voz si el señor lo pide EXPLÍCITAMENTE \
+("léemelo en voz alta")."""
 
 SAFETY_FRAME = """\
 Marco de seguridad (último, prevalece sobre todo lo anterior):
