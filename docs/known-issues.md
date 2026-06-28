@@ -1,11 +1,11 @@
 # Known Issues & Pre-Phase Checklist
 
 > Cosas a verificar/arreglar antes de avanzar a la siguiente fase. Se actualiza cada sesión.
-> Última actualización: 2026-06-27 (block 6). **Validado live:** ✅ KI-31, ✅ KI-32 cerrados; ✅
-> KI-25 opt #1 (snapshot inline) — Javier: "abrió el correo mucho más rápido". **Backlog nuevo
-> (pedido de Javier):** KI-34 (STT/TTS lentos — investigar alternativa a Groq, voz en streaming) y
-> KI-35 (al mostrar el correo el TTS recita todo — debe ser breve, el dueño ya ve la pantalla).
-> KI-33 (TTS resample) pendiente que Javier confirme que suena.
+> Última actualización: 2026-06-28. **Validado live:** ✅ KI-31, ✅ KI-32, ✅ KI-25 opt #1.
+> **Esta sesión (2026-06-28):** 🟡 KI-35 (TTS breve en navegador) fix shipped; 🔬 KI-34 (latencia de
+> voz) investigado + 2 quick wins shipped (endpointing 1.5→0.8 s, TTS local Piper). **Pendiente
+> validación live de Javier:** KI-35 (respuesta de 1 frase en navegador), KI-34 (voz más rápida +
+> suena con Piper), KI-33 (que el TTS suene; device default = HDMI).
 
 ---
 
@@ -116,21 +116,29 @@ escuchará aunque ya no crashee. Fijar `JARVIS_SPEAKER_DEVICE` a sus parlantes/a
 (p.ej. `pulse`). El resampleo es correcto sea cual sea el device.
 **Prioridad:** Media — ya no crashea ni mete reintentos; pendiente que Javier confirme que suena.
 
-### KI-34 — STT/TTS lentos: optimizar latencia de voz (¿reemplazar Groq?) 🔬 INVESTIGADO (2026-06-28) — plan listo, pendiente discutir/implementar
-**Research hecho (2026-06-28):** `docs/research/voice-latency.md`. **Hallazgo clave: el cuello NO es
-Groq, es el endpointing.** `loop.py` espera `silence_seconds=1.5` de silencio fijo antes de disparar
-el STT → ~1.5 s en CADA turno antes de transcribir. Presupuesto fin-de-habla→primer-audio: ~1.5 s
-(VAD) + ~0.5 s (Groq) + ~2 s (LLM TTFT, [[KI-30]], aparte) + ~0.5 s (EdgeTTS+ffmpeg). Plan priorizado:
-0. **Instrumentar** (timestamps fin-de-habla→STT→1er-token→1er-audio) antes de tocar motores.
-1. **Bajar/adaptar el endpointing** (`silence_seconds` 1.5→0.6-0.8 o Silero VAD) — mayor impacto, casi
-   gratis, recorta ~0.7-0.9 s por turno. Exponer env, validar live (riesgo: cortar al que habla lento).
-2. **TTS local Piper** (¡ya cableado en `voice.py`!): descargar modelos ES/EN a `data/tts_models/` →
-   elimina red EdgeTTS + subprocess ffmpeg, y es D4-limpio. Cero código. Alternativa GPU: Kokoro-82M.
-3. **STT local-GPU vs cloud con D4 por delante:** benchmark faster-whisper distil-large-v3/small int8
+### KI-34 — STT/TTS lentos: optimizar latencia de voz (¿reemplazar Groq?) 🟡 2 QUICK WINS SHIPPED (2026-06-28) — pendiente validación live + plan restante
+**Research (2026-06-28):** `docs/research/voice-latency.md`. **Hallazgo clave: el cuello NO es Groq,
+es el endpointing.** El loop esperaba `silence_seconds=1.5` de silencio fijo antes de disparar el STT
+→ ~1.5 s en CADA turno. Presupuesto fin-de-habla→primer-audio: ~1.5 s (VAD) + ~0.5 s (Groq) + ~2 s
+(LLM TTFT, [[KI-30]], aparte) + ~0.5 s (EdgeTTS+ffmpeg).
+**Shipped (2026-06-28):**
+1. ✅ **Endpointing 1.5→0.8 s.** `host-client/config.py` default + env `JARVIS_SILENCE_SECONDS`, y
+   **cableado en el TUI** (`voice.py` no lo pasaba al `VoiceLoop` → usaba 1.5; ahora lee el config).
+   Recorta ~0.7 s por turno. Test `host-client/tests/test_config.py`. Subible por env si corta al
+   hablar pausado.
+2. ✅ **TTS local Piper.** Modelos ES/EN descargados a `data/tts_models/` (gitignored) + `piper-tts`
+   añadido al venv del TUI (faltaba, patrón [[KI-17]]) → `voice.py` ya prefiere Piper. Elimina red
+   EdgeTTS + subprocess ffmpeg, D4-limpio. Verificado synth ES/EN.
+**Pendiente (no hecho):**
+0. **Instrumentar** (timestamps fin-de-habla→STT→1er-token→1er-audio) para medir el efecto real.
+3. **Silero VAD** para cerrar el turno por probabilidad de habla (más robusto que el umbral fijo).
+4. **STT local-GPU vs cloud con D4 por delante:** benchmark faster-whisper distil-large-v3/small int8
    en la 1650S vs Groq (TTFT+WER reales); si la GPU da, ir local (sin red, D4-limpio).
-4. **STT en streaming** (whisper.cpp `--stream` / Deepgram Flux con EOT <300 ms) — cambio grande, al
-   final. **OJO D4:** STT/TTS cloud de contenido sensible (correos/banca) manda voz a terceros.
+5. **STT en streaming** (whisper.cpp `--stream` / Deepgram Flux con EOT <300 ms) — cambio grande.
+   **OJO D4:** STT/TTS cloud de contenido sensible (correos/banca) manda voz a terceros.
 **VRAM (4 GB):** si STT-GPU + TTS-GPU + detector [[KI-28]] compiten, medir antes; Piper-CPU libera GPU.
+**Validación live pendiente:** Javier confirma que (a) la voz responde más rápido y (b) suena con voz
+Piper (es-davefx). Si Piper no carga, cae a EdgeTTS automáticamente.
 **Pedido (Javier, 2026-06-27):** "STT y TTS no es muy rápido; he visto asistentes mucho más rápidos,
 al parecer hay mejor opción que Groq." (Lo de abajo es el detalle original del backlog.)
 **Pedido (Javier, 2026-06-27):** "STT y TTS no es muy rápido; he visto en la web gente que se hace

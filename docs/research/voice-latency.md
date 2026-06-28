@@ -84,16 +84,19 @@ STT local-GPU vs cloud, con el filtro de **D4** (privacidad) por delante.
    ciegas (la tabla de arriba es estimada). Un script tipo `bench_voice_latency.py` o logs con
    deltas. **Hacer antes de cambiar motores.**
 
-1. **Bajar / hacer adaptativo el endpointing (mayor impacto, casi gratis).** `silence_seconds=1.5`
-   es el mayor coste fijo. Probar **0.6–0.8 s**; o mejor, **Silero VAD** (ya disponible vía
-   faster-whisper) para cerrar el turno por probabilidad de habla en vez de RMS+tiempo fijo. Riesgo:
-   cortar a quien habla lento/pausado → exponer como env (`JARVIS_VAD_SILENCE_SECONDS`) y validar
-   live. Recorta ~0.7–0.9 s **en cada turno**.
+1. ✅ **HECHO (2026-06-28) — Bajar el endpointing.** `silence_seconds` default 1.5 → **0.8 s**
+   (`host-client/config.py`, env `JARVIS_SILENCE_SECONDS`) y **cableado en el TUI** (`voice.py` no lo
+   pasaba → usaba 1.5; ahora lee `host_cfg.silence_seconds/threshold`). El host-client standalone ya
+   lo pasaba. Recorta ~0.7 s en cada turno. Riesgo: cortar a quien habla pausado → subible por env.
+   Test: `host-client/tests/test_config.py`. **Siguiente nivel (no hecho):** **Silero VAD** (ya
+   disponible vía faster-whisper) para cerrar el turno por probabilidad de habla en vez de RMS+tiempo
+   fijo — más robusto que un umbral fijo.
 
-2. **TTS local con Piper (quick win, ya cableado).** Descargar los modelos ES/EN a
-   `data/tts_models/` (`es_ES-davefx-medium`, `en_US-lessac-medium`) → `voice.py` ya lo prefiere
-   solo. Elimina la red de EdgeTTS **y** el subprocess ffmpeg por frase, y es **D4-limpio**. Cero
-   código nuevo, solo assets + verificar que `PiperTTSEngine` emite PCM directo. Si la calidad/latencia
+2. ✅ **HECHO (2026-06-28) — TTS local con Piper.** Descargados los modelos ES/EN a `data/tts_models/`
+   (`es_ES-davefx-medium`, `en_US-lessac-medium`, gitignored) → `voice.py` ya prefiere Piper solo.
+   Añadido `piper-tts>=1.4` al venv del TUI (faltaba; estaba solo en el extra `audio` de core →
+   patrón [[KI-17]]). Elimina la red de EdgeTTS **y** el subprocess ffmpeg por frase, y es
+   **D4-limpio**. Verificado: `PiperTTSEngine.synthesize` produce WAV ES/EN. Si la calidad/latencia
    de Piper en CPU no convence, evaluar **Kokoro-82M en GPU** (mejor, pero compite por los 4 GB con
    el STT-GPU y el detector de [[KI-28]] — hay que presupuestar VRAM).
 

@@ -54,9 +54,13 @@ class HostConfig(BaseSettings):
         description="RMS below which a chunk is considered silent (0.0-1.0).",
     )
     silence_seconds: float = Field(
-        default=1.5,
+        default=0.8,
         validation_alias="JARVIS_SILENCE_SECONDS",
-        description="Seconds of sustained silence that ends an utterance.",
+        description=(
+            "Seconds of sustained silence that ends an utterance. Lower = faster "
+            "response but may cut off slow/pausing speakers; raise via env if it "
+            "clips speech (KI-34: endpointing is the #1 voice-latency lever)."
+        ),
     )
     max_capture_seconds: float = Field(
         default=30.0,

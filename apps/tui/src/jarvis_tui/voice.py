@@ -214,10 +214,14 @@ class VoiceController:
             mic_device = host_cfg.mic_device
             speaker_device = host_cfg.speaker_device
             stt_language = host_cfg.stt_language or None
+            silence_seconds = host_cfg.silence_seconds
+            silence_threshold = host_cfg.silence_threshold
         except Exception:
             mic_device = None
             speaker_device = None
             stt_language = "es"
+            silence_seconds = 0.8
+            silence_threshold = 0.01
 
         self._capture = MicCapture(device=mic_device)
         self._player = AudioPlayer(device=speaker_device)
@@ -243,6 +247,8 @@ class VoiceController:
             vad_trigger=vad_trigger,
             inhibit_listening=self._inhibit,
             stt_language=stt_language,
+            silence_seconds=silence_seconds,
+            silence_threshold=silence_threshold,
         )
 
         # Pre-warm: load Whisper model in background (not needed for Groq).
