@@ -1,12 +1,14 @@
 # Known Issues & Pre-Phase Checklist
 
 > Cosas a verificar/arreglar antes de avanzar a la siguiente fase. Se actualiza cada sesión.
-> Última actualización: 2026-06-28. **Validado live:** ✅ KI-31, ✅ KI-25 opt #1.
-> **Esta sesión (2026-06-28):** 🟡 KI-35 (TTS breve en navegador); 🔬 KI-34 (latencia de voz) +
-> 2 quick wins (endpointing 1.5→0.8 s, TTS local Piper); 🟢 KI-32 RE-RESUELTO (3er flip de API de
-> BrowserOS → adaptador que auto-detecta dialecto); 🔵 KI-36 NUEVO (eco TTS↔mic con parlante abierto).
-> **Pendiente validación live de Javier:** KI-32 (Gmail por voz de nuevo), KI-35, KI-34 (voz más
-> rápida + suena con Piper), KI-33.
+> Última actualización: 2026-06-30. **Validado live:** ✅ KI-31, ✅ KI-25 opt #1,
+> ✅ **KI-32 (Gmail + YouTube por voz, 2026-06-30)**.
+> **Esta sesión (2026-06-30):** investigación profunda `docs/research/voice-stack-2026.md` (cómo lo
+> hacen los demás: Modal/Pipecat/LiveKit) + 🟢 **STT fix** (Groq `large-v3` completo + `prompt` +
+> `temperature=0` → mata el "texto parecido") + 🟢 **TTS Kokoro local** (neural, reemplaza Piper
+> `davefx` que "no pegaba"). Plan de voz priorizado A→D en la research.
+> **Pendiente validación live de Javier:** KI-34 (elegir voz ES de Kokoro: em_alex/em_santa; STT más
+> preciso), KI-35 (brevedad), KI-33.
 
 ---
 
@@ -134,7 +136,35 @@ escuchará aunque ya no crashee. Fijar `JARVIS_SPEAKER_DEVICE` a sus parlantes/a
 (p.ej. `pulse`). El resampleo es correcto sea cual sea el device.
 **Prioridad:** Media — ya no crashea ni mete reintentos; pendiente que Javier confirme que suena.
 
-### KI-34 — STT/TTS lentos: optimizar latencia de voz (¿reemplazar Groq?) 🟡 2 QUICK WINS SHIPPED (2026-06-28) — pendiente validación live + plan restante
+### KI-34 — STT/TTS lentos + calidad de voz 🟢 FASE A SHIPPED (2026-06-30) — pendiente validación live + fases B-D
+**Investigación profunda (2026-06-30, `docs/research/voice-stack-2026.md`):** pedido de Javier de ver
+cómo lo hacen otros asistentes (empresas + OSS). **Hallazgo:** la industria convergió en el pipeline
+modular **Parakeet (STT) + Kokoro (TTS) + Silero VAD + turn-detector semántico** (receta Modal: 1 s
+voz-a-voz); es a la vez el más rápido, preciso **y** D4-limpio, y cabe en la 1650S 4 GB. NO migrar a
+speech-to-speech (OpenAI/Gemini/Moshi): rompe local-first, D4 y el router multi-LLM. Dato: el `/voice`
+de Claude Code **no** es offline (manda audio a Anthropic). Plan priorizado A→D en la research.
+**Shipped Fase A (2026-06-30):**
+1. ✅ **STT más preciso (arregla "texto parecido"):** `groq_engine.py` → modelo **`whisper-large-v3`
+   completo** (no `-turbo`), **`prompt`** de sesgo de vocabulario ("Jarvis", ES/EN) y
+   **`temperature=0`**. Overridable por env (`JARVIS_GROQ_STT_MODEL/_PROMPT`). Tests en `test_stt.py`.
+2. ✅ **TTS Kokoro local (arregla "la voz no pega"):** nuevo `KokoroTTSEngine` (kokoro-onnx, CPU,
+   ~4.5x realtime → libera GPU). `voice.py` prefiere **Kokoro → Piper → EdgeTTS**. Modelo en
+   `data/tts_models/kokoro/` (gitignored). Voces ES: em_alex (default)/em_santa/ef_dora — **Javier
+   elige** (muestras enviadas). Voz por env `JARVIS_KOKORO_VOICE_ES/_EN`. Tests `test_kokoro_tts.py`.
+   Prewarm del modelo en arranque. EN default `bm_george` (británico, mayordomo).
+**Pendiente (fases B-D del plan):**
+0. **Instrumentar** (timestamps fin-de-habla→STT→1er-token→1er-audio) para medir el efecto real.
+3. **Fase C — turn-taking:** Silero VAD + turn-detector semántico (SmartTurn) reemplazando el silencio
+   fijo de 0.8 s → arregla a la vez los cortes de palabra (precisión) y la latencia.
+4. **Fase B — STT local D4-limpio:** **Parakeet-TDT-0.6b-v3 vía sherpa-onnx** (INT8 ~680 MB, ES+EN,
+   cabe en 4 GB) → elimina la nube de Groq y la latencia de red.
+5. **Fase D — streaming** STT→LLM→TTS (Kokoro emite en streaming, TTFB bajo).
+**VRAM (4 GB):** plan = Parakeet INT8 en GPU + Kokoro en CPU + embedder [[KI-28]]; LLM remoto → cabe.
+**Validación live pendiente:** Javier elige voz Kokoro y confirma que el STT ya no saca "texto parecido".
+
+---
+
+### KI-34 (research previa) — endpointing y quick wins 2026-06-28
 **Research (2026-06-28):** `docs/research/voice-latency.md`. **Hallazgo clave: el cuello NO es Groq,
 es el endpointing.** El loop esperaba `silence_seconds=1.5` de silencio fijo antes de disparar el STT
 → ~1.5 s en CADA turno. Presupuesto fin-de-habla→primer-audio: ~1.5 s (VAD) + ~0.5 s (Groq) + ~2 s

@@ -149,7 +149,7 @@ class VoiceController:
                 from jarvis_core.stt.groq_engine import GroqSTTEngine
 
                 stt = GroqSTTEngine(api_key=_cfg.groq_api_key)
-                log.info("STT: Groq whisper-large-v3-turbo")
+                log.info("STT: Groq %s", stt._model)
             else:
                 from jarvis_core.stt.whisper import WhisperSTTEngine
 
@@ -181,30 +181,44 @@ class VoiceController:
 
             wakeword = _NeverFires()
 
-        # Import TTS — try Piper first (local, best quality), then EdgeTTS (cloud, free).
+        # Import TTS — prefer Kokoro (local, neural, best quality), then Piper
+        # (local, robotic fallback), then EdgeTTS (cloud, free). All local-first
+        # for D4. See docs/research/voice-stack-2026.md.
+        from jarvis_core.config import get_settings
+
+        settings = get_settings()
+        tts_dir = settings.data_dir / "tts_models"
         try:
-            from jarvis_core.config import get_settings
-            from jarvis_core.tts.piper import PiperTTSEngine
+            from jarvis_core.tts.kokoro_engine import KokoroTTSEngine
 
-            settings = get_settings()
-            tts_dir = settings.data_dir / "tts_models"
-            if tts_dir.exists() and any(tts_dir.iterdir()):
-                self._tts = PiperTTSEngine(models_dir=tts_dir)
-                log.info("TTS: Piper (local)")
+            kokoro = KokoroTTSEngine(models_dir=tts_dir / "kokoro")
+            if kokoro.is_available:
+                self._tts = kokoro
+                log.info("TTS: Kokoro (local neural)")
             else:
-                raise RuntimeError("Piper models not found")
-        except Exception:
+                raise RuntimeError("Kokoro models not found")
+        except Exception as kokoro_exc:
+            log.info("TTS: Kokoro unavailable (%s) — falling back", kokoro_exc)
             try:
-                from jarvis_core.tts.edge_tts_engine import EdgeTTSEngine
+                from jarvis_core.tts.piper import PiperTTSEngine
 
-                engine = EdgeTTSEngine()
-                if engine.is_available:
-                    self._tts = engine
-                    log.info("TTS: EdgeTTS (Microsoft neural, cloud)")
+                if tts_dir.exists() and any(tts_dir.glob("*.onnx")):
+                    self._tts = PiperTTSEngine(models_dir=tts_dir)
+                    log.info("TTS: Piper (local fallback)")
                 else:
-                    log.warning("TTS: EdgeTTS requires ffmpeg — voice output disabled")
-            except Exception as exc:
-                log.warning("TTS no disponible (%s) — sin voz de respuesta", exc)
+                    raise RuntimeError("Piper models not found")
+            except Exception:
+                try:
+                    from jarvis_core.tts.edge_tts_engine import EdgeTTSEngine
+
+                    engine = EdgeTTSEngine()
+                    if engine.is_available:
+                        self._tts = engine
+                        log.info("TTS: EdgeTTS (Microsoft neural, cloud)")
+                    else:
+                        log.warning("TTS: EdgeTTS requires ffmpeg — voice output disabled")
+                except Exception as exc:
+                    log.warning("TTS no disponible (%s) — sin voz de respuesta", exc)
 
         # Read audio device + STT config from .env.
         try:
@@ -255,8 +269,13 @@ class VoiceController:
         # Stored on self so the task is not garbage-collected mid-load.
         if _stt_is_local:
             self._prewarm_task: asyncio.Task[Any] = asyncio.ensure_future(
-                asyncio.to_thread(stt._get_model)  # type: ignore[attr-defined]
+                asyncio.to_thread(stt._get_model)
             )
+
+        # Pre-warm Kokoro (~310 MB model) off the hot path so the first spoken
+        # reply isn't delayed by model load.
+        if hasattr(self._tts, "prewarm"):
+            self._tts_prewarm_task: asyncio.Task[Any] = asyncio.ensure_future(self._tts.prewarm())
 
         self._task = asyncio.ensure_future(self._run())
         return True, "ok"

@@ -322,3 +322,67 @@ def test_ws_stream_invalid_json_returns_error(stt_client: TestClient) -> None:
         # First message should be an error response for the invalid JSON
         first = json.loads(ws.receive_text())
         assert "error" in first
+
+
+# ── GroqSTTEngine accuracy knobs (fix for "texto parecido") ───────────────────
+
+
+def _make_groq_engine(monkeypatch: pytest.MonkeyPatch, **kwargs: Any) -> Any:
+    """Build a GroqSTTEngine with a mocked AsyncGroq client; return (engine, captured)."""
+    from jarvis_core.stt.groq_engine import GroqSTTEngine
+
+    captured: dict[str, Any] = {}
+
+    async def _create(**call_kwargs: Any) -> Any:
+        captured.update(call_kwargs)
+        resp = MagicMock()
+        resp.text = "hola jarvis"
+        return resp
+
+    fake_client = MagicMock()
+    fake_client.audio.transcriptions.create = AsyncMock(side_effect=_create)
+    fake_groq = MagicMock()
+    fake_groq.AsyncGroq.return_value = fake_client
+    monkeypatch.setitem(sys.modules, "groq", fake_groq)
+
+    engine = GroqSTTEngine(api_key="k", **kwargs)
+    return engine, captured
+
+
+@pytest.mark.asyncio
+async def test_groq_defaults_to_full_large_v3_with_prompt_and_temp0(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("JARVIS_GROQ_STT_MODEL", raising=False)
+    monkeypatch.delenv("JARVIS_GROQ_STT_PROMPT", raising=False)
+    engine, captured = _make_groq_engine(monkeypatch)
+
+    result = await engine.transcribe(b"wav", language="es")
+
+    assert captured["model"] == "whisper-large-v3"  # NOT -turbo
+    assert captured["temperature"] == 0
+    assert "Jarvis" in captured["prompt"]
+    assert captured["language"] == "es"
+    assert result.text == "hola jarvis"
+
+
+@pytest.mark.asyncio
+async def test_groq_model_and_prompt_overridable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("JARVIS_GROQ_STT_MODEL", "whisper-large-v3-turbo")
+    monkeypatch.setenv("JARVIS_GROQ_STT_PROMPT", "custom bias")
+    engine, captured = _make_groq_engine(monkeypatch)
+
+    await engine.transcribe(b"wav")
+
+    assert captured["model"] == "whisper-large-v3-turbo"
+    assert captured["prompt"] == "custom bias"
+
+
+@pytest.mark.asyncio
+async def test_groq_empty_prompt_env_disables_prompt(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("JARVIS_GROQ_STT_PROMPT", "")
+    engine, captured = _make_groq_engine(monkeypatch)
+
+    await engine.transcribe(b"wav")
+
+    assert "prompt" not in captured
