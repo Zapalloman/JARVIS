@@ -21,8 +21,12 @@ Entregado:
    - **TTS Kokoro local** (arregla "no pega"): nuevo `KokoroTTSEngine` (kokoro-onnx, CPU, ~4.5x
      realtime). `voice.py` prefiere **Kokoro → Piper → EdgeTTS**.
 
-**Pendiente de Javier:** escuchar las muestras y **elegir voz ES de Kokoro** (em_alex/em_santa/ef_dora);
-confirmar que el STT ya no saca "texto parecido".
+**PIVOTE tras feedback live (2026-06-30):** Javier **rechazó todas las voces de catálogo** (Piper,
+EdgeTTS, Kokoro ES): "no es lo que busco". Y el STT le cuesta su **acento chileno** (alucina
+"parecido"; Whisper ~88-91 % en chileno). **Decisiones:**
+1. **Voz final = clonación XTTS-v2** (Javier dará un sample de la voz que elija; cross-lingual) — a futuro.
+2. **Usar Jarvis EN INGLÉS mientras tanto** (es bilingüe) → español/chileno aparcado.
+3. Voz EN **bm_daniel** (Kokoro, elegida por Javier) como default; `JARVIS_STT_LANGUAGE=en` en `.env`.
 
 ---
 
@@ -73,7 +77,10 @@ offline (manda audio a Anthropic).
 - **STT: stopgap Groq large-v3 ahora; Parakeet local después (Fase B).** No reescribir el STT hoy.
 
 ## What is NOT done (carry-over)
-- **Javier elige voz Kokoro** (cambio de 1 línea / env `JARVIS_KOKORO_VOICE_ES`). Default hoy: em_alex.
+- **TTS final = clonación XTTS-v2** de un sample que dará Javier (no más catálogo). Montar el engine
+  cuando lo pase. Cross-lingual → servirá también para español cuando se retome.
+- **STT-ES (chileno) diferido** hasta retomar español → entonces Parakeet local / fine-tune LatAm.
+  Mientras: inglés (bm_daniel + `JARVIS_STT_LANGUAGE=en`).
 - **Fase C — turn-taking** (Silero VAD + turn-detector semántico) — el arreglo de fondo a cortes+latencia.
 - **Fase B — STT local Parakeet** (sherpa-onnx, INT8, ES+EN) — D4-limpio, sin red.
 - **Fase D — streaming** STT→LLM→TTS.

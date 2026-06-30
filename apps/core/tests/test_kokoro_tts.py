@@ -87,7 +87,7 @@ async def test_english_uses_english_voice_and_tag(
 
     await engine.synthesize("hello", language="en")
 
-    assert captured["voice"] == "bm_george"  # default EN (British male)
+    assert captured["voice"] == "bm_daniel"  # default EN (British male, Javier's pick)
     assert captured["lang"] == "en-us"
 
 

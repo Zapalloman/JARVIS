@@ -7,8 +7,10 @@
 > hacen los demás: Modal/Pipecat/LiveKit) + 🟢 **STT fix** (Groq `large-v3` completo + `prompt` +
 > `temperature=0` → mata el "texto parecido") + 🟢 **TTS Kokoro local** (neural, reemplaza Piper
 > `davefx` que "no pegaba"). Plan de voz priorizado A→D en la research.
-> **Pendiente validación live de Javier:** KI-34 (elegir voz ES de Kokoro: em_alex/em_santa; STT más
-> preciso), KI-35 (brevedad), KI-33.
+> **Pivote voz (2026-06-30):** Javier rechazó TODAS las voces de catálogo (Piper/EdgeTTS/Kokoro ES) →
+> voz final irá por **clonación XTTS-v2** (a futuro). **Meanwhile usa Jarvis en inglés** (bilingüe):
+> voz EN **bm_daniel** (Kokoro, elegida), `JARVIS_STT_LANGUAGE=en`. Acento **chileno ES aparcado**
+> (Whisper ~88-91 % en chileno). **Pendiente live:** KI-35 (brevedad), KI-33.
 
 ---
 
@@ -160,7 +162,13 @@ de Claude Code **no** es offline (manda audio a Anthropic). Plan priorizado A→
    cabe en 4 GB) → elimina la nube de Groq y la latencia de red.
 5. **Fase D — streaming** STT→LLM→TTS (Kokoro emite en streaming, TTFB bajo).
 **VRAM (4 GB):** plan = Parakeet INT8 en GPU + Kokoro en CPU + embedder [[KI-28]]; LLM remoto → cabe.
-**Validación live pendiente:** Javier elige voz Kokoro y confirma que el STT ya no saca "texto parecido".
+**PIVOTE live (2026-06-30):** Javier **rechazó todas las voces de catálogo** (Piper davefx, EdgeTTS,
+Kokoro ES) → la voz final de Jarvis irá por **clonación XTTS-v2** (él dará un sample; cross-lingual;
+a futuro). Y el STT **chileno** alucina "parecido" (Whisper ~88-91 % en chileno, peor con audio
+cortado) → **decisión: usar Jarvis EN INGLÉS mientras tanto** (bilingüe), español aparcado. Aplicado:
+voz EN **bm_daniel** (default en `kokoro_engine.py`, elegida por Javier) + `JARVIS_STT_LANGUAGE=en`.
+Próximo: montar engine de clonación XTTS-v2 cuando Javier pase el sample; STT-ES (Parakeet/fine-tune
+LatAm) al retomar español. Ver [[project_voice_stack_target]].
 
 ---
 

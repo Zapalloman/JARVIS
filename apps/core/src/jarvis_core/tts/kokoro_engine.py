@@ -29,10 +29,12 @@ log = logging.getLogger(__name__)
 _MODEL_FILE = "kokoro-v1.0.onnx"
 _VOICES_FILE = "voices-v1.0.bin"
 
-# Kokoro ships only 3 Spanish voices (ef_dora, em_alex, em_santa). Default to a
-# male voice for the butler persona; British male for English. Override via env.
+# English is the meanwhile-default (Javier is bilingual; Spanish/Chilean STT is
+# deferred — see project_voice_stack_target). bm_daniel = British male, picked by
+# Javier as the Jarvis voice. ES voices are Kokoro's weak point (placeholder until
+# XTTS-v2 voice cloning). Override via env.
 _DEFAULT_VOICE_ES = "em_alex"
-_DEFAULT_VOICE_EN = "bm_george"
+_DEFAULT_VOICE_EN = "bm_daniel"
 
 
 class KokoroTTSEngine(TTSEngine):
