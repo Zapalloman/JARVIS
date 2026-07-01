@@ -76,6 +76,19 @@ offline (manda audio a Anthropic).
   **Chatterbox** (clona voz, MIT, pide GPU) o aceptar EdgeTTS con el tradeoff explícito.
 - **STT: stopgap Groq large-v3 ahora; Parakeet local después (Fase B).** No reescribir el STT hoy.
 
+## Update 2 (misma sesión, tras probar)
+Javier reinició y "la voz y el idioma no cambiaron". **Diagnóstico por log** (`/tmp/jarvis-tui.log`):
+el STT **sí** pasó a inglés (transcribió "So, Jervis." / "Who are you doing?"), pero **no había TTS**.
+**Bug real:** el TUI sintetiza vía `VoiceController.speak_sentences()`/`play_response()` (NO la ruta de
+`loop.py`), y ambos tenían `language="es"` fijo → hablaba con voz ES (em_alex) aunque conversaras en
+inglés. **Fix (`b9f2bb6`):** `VoiceController._tts_language` se resuelve del STT configurado en
+`start()`; ambas rutas TTS lo usan por defecto. English-first → bm_daniel. Tests de regresión (2).
+**Fase C arrancada (`b57db70`):** instrumentación de latencia STT en `loop.py` (lever #0): loguea
+`TIMING stt=… audio=… (…x realtime) endpoint_wait=…` por turno. Sin cambio de comportamiento.
+**Próximo paso Fase C = Silero VAD** para el endpointing (reemplaza el RMS fijo de 0.8 s que corta
+palabras). Decisión pendiente: dep **onnxruntime-Silero (ligero, sin torch — recomendado, matchea
+nuestro patrón ONNX)** vs `silero-vad` (torch, ~2 GB). Toca el proceso de captura (host-client).
+
 ## What is NOT done (carry-over)
 - **TTS final = clonación XTTS-v2** de un sample que dará Javier (no más catálogo). Montar el engine
   cuando lo pase. Cross-lingual → servirá también para español cuando se retome.
