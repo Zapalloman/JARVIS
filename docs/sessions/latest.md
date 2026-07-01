@@ -1,1 +1,1 @@
-2026-07-01-voice-phase-c-silero-vad.md
+2026-07-01-voice-phase-c-smart-turn.md

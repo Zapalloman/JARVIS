@@ -227,6 +227,10 @@ class VoiceController:
         # Read audio device + STT config from .env.
         vad: Any = None
         vad_speech_threshold = 0.5
+        turn: Any = None
+        turn_completion_threshold = 0.5
+        turn_eval_seconds = 0.25
+        turn_max_silence_seconds = 3.0
         try:
             from jarvis_host.config import get_host_config
 
@@ -237,6 +241,9 @@ class VoiceController:
             silence_seconds = host_cfg.silence_seconds
             silence_threshold = host_cfg.silence_threshold
             vad_speech_threshold = host_cfg.vad_speech_threshold
+            turn_completion_threshold = host_cfg.turn_completion_threshold
+            turn_eval_seconds = host_cfg.turn_eval_seconds
+            turn_max_silence_seconds = host_cfg.turn_max_silence_seconds
             # Silero VAD endpointing (Fase C). Degrades to RMS if the model or
             # onnxruntime is missing (make_silero_vad returns None).
             if host_cfg.vad_enabled:
@@ -246,6 +253,15 @@ class VoiceController:
                     settings.data_dir / "vad_models" / "silero_vad.onnx"
                 )
                 vad = make_silero_vad(vad_path, sample_rate=host_cfg.sample_rate)
+            # Smart Turn v3 semantic endpointing (Fase C paso 2). Degrades to the
+            # silence window if the model or onnxruntime is missing.
+            if host_cfg.turn_detector_enabled:
+                from jarvis_host.turn_detector import make_smart_turn
+
+                turn_path = host_cfg.turn_model_path or (
+                    settings.data_dir / "turn_models" / "smart-turn-v3.onnx"
+                )
+                turn = make_smart_turn(turn_path, sample_rate=host_cfg.sample_rate)
         except Exception:
             mic_device = None
             speaker_device = None
@@ -287,6 +303,10 @@ class VoiceController:
             silence_threshold=silence_threshold,
             vad=vad,
             vad_speech_threshold=vad_speech_threshold,
+            turn=turn,
+            turn_completion_threshold=turn_completion_threshold,
+            turn_eval_seconds=turn_eval_seconds,
+            turn_max_silence_seconds=turn_max_silence_seconds,
         )
 
         # Pre-warm: load Whisper model in background (not needed for Groq).

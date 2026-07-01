@@ -1577,6 +1577,7 @@ source = { editable = "../host-client" }
 dependencies = [
     { name = "jarvis-core" },
     { name = "numpy" },
+    { name = "onnxruntime" },
     { name = "pynput" },
     { name = "python-dotenv" },
     { name = "sounddevice" },
@@ -1588,6 +1589,7 @@ requires-dist = [
     { name = "jarvis-core", editable = "../core" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.13" },
     { name = "numpy", specifier = ">=1.26" },
+    { name = "onnxruntime", specifier = ">=1.17" },
     { name = "pynput", specifier = ">=1.7" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24" },

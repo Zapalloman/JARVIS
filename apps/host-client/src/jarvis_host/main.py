@@ -46,6 +46,7 @@ from .capture import MicCapture
 from .config import HostConfig, get_host_config
 from .loop import VoiceLoop
 from .player import AudioPlayer
+from .turn_detector import SmartTurnV3, make_smart_turn
 from .vad import SileroVAD, make_silero_vad
 
 log = logging.getLogger(__name__)
@@ -182,6 +183,20 @@ def _build_vad(host_cfg: HostConfig, data_dir: Path) -> SileroVAD | None:
     return make_silero_vad(model_path, sample_rate=host_cfg.sample_rate)
 
 
+def _build_turn_detector(host_cfg: HostConfig, data_dir: Path) -> SmartTurnV3 | None:
+    """Build the Smart Turn v3 semantic endpointer, or None to fall back.
+
+    Returns None when the turn detector is disabled by config or the
+    model/onnxruntime is unavailable — the voice loop then ends turns on the
+    silence window alone.
+    """
+    if not host_cfg.turn_detector_enabled:
+        log.info("Smart Turn disabled (JARVIS_TURN_DETECTOR_ENABLED=0) — silence-window endpoint")
+        return None
+    model_path = host_cfg.turn_model_path or (data_dir / "turn_models" / "smart-turn-v3.onnx")
+    return make_smart_turn(model_path, sample_rate=host_cfg.sample_rate)
+
+
 # ── jarvis-host ────────────────────────────────────────────────────────────────
 
 
@@ -313,6 +328,7 @@ async def _run_host(
     player = AudioPlayer(device=host_cfg.speaker_device)
 
     vad = _build_vad(host_cfg, settings.data_dir)
+    turn = _build_turn_detector(host_cfg, settings.data_dir)
 
     ptt_events: asyncio.Queue[str] | None = None
     if ptt:
@@ -333,6 +349,10 @@ async def _run_host(
         session_id=host_cfg.session_id,
         vad=vad,
         vad_speech_threshold=host_cfg.vad_speech_threshold,
+        turn=turn,
+        turn_completion_threshold=host_cfg.turn_completion_threshold,
+        turn_eval_seconds=host_cfg.turn_eval_seconds,
+        turn_max_silence_seconds=host_cfg.turn_max_silence_seconds,
     )
 
     # ── ambient mode setup ─────────────────────────────────────────────────────

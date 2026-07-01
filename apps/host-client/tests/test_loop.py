@@ -113,6 +113,7 @@ def _make_loop(
     ptt_events: asyncio.Queue[str] | None = None,
     tts_wav: bytes | None = None,
     vad: Any = None,
+    turn: Any = None,
 ) -> VoiceLoop:
     """Build a VoiceLoop with the given chunks pre-loaded in a fake capture."""
     wakeword = MagicMock()
@@ -158,6 +159,7 @@ def _make_loop(
         max_capture_seconds=2.0,
         ptt_events=ptt_events,
         vad=vad,
+        turn=turn,
     )
 
 
@@ -835,3 +837,90 @@ async def test_vad_error_falls_back_to_rms() -> None:
     # RMS fallback still endpoints and runs the pipeline; VAD is marked broken.
     orch.process_text.assert_called_once()
     assert loop._vad_broken is True
+
+
+# ── Smart Turn semantic endpointing (Fase C paso 2) ─────────────────────────────
+
+
+class _FakeTurn:
+    """Semantic end-of-turn detector returning a fixed completion probability.
+
+    Records how many times it was consulted and, optionally, raises to exercise
+    the fallback to silence-window endpointing.
+    """
+
+    def __init__(self, prob: float = 0.9, *, raise_on_call: bool = False) -> None:
+        self.calls = 0
+        self._prob = prob
+        self._raise = raise_on_call
+
+    def completion_probability(self, pcm: bytes) -> float:
+        self.calls += 1
+        if self._raise:
+            raise RuntimeError("onnx boom")
+        return self._prob
+
+
+async def _drive(loop: VoiceLoop, *, ticks: int = 60) -> None:
+    task = asyncio.create_task(loop.run())
+    for _ in range(ticks):
+        await asyncio.sleep(0)
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+
+
+async def test_turn_endpoints_early_on_completion() -> None:
+    """A 'complete' verdict ends the turn even with the silence window disabled.
+
+    silence_seconds and the max-silence cap are pushed out of reach, so the only
+    thing that can end the capture is Smart Turn judging the turn complete.
+    """
+    turn = _FakeTurn(prob=0.9)
+    orch = _make_orchestrator()
+    chunks = [_silence_chunk()] + [_loud_chunk()] + [_silence_chunk()] * 25
+    loop = _make_loop(chunks, wake_fires_on=0, orchestrator=orch, turn=turn)
+    loop._silence_seconds = 100.0  # silence-window endpoint effectively off
+    loop._turn_eval_seconds = 0.08  # consult after one silent chunk
+    loop._turn_max_silence_seconds = 100.0  # cap off — only the semantic verdict can end it
+
+    await _drive(loop)
+
+    orch.process_text.assert_called_once()
+    assert turn.calls >= 1
+
+
+async def test_turn_holds_through_pause_until_max_silence() -> None:
+    """An 'incomplete' verdict holds the turn open; the max-silence cap ends it.
+
+    The detector keeps saying "not done" (prob below threshold), so the loop
+    must not cut at the first candidate pause; it re-consults through the pause
+    and only the trailing-silence cap ends the capture.
+    """
+    turn = _FakeTurn(prob=0.1)
+    orch = _make_orchestrator()
+    chunks = [_silence_chunk()] + [_loud_chunk()] + [_silence_chunk()] * 25
+    loop = _make_loop(chunks, wake_fires_on=0, orchestrator=orch, turn=turn)
+    loop._silence_seconds = 100.0  # silence-window endpoint off — isolate turn logic
+    loop._turn_eval_seconds = 0.08  # start consulting after one silent chunk
+    loop._turn_max_silence_seconds = 0.4  # cap after ~5 silent chunks
+
+    await _drive(loop)
+
+    orch.process_text.assert_called_once()
+    # Consulted repeatedly through the pause (not cut at the first candidate).
+    assert turn.calls >= 2
+
+
+async def test_turn_error_falls_back_to_silence_window() -> None:
+    """A turn detector that raises degrades to silence-window endpointing."""
+    turn = _FakeTurn(raise_on_call=True)
+    orch = _make_orchestrator()
+    chunks = [_silence_chunk()] + [_loud_chunk()] + [_silence_chunk()] * 25
+    loop = _make_loop(chunks, wake_fires_on=0, orchestrator=orch, turn=turn)
+    loop._turn_eval_seconds = 0.08  # trip the error on the first silent chunk
+
+    await _drive(loop)
+
+    orch.process_text.assert_called_once()
+    assert loop._turn_broken is True

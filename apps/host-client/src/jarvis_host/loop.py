@@ -42,6 +42,15 @@ if TYPE_CHECKING:
 
         def reset(self) -> None: ...
 
+    class TurnDetector(Protocol):
+        """A semantic end-of-turn model (e.g. SmartTurnV3).
+
+        Given the utterance PCM so far, returns P(turn complete). Structural so
+        ``loop.py`` stays testable without onnxruntime.
+        """
+
+        def completion_probability(self, pcm: bytes) -> float: ...
+
 
 log = logging.getLogger(__name__)
 
@@ -85,6 +94,17 @@ class VoiceLoop:
                            decided by speech probability instead of RMS energy
                            (Fase C — stops cutting words on soft speech/pauses).
         vad_speech_threshold: Speech probability below which a chunk is silence.
+        turn:              Optional Smart Turn v3 semantic end-of-turn model
+                           (Fase C paso 2). Layered on top of the silence
+                           detector: on a short candidate pause it judges whether
+                           the utterance is semantically complete, ending early
+                           when it is and holding through hesitation pauses when
+                           it isn't. Falls back to the silence window if absent.
+        turn_completion_threshold: P(complete) at/above which the turn ends.
+        turn_eval_seconds: Candidate-silence duration before consulting the turn
+                           detector (earliest possible endpoint when complete).
+        turn_max_silence_seconds: Absolute cap on trailing silence while the turn
+                           detector keeps judging the turn incomplete.
     """
 
     def __init__(
@@ -109,6 +129,10 @@ class VoiceLoop:
         stt_language: str | None = "es",
         vad: SpeechDetector | None = None,
         vad_speech_threshold: float = 0.5,
+        turn: TurnDetector | None = None,
+        turn_completion_threshold: float = 0.5,
+        turn_eval_seconds: float = 0.25,
+        turn_max_silence_seconds: float = 3.0,
     ) -> None:
         self._wakeword = wakeword
         self._stt = stt
@@ -129,11 +153,18 @@ class VoiceLoop:
         self._stt_language = stt_language or None
         self._vad = vad
         self._vad_speech_threshold = vad_speech_threshold
+        self._turn = turn
+        self._turn_completion_threshold = turn_completion_threshold
+        self._turn_eval_seconds = turn_eval_seconds
+        self._turn_max_silence_seconds = turn_max_silence_seconds
         self.state = LoopState.LISTENING
         self._wakeword_broken = False
         # Flips to True on the first VAD error so we fall back to RMS for the
         # rest of the session instead of retrying a broken detector each chunk.
         self._vad_broken = False
+        # Same pattern for Smart Turn: on the first error we drop back to the
+        # silence-window endpointer for the rest of the session.
+        self._turn_broken = False
 
     # ── main loop ─────────────────────────────────────────────────────────────
 
@@ -291,13 +322,42 @@ class VoiceLoop:
                 self._vad_broken = True
         return _rms(chunk) < self._silence_threshold
 
+    def _turn_is_usable(self) -> bool:
+        """True if a semantic turn detector is wired and hasn't errored out."""
+        return self._turn is not None and not self._turn_broken
+
+    def _turn_complete(self, pcm: bytes) -> bool:
+        """Ask Smart Turn whether the utterance-so-far is a finished turn.
+
+        On any error the detector is marked broken (so the rest of the session
+        uses the silence window) and we report "not complete" — the caller then
+        keeps waiting and the silence-window fallback ends the turn.
+        """
+        assert self._turn is not None  # guarded by _turn_is_usable()
+        try:
+            prob = self._turn.completion_probability(pcm)
+        except Exception:
+            log.exception("Smart Turn failed — falling back to silence-window endpointing")
+            self._turn_broken = True
+            return False
+        return prob >= self._turn_completion_threshold
+
     async def _capture_utterance(self, *, prefix_chunks: list[bytes] | None = None) -> bytes:
-        """Accumulate audio until VAD silence, PTT release, or max duration."""
+        """Accumulate audio until end-of-turn, PTT release, or max duration.
+
+        End-of-turn is decided by (in order of preference) the Smart Turn
+        semantic detector, then the fixed silence window (VAD- or RMS-measured).
+        """
         chunks: list[bytes] = list(prefix_chunks) if prefix_chunks else []
 
         chunk_dur = self._capture.chunk_samples / self._capture.sample_rate
         silence_needed = int(self._silence_seconds / chunk_dur)
         max_chunks = int(self._max_capture_seconds / chunk_dur)
+        # Smart Turn (paso 2): consult after a short candidate pause (end early
+        # when the turn reads complete), and cap trailing silence so a stubborn
+        # "incomplete" verdict can't hold the turn open forever.
+        turn_eval_needed = max(1, int(self._turn_eval_seconds / chunk_dur))
+        turn_max_silence = max(1, int(self._turn_max_silence_seconds / chunk_dur))
         silent_streak = 0
 
         # Silero VAD is stateful per utterance: reset it and prime the recurrent
@@ -349,8 +409,19 @@ class VoiceLoop:
 
             if self._chunk_is_silent(chunk):
                 silent_streak += 1
-                if silent_streak >= silence_needed:
-                    log.debug("VAD silence — ending capture")
+                if self._turn_is_usable():
+                    # Semantic endpointing. During trailing silence, ask Smart
+                    # Turn whether the utterance is complete: end as soon as it
+                    # is (often before `silence_needed` → faster), keep waiting
+                    # through hesitation pauses, and hard-stop at the cap.
+                    if silent_streak >= turn_max_silence:
+                        log.debug("Smart Turn: max trailing silence — ending capture")
+                        break
+                    if silent_streak >= turn_eval_needed and self._turn_complete(b"".join(chunks)):
+                        log.debug("Smart Turn: turn complete — ending capture")
+                        break
+                elif silent_streak >= silence_needed:
+                    log.debug("Silence window — ending capture")
                     break
             else:
                 silent_streak = 0

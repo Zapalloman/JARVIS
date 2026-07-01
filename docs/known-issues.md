@@ -11,8 +11,10 @@
 > voz final irá por **clonación XTTS-v2** (opcional, al final). **Usa Jarvis en inglés** (bilingüe):
 > voz EN **bm_daniel** (Kokoro), `JARVIS_STT_LANGUAGE=en`. Acento **chileno ES aparcado**.
 > ✅ **VALIDADO LIVE: inglés + bm_daniel funciona** (tras fix del bug de idioma TTS `b9f2bb6`).
-> **Fase C paso 1 SHIPPED (código+tests, pendiente validación en Hub):** **Silero VAD (onnxruntime)**
-> reemplaza el endpointing por RMS fijo. **Pendiente live:** VAD en el Hub, KI-35 (brevedad), KI-33.
+> **Fase C paso 1+2 SHIPPED (código+tests, pendiente validación en Hub):** **Silero VAD (onnxruntime)**
+> reemplaza el endpointing por RMS fijo, y **Smart Turn v3 (onnxruntime)** añade fin-de-turno
+> *semántico* encima del VAD (cierra antes cuando la frase está completa, aguanta pausas pensativas).
+> **Pendiente live:** VAD + Smart Turn en el Hub, KI-35 (brevedad), KI-33.
 
 ---
 
@@ -164,9 +166,22 @@ Config `JARVIS_VAD_ENABLED/_SPEECH_THRESHOLD/_MODEL_PATH`. Cableado en `main.py`
 (TUI), ambos degradan a RMS. Dep `onnxruntime>=1.17` al host. Tests: `test_vad.py` (13) +
 `test_loop.py` (2 nuevos). **Modelo (~2 MB, gitignored) a descargar en el Hub:**
 `data/vad_models/silero_vad.onnx` de `snakers4/silero-vad` (ver `.env.example`).
+**Fase C paso 2 SHIPPED (2026-07-01, código+tests, pendiente validación en Hub):**
+✅ **Smart Turn v3 (onnxruntime)** — detector semántico de fin-de-turno *audio-native* (encoder de
+Whisper-tiny, int8, ~8.7 MB) **encima** del Silero VAD. Se eligió **v3 sobre v2** porque v2 arrastra
+torch + transformers (~400 MB) y rompía el principio onnxruntime-only; v3 es solo onnxruntime + numpy
+(el log-mel de Whisper va vendorizado en `host-client/_whisper_features.py`, sin torch/transformers).
+Nuevo `host-client/turn_detector.py` (`SmartTurnV3` + `make_smart_turn`). En `loop.py::_capture_utterance`,
+durante el silencio-candidato (`turn_eval_seconds`) se consulta la probabilidad de "turno completo":
+cierra en cuanto lo está (antes del silencio fijo → más rápido) y aguanta pausas pensativas, con tope
+`turn_max_silence_seconds`. Fallback en dos niveles (config + runtime `_turn_broken`) al silencio fijo →
+cero regresión. Config `JARVIS_TURN_DETECTOR_ENABLED/_COMPLETION_THRESHOLD/_EVAL_SECONDS/_MAX_SILENCE_SECONDS/_MODEL_PATH`.
+Cableado en `main.py` + `voice.py`. Tests: `test_turn_detector.py`, `test_whisper_features.py`, +
+`test_loop.py` (endpoint semántico temprano / aguante en pausa / fallback / tope). **Modelo (~8.7 MB,
+gitignored) a descargar en el Hub:** `data/turn_models/smart-turn-v3.onnx` de `pipecat-ai/smart-turn-v3`
+(ver `.env.example`).
 **Pendiente (fases B-D del plan):**
 0. **Instrumentar** (timestamps fin-de-habla→STT→1er-token→1er-audio) para medir el efecto real.
-3. **Fase C paso 2 — turn-detector semántico** (SmartTurn) sobre el transcript parcial, encima del VAD.
 4. **Fase B — STT local D4-limpio:** **Parakeet-TDT-0.6b-v3 vía sherpa-onnx** (INT8 ~680 MB, ES+EN,
    cabe en 4 GB) → elimina la nube de Groq y la latencia de red.
 5. **Fase D — streaming** STT→LLM→TTS (Kokoro emite en streaming, TTFB bajo).

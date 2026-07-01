@@ -93,6 +93,53 @@ class HostConfig(BaseSettings):
         description=("Path to silero_vad.onnx. None = <data_dir>/vad_models/silero_vad.onnx."),
     )
 
+    # ── Smart Turn v3 — semantic end-of-turn (Fase C paso 2) ──────────
+    turn_detector_enabled: bool = Field(
+        default=True,
+        validation_alias="JARVIS_TURN_DETECTOR_ENABLED",
+        description=(
+            "Layer Smart Turn v3 (onnxruntime) on top of the VAD to end turns "
+            "when they're semantically complete instead of on a fixed silence "
+            "window. Falls back automatically if the model or onnxruntime is "
+            "missing."
+        ),
+    )
+    turn_completion_threshold: float = Field(
+        default=0.5,
+        validation_alias="JARVIS_TURN_COMPLETION_THRESHOLD",
+        description=(
+            "P(turn complete) (0.0-1.0) at/above which Smart Turn ends the turn. "
+            "The model's trained default is 0.5; raise to require more certainty "
+            "before cutting (holds pauses longer), lower to cut sooner."
+        ),
+    )
+    turn_eval_seconds: float = Field(
+        default=0.25,
+        validation_alias="JARVIS_TURN_EVAL_SECONDS",
+        description=(
+            "Candidate-silence duration before consulting Smart Turn — the "
+            "earliest possible endpoint when the turn reads complete (lower = "
+            "snappier, higher = fewer premature cuts)."
+        ),
+    )
+    turn_max_silence_seconds: float = Field(
+        default=3.0,
+        validation_alias="JARVIS_TURN_MAX_SILENCE_SECONDS",
+        description=(
+            "Absolute cap on trailing silence while Smart Turn keeps judging the "
+            "turn incomplete — safety net so a wrong verdict can't hold the mic "
+            "open forever."
+        ),
+    )
+    turn_model_path: Path | None = Field(
+        default=None,
+        validation_alias="JARVIS_TURN_MODEL_PATH",
+        description=(
+            "Path to the smart-turn-v3 .onnx model. None = "
+            "<data_dir>/turn_models/smart-turn-v3.onnx."
+        ),
+    )
+
     # ── PTT ───────────────────────────────────────────────────────────
     ptt_key: str = Field(
         default="space",

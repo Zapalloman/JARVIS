@@ -656,6 +656,37 @@ cd apps/tui && uv run jarvis-tui
 | ST-15 | TUI voice mode (Groq + EdgeTTS + barge-in) | 2 polish | ST-03 | ✅ Verificado 2026-05-19 |
 | ST-16 | Tool execution en streaming (Phase 2.7) | 2.7 | ST-15 | ⬜ Pendiente |
 | ST-17 | Code execution sandbox (Docker) | 3c | ST-16 | ⬜ Pendiente |
+| ST-18 | Silero VAD endpointing (Fase C paso 1) | voz C1 | ST-15 | ⬜ Pendiente (Hub) |
+| ST-19 | Smart Turn v3 fin-de-turno semántico (Fase C paso 2) | voz C2 | ST-18 | ⬜ Pendiente (Hub) |
+
+### ST-18 / ST-19 — cómo correrlos en el Hub
+
+Ambos comparten setup (modelos gitignored, no viajan por git):
+
+```bash
+cd apps/host-client && uv sync --extra dev        # trae onnxruntime + pytest
+# Silero VAD (~2 MB) — ST-18:
+mkdir -p ../../data/vad_models && \
+  curl -L -o ../../data/vad_models/silero_vad.onnx \
+  https://github.com/snakers4/silero-vad/raw/master/src/silero_vad/data/silero_vad.onnx
+# Smart Turn v3 (~8.7 MB) — ST-19:
+mkdir -p ../../data/turn_models && \
+  curl -L -o ../../data/turn_models/smart-turn-v3.onnx \
+  https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/main/smart-turn-v3.2-cpu.onnx
+```
+
+1. **Interfaz ONNX (automático, de-riesga el punto #1) — ST-19:**
+   `uv run pytest tests/test_turn_detector_integration.py -v`
+   Con el modelo presente deja de saltarse y valida que carga, resuelve el input y devuelve
+   probabilidad en [0,1] para audio corto/8s/largo. Si el orden de salida difiere → ajustar
+   `turn_detector.py::completion_probability`. (Silero no tiene test de interfaz aún; su validación
+   es por voz abajo.)
+2. **Por voz (ambos):** lanzar el TUI (`cd apps/tui && uv run jarvis-tui`) o `jarvis-host`, hablar
+   **pausado**. Gate: (a) **no corta palabras** en consonantes suaves/pausas (ST-18), (b) **cierra
+   antes** cuando la frase suena completa y **aguanta** las pausas pensativas sin cortar (ST-19).
+   Mirar los logs `TIMING …` de `loop.py` para el antes/después de latencia. Tunear
+   `JARVIS_VAD_SPEECH_THRESHOLD` / `JARVIS_TURN_COMPLETION_THRESHOLD` / `JARVIS_TURN_EVAL_SECONDS`
+   si hace falta (ver `.env.example`).
 
 ---
 
