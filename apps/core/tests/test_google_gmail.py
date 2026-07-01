@@ -208,14 +208,17 @@ def test_tool_sensitivities() -> None:
 def test_execute_request_translates_api_not_enabled() -> None:
     """A 403 accessNotConfigured (API disabled in the GCP project) must become a
     GoogleAuthError telling the user to enable the API — not a raw HttpError."""
-    from googleapiclient.errors import HttpError
+    errors = pytest.importorskip(
+        "googleapiclient.errors",
+        reason="google extra not installed — skipping HttpError translation test",
+    )
 
     class _Resp:
         status = 403
         reason = "Forbidden"
 
     content = b'{"error": {"message": "API has not been used in project 1: accessNotConfigured"}}'
-    err = HttpError(_Resp(), content)
+    err = errors.HttpError(_Resp(), content)
 
     class _Req:
         def execute(self) -> None:
