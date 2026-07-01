@@ -180,8 +180,13 @@ Cableado en `main.py` + `voice.py`. Tests: `test_turn_detector.py`, `test_whispe
 `test_loop.py` (endpoint semántico temprano / aguante en pausa / fallback / tope). **Modelo (~8.7 MB,
 gitignored) a descargar en el Hub:** `data/turn_models/smart-turn-v3.onnx` de `pipecat-ai/smart-turn-v3`
 (ver `.env.example`).
+**Lever #0 (instrumentación) SHIPPED (2026-07-01):** `loop.py` registra por turno **la fuente del
+corte** (`smart_turn` / `silence_window` / `max_silence` / `ptt_release` / `max_capture`), el **silencio
+final medido** (no el valor de config) y el tiempo de captura, y los vuelca en el log
+`TIMING endpoint=… endpoint_wait=… capture=… stt=… audio=…`. Así en el Hub se ve de un vistazo si Smart
+Turn dispara y cuánto recorta vs el silencio fijo. (Pendiente futuro: extender el timestamp end-to-end
+1er-token/1er-audio, que hoy cae fuera del loop cuando hay `text_sink` en el TUI.)
 **Pendiente (fases B-D del plan):**
-0. **Instrumentar** (timestamps fin-de-habla→STT→1er-token→1er-audio) para medir el efecto real.
 4. **Fase B — STT local D4-limpio:** **Parakeet-TDT-0.6b-v3 vía sherpa-onnx** (INT8 ~680 MB, ES+EN,
    cabe en 4 GB) → elimina la nube de Groq y la latencia de red.
 5. **Fase D — streaming** STT→LLM→TTS (Kokoro emite en streaming, TTFB bajo).

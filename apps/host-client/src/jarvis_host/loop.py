@@ -165,6 +165,13 @@ class VoiceLoop:
         # Same pattern for Smart Turn: on the first error we drop back to the
         # silence-window endpointer for the rest of the session.
         self._turn_broken = False
+        # Endpointing instrumentation (Fase C lever #0): which endpointer closed
+        # the last turn and how long we waited in trailing silence — folded into
+        # the TIMING log so the Hub can see if Smart Turn is actually firing and
+        # how much it shaves off the fixed silence window.
+        self._last_endpoint_reason = ""
+        self._last_endpoint_wait_s = 0.0
+        self._last_capture_s = 0.0
 
     # ── main loop ─────────────────────────────────────────────────────────────
 
@@ -359,6 +366,9 @@ class VoiceLoop:
         turn_eval_needed = max(1, int(self._turn_eval_seconds / chunk_dur))
         turn_max_silence = max(1, int(self._turn_max_silence_seconds / chunk_dur))
         silent_streak = 0
+        # Instrumentation: default to "max_capture"; each early exit overrides it.
+        t_capture_start = time.monotonic()
+        endpoint_reason = "max_capture"
 
         # Silero VAD is stateful per utterance: reset it and prime the recurrent
         # state with the trigger audio so it doesn't start cold on the first new
@@ -382,6 +392,7 @@ class VoiceLoop:
                     if evt == "release":
                         # Drain any remaining audio so fast speech isn't truncated.
                         chunks.extend(self._capture.pop_buffered())
+                        endpoint_reason = "ptt_release"
                         log.debug(
                             "PTT released (pre-read) — ending capture (%d total chunks)",
                             len(chunks),
@@ -401,6 +412,7 @@ class VoiceLoop:
                     if evt == "release":
                         # Drain any remaining audio so fast speech isn't truncated.
                         chunks.extend(self._capture.pop_buffered())
+                        endpoint_reason = "ptt_release"
                         log.debug("PTT released — ending capture (%d total chunks)", len(chunks))
                         break
                     # discard stale "press" tokens that arrive during CAPTURING
@@ -415,16 +427,24 @@ class VoiceLoop:
                     # is (often before `silence_needed` → faster), keep waiting
                     # through hesitation pauses, and hard-stop at the cap.
                     if silent_streak >= turn_max_silence:
+                        endpoint_reason = "max_silence"
                         log.debug("Smart Turn: max trailing silence — ending capture")
                         break
                     if silent_streak >= turn_eval_needed and self._turn_complete(b"".join(chunks)):
+                        endpoint_reason = "smart_turn"
                         log.debug("Smart Turn: turn complete — ending capture")
                         break
                 elif silent_streak >= silence_needed:
+                    endpoint_reason = "silence_window"
                     log.debug("Silence window — ending capture")
                     break
             else:
                 silent_streak = 0
+
+        # Record endpointing metrics for the TIMING log (Fase C lever #0).
+        self._last_endpoint_reason = endpoint_reason
+        self._last_endpoint_wait_s = silent_streak * chunk_dur
+        self._last_capture_s = time.monotonic() - t_capture_start
 
         raw = b"".join(chunks)
         return pcm_to_wav(raw, self._capture.sample_rate)
@@ -467,11 +487,14 @@ class VoiceLoop:
             return
         stt_secs = time.monotonic() - t_stt
         log.info(
-            "TIMING stt=%.2fs audio=%.2fs (%.1fx realtime) endpoint_wait=%.2fs",
+            "TIMING endpoint=%s endpoint_wait=%.2fs capture=%.2fs "
+            "stt=%.2fs audio=%.2fs (%.1fx realtime)",
+            self._last_endpoint_reason or "—",
+            self._last_endpoint_wait_s,
+            self._last_capture_s,
             stt_secs,
             audio_secs,
             (audio_secs / stt_secs) if stt_secs > 0 else 0.0,
-            self._silence_seconds,
         )
 
         text = transcription.text.strip()

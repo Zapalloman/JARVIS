@@ -888,6 +888,10 @@ async def test_turn_endpoints_early_on_completion() -> None:
 
     orch.process_text.assert_called_once()
     assert turn.calls >= 1
+    # Instrumentation: the semantic detector closed the turn, and it did so at
+    # the eval point (0.08s) — well before the 100s silence window.
+    assert loop._last_endpoint_reason == "smart_turn"
+    assert loop._last_endpoint_wait_s == pytest.approx(0.08, abs=1e-3)
 
 
 async def test_turn_holds_through_pause_until_max_silence() -> None:
@@ -910,6 +914,21 @@ async def test_turn_holds_through_pause_until_max_silence() -> None:
     orch.process_text.assert_called_once()
     # Consulted repeatedly through the pause (not cut at the first candidate).
     assert turn.calls >= 2
+    assert loop._last_endpoint_reason == "max_silence"
+
+
+async def test_endpoint_reason_silence_window_without_turn() -> None:
+    """Without a turn detector, the silence window closes the turn (instrumented)."""
+    orch = _make_orchestrator()
+    chunks = [_silence_chunk()] + [_loud_chunk()] + [_silence_chunk()] * 25
+    loop = _make_loop(chunks, wake_fires_on=0, orchestrator=orch)  # turn=None
+    # silence_seconds=0.08 → one silent chunk (0.08s) ends the turn.
+
+    await _drive(loop)
+
+    orch.process_text.assert_called_once()
+    assert loop._last_endpoint_reason == "silence_window"
+    assert loop._last_endpoint_wait_s == pytest.approx(0.08, abs=1e-3)
 
 
 async def test_turn_error_falls_back_to_silence_window() -> None:

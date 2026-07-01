@@ -62,6 +62,12 @@ código + tests unitarios; el smoke real (descarga del modelo + validación live
     hasta el tope de silencio, fallback-a-silencio en error de runtime.
   - `test_turn_detector_integration.py` (NUEVO, **Hub-only**) — contra el **modelo real**; se **salta**
     en el notebook (sin modelo/onnxruntime), corre en el Hub y valida la interfaz ONNX asumida.
+- **Lever #0 — instrumentación (SHIPPED en la misma sesión):** `loop.py::_capture_utterance` registra
+  la **fuente del corte** (`smart_turn`/`silence_window`/`max_silence`/`ptt_release`/`max_capture`), el
+  **silencio final medido** (`silent_streak * chunk_dur`, no el valor de config) y el tiempo de captura;
+  `_handle_utterance` los vuelca en `TIMING endpoint=… endpoint_wait=… capture=… stt=… audio=…`. Tests:
+  `test_loop.py` (3 nuevos: reason smart_turn / max_silence / silence_window + wait medido). Así el Hub
+  ve si Smart Turn dispara y cuánto recorta vs el silencio fijo.
 
 ## Decisions taken in this session
 - **Smart Turn v3 en vez de v2.** Motivo: v3 es onnxruntime-only (8.7 MB) y explícitamente pensado para
@@ -82,11 +88,11 @@ código + tests unitarios; el smoke real (descarga del modelo + validación live
 - **Validación live en el Hub** de VAD (ST-18) + Smart Turn (ST-19): correr
   `test_turn_detector_integration.py` con el modelo, y por voz confirmar que no corta / cierra antes /
   aguanta pausas. **Requiere el setup de abajo.** Es el gate para dar Fase C por cerrada.
-- **Lever #0 — instrumentar** (timestamps fin-de-habla→STT→1er-token→1er-audio + **fuente del corte**:
-  smart_turn / silence / max / ptt) para medir el efecto real de VAD+SmartTurn. **Solo-código + tests →
-  se puede en el notebook.** Punto de enganche: `_capture_utterance` (registrar por qué cerró) y el
-  bloque `TIMING` de `_handle_utterance`.
-- **Fase B** — STT local Parakeet-TDT vía sherpa-onnx (D4-limpio, sin red).
+- **Lever #0 (parcial):** la **fuente del corte** + **silencio medido** ya se loggean (ver arriba). Falta
+  el timestamp **end-to-end** (fin-de-habla→1er-token→1er-audio), que hoy cae fuera del loop cuando el
+  TUI usa `text_sink` (LLM+TTS ocurren del lado del TUI) → requiere instrumentar también ese lado.
+- **Fase B** — STT local Parakeet-TDT vía sherpa-onnx (D4-limpio, sin red). **Solo-código + tests → se
+  puede en el notebook** (mismo patrón ONNX que VAD/Smart Turn).
 - **Fase D** — streaming STT→LLM→TTS.
 - **Voz final = clonación XTTS-v2** de un sample que dará Javier (a futuro).
 - **Pendientes de validación live:** KI-33 (TTS sample rate), KI-35 (brevedad al mostrar correo),
@@ -104,8 +110,10 @@ código + tests unitarios; el smoke real (descarga del modelo + validación live
    Tunear `JARVIS_TURN_COMPLETION_THRESHOLD` (subir = aguanta más), `JARVIS_TURN_EVAL_SECONDS` (bajar =
    más snappy).
 
-**Siguiente tarea de código (se puede en notebook):** **lever #0 — instrumentación** de la latencia de
-turno (medir antes/después de VAD+SmartTurn), luego Fase B.
+**Siguiente tarea de código (se puede en notebook):** **Fase B — STT local Parakeet-TDT vía
+sherpa-onnx** (mismo patrón dependency-light ONNX que VAD/Smart Turn; código + tests con sesión
+inyectada, smoke al Hub). Alternativa menor: completar el lever #0 end-to-end (instrumentar el lado
+TUI: fin-de-habla→1er-token→1er-audio).
 
 ## Risks / surprises
 - **Interfaz ONNX de Smart Turn v3 asumida** (input `input_features (1,80,800)`, output = prob sigmoide
