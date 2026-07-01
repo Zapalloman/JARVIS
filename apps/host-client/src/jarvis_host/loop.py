@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import enum
 import logging
+import time
 from collections.abc import Awaitable, Callable
 
 import numpy as np
@@ -328,6 +329,10 @@ class VoiceLoop:
 
         # STT — pass language hint so short utterances ("hola", "qué hora es")
         # don't get auto-detected as English and hallucinated.
+        # Instrument STT latency vs audio length (Fase C lever #0 — voice-stack-2026):
+        # tells us if STT is a real bottleneck or if the cost is endpointing/LLM.
+        audio_secs = max(0.0, (len(wav) - 44) / (self._capture.sample_rate * 2))
+        t_stt = time.monotonic()
         try:
             transcription = await self._stt.transcribe(wav, language=self._stt_language)
         except Exception as exc:
@@ -335,6 +340,14 @@ class VoiceLoop:
             if self._text_sink is not None:
                 await self._text_sink(f"__status__:error:STT falló: {exc}")
             return
+        stt_secs = time.monotonic() - t_stt
+        log.info(
+            "TIMING stt=%.2fs audio=%.2fs (%.1fx realtime) endpoint_wait=%.2fs",
+            stt_secs,
+            audio_secs,
+            (audio_secs / stt_secs) if stt_secs > 0 else 0.0,
+            self._silence_seconds,
+        )
 
         text = transcription.text.strip()
         if not text:
