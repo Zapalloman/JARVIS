@@ -225,6 +225,8 @@ class VoiceController:
                     log.warning("TTS no disponible (%s) — sin voz de respuesta", exc)
 
         # Read audio device + STT config from .env.
+        vad: Any = None
+        vad_speech_threshold = 0.5
         try:
             from jarvis_host.config import get_host_config
 
@@ -234,6 +236,16 @@ class VoiceController:
             stt_language = host_cfg.stt_language or None
             silence_seconds = host_cfg.silence_seconds
             silence_threshold = host_cfg.silence_threshold
+            vad_speech_threshold = host_cfg.vad_speech_threshold
+            # Silero VAD endpointing (Fase C). Degrades to RMS if the model or
+            # onnxruntime is missing (make_silero_vad returns None).
+            if host_cfg.vad_enabled:
+                from jarvis_host.vad import make_silero_vad
+
+                vad_path = host_cfg.vad_model_path or (
+                    settings.data_dir / "vad_models" / "silero_vad.onnx"
+                )
+                vad = make_silero_vad(vad_path, sample_rate=host_cfg.sample_rate)
         except Exception:
             mic_device = None
             speaker_device = None
@@ -273,6 +285,8 @@ class VoiceController:
             stt_language=stt_language,
             silence_seconds=silence_seconds,
             silence_threshold=silence_threshold,
+            vad=vad,
+            vad_speech_threshold=vad_speech_threshold,
         )
 
         # Pre-warm: load Whisper model in background (not needed for Groq).

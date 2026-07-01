@@ -17,6 +17,7 @@ import enum
 import logging
 import time
 from collections.abc import Awaitable, Callable
+from typing import TYPE_CHECKING
 
 import numpy as np
 from jarvis_core.orchestrator import Orchestrator
@@ -27,6 +28,20 @@ from jarvis_core.wakeword.base import WakeWordDetector
 
 from .capture import MicCapture, pcm_to_wav
 from .player import AudioPlayer
+
+if TYPE_CHECKING:
+    from typing import Protocol
+
+    class SpeechDetector(Protocol):
+        """A VAD that yields a per-chunk speech probability (e.g. SileroVAD).
+
+        Kept structural so ``loop.py`` stays testable without onnxruntime.
+        """
+
+        def speech_probability(self, chunk: bytes) -> float: ...
+
+        def reset(self) -> None: ...
+
 
 log = logging.getLogger(__name__)
 
@@ -59,11 +74,17 @@ class VoiceLoop:
         orchestrator:      Brain orchestrator (Phase 1.6).
         capture:           Mic capture (this phase).
         player:            Audio player (this phase).
-        silence_threshold: RMS below which a chunk counts as silent.
-        silence_seconds:   Sustained silence seconds to end an utterance.
+        silence_threshold: RMS below which a chunk counts as silent (fallback
+                           endpointer when ``vad`` is absent/unavailable).
+        silence_seconds:   Sustained silence seconds to end an utterance (applies
+                           to both the RMS and Silero-VAD endpointers).
         max_capture_seconds: Hard cap on utterance length.
         ptt_events:        Queue[str] carrying "press"/"release" tokens for PTT.
         session_id:        Resume a prior memory session; None = create new.
+        vad:               Optional Silero VAD; when present, end-of-turn is
+                           decided by speech probability instead of RMS energy
+                           (Fase C — stops cutting words on soft speech/pauses).
+        vad_speech_threshold: Speech probability below which a chunk is silence.
     """
 
     def __init__(
@@ -86,6 +107,8 @@ class VoiceLoop:
         vad_threshold: float = 0.02,
         inhibit_listening: asyncio.Event | None = None,
         stt_language: str | None = "es",
+        vad: SpeechDetector | None = None,
+        vad_speech_threshold: float = 0.5,
     ) -> None:
         self._wakeword = wakeword
         self._stt = stt
@@ -104,8 +127,13 @@ class VoiceLoop:
         self._vad_threshold = vad_threshold
         self._inhibit_listening = inhibit_listening
         self._stt_language = stt_language or None
+        self._vad = vad
+        self._vad_speech_threshold = vad_speech_threshold
         self.state = LoopState.LISTENING
         self._wakeword_broken = False
+        # Flips to True on the first VAD error so we fall back to RMS for the
+        # rest of the session instead of retrying a broken detector each chunk.
+        self._vad_broken = False
 
     # ── main loop ─────────────────────────────────────────────────────────────
 
@@ -249,6 +277,20 @@ class VoiceLoop:
 
     # ── capture ───────────────────────────────────────────────────────────────
 
+    def _chunk_is_silent(self, chunk: bytes) -> bool:
+        """Decide whether *chunk* is silence for endpointing.
+
+        Prefers Silero VAD (speech probability) when available; falls back to the
+        RMS energy threshold if no VAD is configured or the VAD errors mid-turn.
+        """
+        if self._vad is not None and not self._vad_broken:
+            try:
+                return self._vad.speech_probability(chunk) < self._vad_speech_threshold
+            except Exception:
+                log.exception("Silero VAD failed — falling back to RMS endpointing")
+                self._vad_broken = True
+        return _rms(chunk) < self._silence_threshold
+
     async def _capture_utterance(self, *, prefix_chunks: list[bytes] | None = None) -> bytes:
         """Accumulate audio until VAD silence, PTT release, or max duration."""
         chunks: list[bytes] = list(prefix_chunks) if prefix_chunks else []
@@ -257,6 +299,18 @@ class VoiceLoop:
         silence_needed = int(self._silence_seconds / chunk_dur)
         max_chunks = int(self._max_capture_seconds / chunk_dur)
         silent_streak = 0
+
+        # Silero VAD is stateful per utterance: reset it and prime the recurrent
+        # state with the trigger audio so it doesn't start cold on the first new
+        # chunk (which would misread the tail of ongoing speech as silence).
+        if self._vad is not None and not self._vad_broken:
+            try:
+                self._vad.reset()
+                for c in chunks:
+                    self._vad.speech_probability(c)
+            except Exception:
+                log.exception("Silero VAD reset failed — falling back to RMS endpointing")
+                self._vad_broken = True
 
         while len(chunks) < max_chunks:
             # PTT-release: check before blocking read so a pre-queued release
@@ -293,7 +347,7 @@ class VoiceLoop:
                 except asyncio.QueueEmpty:
                     pass
 
-            if _rms(chunk) < self._silence_threshold:
+            if self._chunk_is_silent(chunk):
                 silent_streak += 1
                 if silent_streak >= silence_needed:
                     log.debug("VAD silence — ending capture")

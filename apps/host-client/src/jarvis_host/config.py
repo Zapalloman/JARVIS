@@ -68,6 +68,31 @@ class HostConfig(BaseSettings):
         description="Hard limit on utterance capture duration.",
     )
 
+    # ── Silero VAD (Fase C — turn-taking) ─────────────────────────────
+    vad_enabled: bool = Field(
+        default=True,
+        validation_alias="JARVIS_VAD_ENABLED",
+        description=(
+            "Use Silero VAD (onnxruntime) for utterance endpointing instead of "
+            "the fixed RMS threshold. Falls back to RMS automatically if the "
+            "model or onnxruntime is missing."
+        ),
+    )
+    vad_speech_threshold: float = Field(
+        default=0.5,
+        validation_alias="JARVIS_VAD_SPEECH_THRESHOLD",
+        description=(
+            "Silero speech probability (0.0-1.0) below which a chunk counts as "
+            "silence. Silero's recommended default is 0.5; lower to hold the turn "
+            "longer through soft speech, raise to cut faster."
+        ),
+    )
+    vad_model_path: Path | None = Field(
+        default=None,
+        validation_alias="JARVIS_VAD_MODEL_PATH",
+        description=("Path to silero_vad.onnx. None = <data_dir>/vad_models/silero_vad.onnx."),
+    )
+
     # ── PTT ───────────────────────────────────────────────────────────
     ptt_key: str = Field(
         default="space",

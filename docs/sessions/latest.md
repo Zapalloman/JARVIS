@@ -1,1 +1,1 @@
-2026-06-30-voice-stack-kokoro-stt.md
+2026-07-01-voice-phase-c-silero-vad.md

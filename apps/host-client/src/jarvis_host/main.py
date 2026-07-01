@@ -43,9 +43,10 @@ from jarvis_core.wakeword.openwakeword import OpenWakeWordDetector
 from pydantic import BaseModel
 
 from .capture import MicCapture
-from .config import get_host_config
+from .config import HostConfig, get_host_config
 from .loop import VoiceLoop
 from .player import AudioPlayer
+from .vad import SileroVAD, make_silero_vad
 
 log = logging.getLogger(__name__)
 
@@ -166,6 +167,19 @@ def _parse_pynput_key(name: str) -> Any:
         return keyboard.Key[name]
     except KeyError:
         return keyboard.KeyCode.from_char(name)
+
+
+def _build_vad(host_cfg: HostConfig, data_dir: Path) -> SileroVAD | None:
+    """Build the Silero VAD endpointer, or None to fall back to RMS.
+
+    Returns None when VAD is disabled by config or the model/onnxruntime is
+    unavailable — the voice loop then uses the RMS silence threshold.
+    """
+    if not host_cfg.vad_enabled:
+        log.info("Silero VAD disabled (JARVIS_VAD_ENABLED=0) — RMS endpointing")
+        return None
+    model_path = host_cfg.vad_model_path or (data_dir / "vad_models" / "silero_vad.onnx")
+    return make_silero_vad(model_path, sample_rate=host_cfg.sample_rate)
 
 
 # ── jarvis-host ────────────────────────────────────────────────────────────────
@@ -298,6 +312,8 @@ async def _run_host(
     )
     player = AudioPlayer(device=host_cfg.speaker_device)
 
+    vad = _build_vad(host_cfg, settings.data_dir)
+
     ptt_events: asyncio.Queue[str] | None = None
     if ptt:
         ptt_events = _setup_ptt(host_cfg.ptt_key)
@@ -315,6 +331,8 @@ async def _run_host(
         max_capture_seconds=host_cfg.max_capture_seconds,
         ptt_events=ptt_events,
         session_id=host_cfg.session_id,
+        vad=vad,
+        vad_speech_threshold=host_cfg.vad_speech_threshold,
     )
 
     # ── ambient mode setup ─────────────────────────────────────────────────────

@@ -7,6 +7,7 @@ import contextlib
 import io
 import struct
 import wave
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -111,6 +112,7 @@ def _make_loop(
     orchestrator: MagicMock | None = None,
     ptt_events: asyncio.Queue[str] | None = None,
     tts_wav: bytes | None = None,
+    vad: Any = None,
 ) -> VoiceLoop:
     """Build a VoiceLoop with the given chunks pre-loaded in a fake capture."""
     wakeword = MagicMock()
@@ -155,6 +157,7 @@ def _make_loop(
         silence_seconds=0.08,  # 0.08 s / (1280/16000 = 0.08 s per chunk) = 1 chunk
         max_capture_seconds=2.0,
         ptt_events=ptt_events,
+        vad=vad,
     )
 
 
@@ -763,3 +766,72 @@ async def test_inhibit_not_set_does_not_block_trigger() -> None:
 
     # VAD should have fired since inhibit was never set.
     assert received == ["hola"]
+
+
+# ── Silero VAD endpointing (Fase C) ─────────────────────────────────────────────
+
+
+class _FakeVAD:
+    """Speech detector that reports probability from a chunk's RMS energy.
+
+    Loud chunks → 0.9 (speech), silence → 0.05. Records reset() calls and,
+    optionally, raises on speech_probability to exercise the RMS fallback.
+    """
+
+    def __init__(self, *, raise_on_prob: bool = False) -> None:
+        self.reset_calls = 0
+        self.prob_calls = 0
+        self._raise = raise_on_prob
+
+    def reset(self) -> None:
+        self.reset_calls += 1
+
+    def speech_probability(self, chunk: bytes) -> float:
+        self.prob_calls += 1
+        if self._raise:
+            raise RuntimeError("onnx boom")
+        return 0.9 if _rms(chunk) > 0.1 else 0.05
+
+
+async def test_vad_endpoints_capture_on_speech_probability() -> None:
+    """With a VAD wired, end-of-turn is decided by speech probability.
+
+    reset() is called once per utterance and the loop still completes the
+    pipeline (loud chunk = speech, then a silent chunk ends the capture).
+    """
+    vad = _FakeVAD()
+    orch = _make_orchestrator()
+    n_silence = 25
+    chunks = [_silence_chunk()] + [_loud_chunk()] + [_silence_chunk()] * n_silence
+    loop = _make_loop(chunks, wake_fires_on=0, orchestrator=orch, vad=vad)
+
+    task = asyncio.create_task(loop.run())
+    for _ in range(50):
+        await asyncio.sleep(0)
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+
+    orch.process_text.assert_called_once()
+    assert vad.reset_calls >= 1
+    assert vad.prob_calls >= 1
+
+
+async def test_vad_error_falls_back_to_rms() -> None:
+    """A VAD that raises mid-capture degrades to RMS endpointing, not a crash."""
+    vad = _FakeVAD(raise_on_prob=True)
+    orch = _make_orchestrator()
+    n_silence = 25
+    chunks = [_silence_chunk()] + [_loud_chunk()] + [_silence_chunk()] * n_silence
+    loop = _make_loop(chunks, wake_fires_on=0, orchestrator=orch, vad=vad)
+
+    task = asyncio.create_task(loop.run())
+    for _ in range(50):
+        await asyncio.sleep(0)
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+
+    # RMS fallback still endpoints and runs the pipeline; VAD is marked broken.
+    orch.process_text.assert_called_once()
+    assert loop._vad_broken is True

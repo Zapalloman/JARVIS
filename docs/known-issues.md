@@ -11,8 +11,8 @@
 > voz final irá por **clonación XTTS-v2** (opcional, al final). **Usa Jarvis en inglés** (bilingüe):
 > voz EN **bm_daniel** (Kokoro), `JARVIS_STT_LANGUAGE=en`. Acento **chileno ES aparcado**.
 > ✅ **VALIDADO LIVE: inglés + bm_daniel funciona** (tras fix del bug de idioma TTS `b9f2bb6`).
-> **Trabajo activo:** Fase C turn-taking → **Silero VAD (onnxruntime), decidido**. **Pendiente live:**
-> KI-35 (brevedad), KI-33.
+> **Fase C paso 1 SHIPPED (código+tests, pendiente validación en Hub):** **Silero VAD (onnxruntime)**
+> reemplaza el endpointing por RMS fijo. **Pendiente live:** VAD en el Hub, KI-35 (brevedad), KI-33.
 
 ---
 
@@ -156,10 +156,17 @@ de Claude Code **no** es offline (manda audio a Anthropic). Plan priorizado A→
    `data/tts_models/kokoro/` (gitignored). Voces ES: em_alex (default)/em_santa/ef_dora — **Javier
    elige** (muestras enviadas). Voz por env `JARVIS_KOKORO_VOICE_ES/_EN`. Tests `test_kokoro_tts.py`.
    Prewarm del modelo en arranque. EN default `bm_george` (británico, mayordomo).
+**Fase C paso 1 SHIPPED (2026-06-30, código+tests, pendiente validación en Hub):**
+✅ **Silero VAD (onnxruntime)** para el endpointing: nuevo `host-client/vad.py` (`SileroVAD` +
+`make_silero_vad`); `loop.py::_capture_utterance` cierra el turno por **probabilidad de habla** en vez
+del RMS fijo (con RMS como fallback si falta el modelo/onnxruntime o si el VAD falla en runtime).
+Config `JARVIS_VAD_ENABLED/_SPEECH_THRESHOLD/_MODEL_PATH`. Cableado en `main.py` (host) y `voice.py`
+(TUI), ambos degradan a RMS. Dep `onnxruntime>=1.17` al host. Tests: `test_vad.py` (13) +
+`test_loop.py` (2 nuevos). **Modelo (~2 MB, gitignored) a descargar en el Hub:**
+`data/vad_models/silero_vad.onnx` de `snakers4/silero-vad` (ver `.env.example`).
 **Pendiente (fases B-D del plan):**
 0. **Instrumentar** (timestamps fin-de-habla→STT→1er-token→1er-audio) para medir el efecto real.
-3. **Fase C — turn-taking:** Silero VAD + turn-detector semántico (SmartTurn) reemplazando el silencio
-   fijo de 0.8 s → arregla a la vez los cortes de palabra (precisión) y la latencia.
+3. **Fase C paso 2 — turn-detector semántico** (SmartTurn) sobre el transcript parcial, encima del VAD.
 4. **Fase B — STT local D4-limpio:** **Parakeet-TDT-0.6b-v3 vía sherpa-onnx** (INT8 ~680 MB, ES+EN,
    cabe en 4 GB) → elimina la nube de Groq y la latencia de red.
 5. **Fase D — streaming** STT→LLM→TTS (Kokoro emite en streaming, TTFB bajo).
