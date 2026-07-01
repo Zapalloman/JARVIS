@@ -85,9 +85,11 @@ inglés. **Fix (`b9f2bb6`):** `VoiceController._tts_language` se resuelve del ST
 `start()`; ambas rutas TTS lo usan por defecto. English-first → bm_daniel. Tests de regresión (2).
 **Fase C arrancada (`b57db70`):** instrumentación de latencia STT en `loop.py` (lever #0): loguea
 `TIMING stt=… audio=… (…x realtime) endpoint_wait=…` por turno. Sin cambio de comportamiento.
+**✅ VALIDADO LIVE (Javier, 2026-06-30):** "ahora sí en inglés funciona eso." English-first con
+bm_daniel operativo.
 **Próximo paso Fase C = Silero VAD** para el endpointing (reemplaza el RMS fijo de 0.8 s que corta
-palabras). Decisión pendiente: dep **onnxruntime-Silero (ligero, sin torch — recomendado, matchea
-nuestro patrón ONNX)** vs `silero-vad` (torch, ~2 GB). Toca el proceso de captura (host-client).
+palabras). **DECIDIDO con Javier: usar `onnxruntime`-Silero** (ligero, sin torch, ~2 MB, matchea el
+patrón ONNX de Kokoro/Parakeet). Toca el proceso de captura (`host-client/capture.py`/`loop.py`).
 
 ## What is NOT done (carry-over)
 - **TTS final = clonación XTTS-v2** de un sample que dará Javier (no más catálogo). Montar el engine
@@ -100,13 +102,31 @@ nuestro patrón ONNX)** vs `silero-vad` (torch, ~2 GB). Toca el proceso de captu
 - **Instrumentar latencia** (lever #0) — medir antes de seguir optimizando.
 - **KI-36 (eco)** sigue abierto; **KI-35/KI-33** pendientes de validación live.
 
-## How to resume
-1. Lee este handoff + `docs/research/voice-stack-2026.md` + `docs/known-issues.md` (KI-34).
-2. Pregunta a Javier qué voz Kokoro eligió → setea `JARVIS_KOKORO_VOICE_ES` (o cambia el default en
-   `kokoro_engine.py`). Pídele que confirme que el STT ya no saca "texto parecido".
-3. Si OK, atacar **Fase C (turn-taking)** o **Fase B (Parakeet)** según prefiera Javier.
-4. Memorias: [[project_llm_voice_stack]], [[reference_stt_backend]], [[reference_tui_logs]],
-   [[project_per_app_venvs_extras]].
+## Setup en un DISPOSITIVO NUEVO (importante — cosas gitignored que NO viajan por git)
+Al hacer `git pull` en otra máquina faltan 3 cosas locales:
+1. **Modelos Kokoro** (gitignored bajo `data/`): descargar a `data/tts_models/kokoro/`:
+   - `kokoro-v1.0.onnx` y `voices-v1.0.bin` de
+     `https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/`.
+   (Sin ellos, el TUI cae a Piper→EdgeTTS.) Los modelos Piper ES/EN siguen en `data/tts_models/`.
+2. **`.env`** (gitignored): setear `JARVIS_STT_LANGUAGE=en` (inglés-first) y las keys
+   (`GROQ_API_KEY`, `OPENCODE_API_KEY`, etc.). Copiar del dispositivo actual.
+3. **Venvs / deps nuevas:** `cd apps/tui && uv sync` (trae `kokoro-onnx`); `cd apps/core && uv sync`
+   (trae `numpy`). Patrón por-app [[project_per_app_venvs_extras]].
+
+## How to resume (siguiente sesión)
+1. Lee este handoff + `docs/research/voice-stack-2026.md` + `docs/known-issues.md` (KI-34) +
+   `docs/sessions/latest.md`.
+2. Si es un dispositivo nuevo, haz el "Setup" de arriba primero.
+3. **Trabajo activo = Fase C, paso Silero VAD (onnxruntime), YA DECIDIDO:**
+   - Añadir `onnxruntime` + el modelo silero_vad ONNX (~2 MB) al venv/data del host-client.
+   - Wrapper VAD que dé probabilidad de voz por chunk (captura = 16 kHz, chunks de 1280 muestras/80 ms
+     → trocear a ventanas de 512 para Silero v5).
+   - En `loop.py::_capture_utterance` reemplazar el corte por RMS (`_rms(chunk) < silence_threshold`)
+     por la probabilidad de Silero; mantener RMS como fallback. Usar la instrumentación `TIMING …`
+     (ya en `loop.py`) para medir antes/después.
+   - Después: turn-detector semántico (SmartTurn) sobre el transcript parcial.
+4. Memorias: [[project_voice_stack_target]], [[project_llm_voice_stack]], [[reference_stt_backend]],
+   [[reference_tui_logs]], [[feedback_no_claude_in_commits]], [[project_per_app_venvs_extras]].
 
 ## Tests / validation status
 - Unit: ✅ core 697, host 123, tui 98. ruff/mypy limpios en lo tocado (tui 100%).

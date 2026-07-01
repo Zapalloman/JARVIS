@@ -8,9 +8,11 @@
 > `temperature=0` → mata el "texto parecido") + 🟢 **TTS Kokoro local** (neural, reemplaza Piper
 > `davefx` que "no pegaba"). Plan de voz priorizado A→D en la research.
 > **Pivote voz (2026-06-30):** Javier rechazó TODAS las voces de catálogo (Piper/EdgeTTS/Kokoro ES) →
-> voz final irá por **clonación XTTS-v2** (a futuro). **Meanwhile usa Jarvis en inglés** (bilingüe):
-> voz EN **bm_daniel** (Kokoro, elegida), `JARVIS_STT_LANGUAGE=en`. Acento **chileno ES aparcado**
-> (Whisper ~88-91 % en chileno). **Pendiente live:** KI-35 (brevedad), KI-33.
+> voz final irá por **clonación XTTS-v2** (opcional, al final). **Usa Jarvis en inglés** (bilingüe):
+> voz EN **bm_daniel** (Kokoro), `JARVIS_STT_LANGUAGE=en`. Acento **chileno ES aparcado**.
+> ✅ **VALIDADO LIVE: inglés + bm_daniel funciona** (tras fix del bug de idioma TTS `b9f2bb6`).
+> **Trabajo activo:** Fase C turn-taking → **Silero VAD (onnxruntime), decidido**. **Pendiente live:**
+> KI-35 (brevedad), KI-33.
 
 ---
 

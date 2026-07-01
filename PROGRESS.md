@@ -4,15 +4,20 @@
 Asistente personal IA 24/7, multi-LLM, multi-dispositivo. Roadmap en `docs/roadmap.md`.
 
 ## Current phase / status
-Fase **"Voz Fase A"** (calidad STT/TTS) + browser sólido. **Estado live al 2026-06-30** → handoff:
+Fase **"Voz"** (calidad/latencia STT/TTS) + browser sólido. **Estado live al 2026-06-30** → handoff:
 `docs/sessions/2026-06-30-voice-stack-kokoro-stt.md` (= `docs/sessions/latest.md`).
-Javier validó live: **Gmail + YouTube por voz ✅ (KI-32 cerrado).** Reportó 3 dolores de voz → esta
-sesión: **investigación profunda** (`docs/research/voice-stack-2026.md`: trío Parakeet+Kokoro+Silero,
-receta Modal 1 s; plan A→D) + **Fase A shipped**: STT fix (Groq `large-v3`+prompt+temp0, mata "texto
-parecido") + **TTS Kokoro local** (neural, reemplaza Piper davefx; voz por env). Tests verdes
-(core 697 / host 123 / tui 98). **Gate pendiente: Javier elige voz Kokoro + confirma STT.**
-Siguiente: Fase C (turn-taking Silero/SmartTurn) o Fase B (STT local Parakeet). Router v2 (5.0) sigue
-en backlog. Commits 06-28: `0025861`, `cd4ba32`, `ac2d38a`, `1cc63fa`, `8f5f83e`.
+Validado live: **Gmail + YouTube por voz ✅ (KI-32)**; **inglés + voz bm_daniel ✅**. Esta sesión:
+**investigación profunda** (`docs/research/voice-stack-2026.md`: trío Parakeet+Kokoro+Silero, plan A→D)
++ **Fase A** (STT Groq `large-v3`+prompt+temp0; **TTS Kokoro local**) + **pivote**: Javier rechazó todo
+el catálogo de voces → voz final por **clonación XTTS-v2 (opcional, al final)**; usa Jarvis **en inglés**
+(bm_daniel, `JARVIS_STT_LANGUAGE=en`), acento chileno ES **aparcado**. + **fix** del bug de idioma TTS
+(`b9f2bb6`) + **Fase C arrancada** (instrumentación `TIMING` en `loop.py`). Tests: core 697 / host 123 /
+tui 100 ✅.
+**TRABAJO ACTIVO (retomar aquí):** Fase C, paso **Silero VAD (onnxruntime) — DECIDIDO** → ver
+"How to resume" del handoff. Luego turn-detector semántico; después Fase B (Parakeet), D (streaming).
+Backlog: Router v2 (5.0). **Nota dispositivo nuevo:** modelos Kokoro + `.env` son gitignored → ver
+"Setup en un DISPOSITIVO NUEVO" del handoff. Commits voz 06-30: `971ea48` `a346a6d` `b9f2bb6`
+`b57db70` `950ce1e`.
 
 ## Done (sesión 2026-06-17)
 ### Bloque 1 — KI-25 (latencia browser)
