@@ -92,6 +92,10 @@ class VoiceController:
         self._capture: Any = None
         self._player: Any = None
         self._tts: Any = None
+        # TTS language — mirrors the configured STT language so a bilingual
+        # session speaks in the same tongue it listens in (e.g. JARVIS_STT_LANGUAGE=en
+        # → English voice). Resolved in start(); "es" until then.
+        self._tts_language: str = "es"
         self._inhibit: asyncio.Event = asyncio.Event()
         # Tracks the currently-speaking sentence stream so barge-in can cancel it.
         self._current_tts_task: asyncio.Task[None] | None = None
@@ -237,6 +241,12 @@ class VoiceController:
             silence_seconds = 0.8
             silence_threshold = 0.01
 
+        # Speak in the language we listen in. When STT is forced (e.g. 'en'),
+        # the reply mirrors it, so the TTS voice must match — otherwise the
+        # default 'es' voice reads English replies (the KI-34 "wrong voice" bug).
+        # When auto-detect (None), fall back to 'es'.
+        self._tts_language = stt_language or "es"
+
         self._capture = MicCapture(device=mic_device)
         self._player = AudioPlayer(device=speaker_device)
 
@@ -316,15 +326,17 @@ class VoiceController:
         except Exception:
             pass
 
-    async def play_response(self, text: str, language: str = "es") -> None:
+    async def play_response(self, text: str, language: str | None = None) -> None:
         """Synthesise *text* via TTS and play it through the speaker.
 
+        *language* defaults to the configured session language (``_tts_language``).
         No-op if TTS is not available (models not installed).
         Inhibits the VoiceLoop trigger detection while audio is playing to
         prevent acoustic feedback (mic picking up TTS output as new input).
         """
         if self._tts is None or self._player is None:
             return
+        language = language or self._tts_language
         self._inhibit.set()
         try:
             wav = await self._tts.synthesize(text, language=language)
@@ -337,10 +349,12 @@ class VoiceController:
     async def speak_sentences(
         self,
         queue: asyncio.Queue[str | None],
-        language: str = "es",
+        language: str | None = None,
     ) -> None:
         """Drain *queue* (``None`` ends the stream) and speak sentences in order.
 
+        *language* defaults to the configured session language (``_tts_language``),
+        so an English-first session uses the English voice.
         Keeps the mic in "barge-in" mode while playing (higher VAD threshold,
         not full suppress) so the user can interrupt by speaking loudly.
         """
@@ -349,6 +363,7 @@ class VoiceController:
             while await queue.get() is not None:
                 pass
             return
+        language = language or self._tts_language
         self._current_tts_task = asyncio.current_task()
         self._inhibit.set()
         try:

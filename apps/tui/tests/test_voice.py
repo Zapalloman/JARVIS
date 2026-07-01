@@ -140,6 +140,48 @@ async def test_play_response_calls_tts_and_player() -> None:
     fake_player.play.assert_called_once_with(b"wav-data")
 
 
+async def test_play_response_defaults_to_configured_language() -> None:
+    """Regression (KI-34): TTS must use the session language, not hardcoded 'es'.
+
+    An English-first session (JARVIS_STT_LANGUAGE=en → _tts_language='en') was
+    speaking replies with the Spanish voice because the caller passed no language
+    and the default was 'es'.
+    """
+    vc = VoiceController()
+    vc._tts_language = "en"
+    fake_tts = MagicMock()
+    fake_tts.synthesize = AsyncMock(return_value=b"wav-data")
+    fake_player = MagicMock()
+    fake_player.play = AsyncMock()
+    vc._tts = fake_tts
+    vc._player = fake_player
+
+    await vc.play_response("at your service")  # no language passed
+
+    fake_tts.synthesize.assert_called_once_with("at your service", language="en")
+
+
+async def test_speak_sentences_defaults_to_configured_language() -> None:
+    """Regression (KI-34): streaming TTS path must also honour the session language."""
+    import asyncio
+
+    vc = VoiceController()
+    vc._tts_language = "en"
+    fake_tts = MagicMock()
+    fake_tts.synthesize = AsyncMock(return_value=b"wav-data")
+    fake_player = MagicMock()
+    fake_player.play = AsyncMock()
+    vc._tts = fake_tts
+    vc._player = fake_player
+
+    queue: asyncio.Queue[str | None] = asyncio.Queue()
+    await queue.put("At your service.")
+    await queue.put(None)
+    await vc.speak_sentences(queue)  # no language passed
+
+    fake_tts.synthesize.assert_called_once_with("At your service.", language="en")
+
+
 async def test_play_response_handles_tts_exception_gracefully() -> None:
     vc = VoiceController()
     fake_tts = MagicMock()
