@@ -8,7 +8,7 @@ LET TECH BE ACCESSIBLE FOR EVERYONE
 
 > The Terminal UI on the Hub: animated neural orb at rest, live system/routing/tools HUD on the right, persona-aware conversation pane. This is the primary local interface (ADR 0009 / Phase 1.7).
 
-**Status:** Phases 0–3 substantially complete. Brain core (orchestrator + memory + router + polished TUI), full voice layer (STT, TTS, wake word, speaker ID, voice loop, ambient/meeting mode), and capabilities (OS control, browser automation, sandboxed code execution, personal-knowledge ingest, real-time data via CLI delegation, Google Calendar) are functional. In progress: Gmail + Drive (Phase 3d.2/3.3). Next: multi-device ecosystem (Phase 4). See [`docs/roadmap.md`](docs/roadmap.md) for the full breakdown.
+**Status:** Phases 0–3 substantially complete. Brain core (orchestrator + memory + router + polished TUI), full voice layer (STT, TTS, wake word, speaker ID, voice loop, ambient/meeting mode), and capabilities (OS control, browser automation via BrowserOS-MCP, sandboxed code execution, personal-knowledge ingest, real-time data via CLI delegation, Google Calendar + Gmail) are functional — browsing Gmail/YouTube and reading mail by voice are validated live. In progress: voice quality & latency (local neural TTS via Kokoro, Groq `large-v3` STT, turn-taking) — see [`docs/research/voice-stack-2026.md`](docs/research/voice-stack-2026.md). Next: multi-device ecosystem (Phase 4). See [`docs/roadmap.md`](docs/roadmap.md) for the full breakdown.
 
 - Design: [`docs/architecture.md`](docs/architecture.md)
 - Decisions (ADRs): [`docs/decisions/`](docs/decisions/)
