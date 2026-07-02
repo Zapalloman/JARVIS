@@ -393,9 +393,10 @@ Registered in CLI + TUI. 12 tests. ⚠️ Scope change requires `jarvis google-a
 > Anything that *acts* on the owner's accounts (send, create, manage) goes through the
 > supervised BrowserOS browser; the Google API tools are kept for **read-only info**
 > (search/read/list) only. The "prefer fast-api when an API tool covers the intent" bias in
-> the design below no longer applies to mutating actions. Carry-over: the mutating API tools
-> (`gmail_send`/`gmail_draft`/`calendar_create_event`) are still registered in the dispatcher —
-> aligning the registry with the policy is pending owner confirmation.
+> the design below no longer applies to mutating actions. Registry aligned 2026-07-02 (owner
+> confirmed): `gmail_send`/`gmail_draft`/`calendar_create_event` deregistered from the CLI and
+> TUI dispatchers; the read-only info tools (`gmail_search/read`, `calendar_list_events`,
+> `drive_search/read`) stay registered. Tool classes remain in `builtins` should the policy change.
 >
 > The original design notes below are kept for historical context.
 

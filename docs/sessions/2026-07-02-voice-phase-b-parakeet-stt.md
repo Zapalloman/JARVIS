@@ -108,10 +108,11 @@ que Silero VAD / Smart Turn (Fase C).
 - **Fase D — streaming** STT→LLM→TTS (última del plan de voz).
 - **Throttle de Smart Turn** (hallazgo de la revisión): decidir DESPUÉS de ver los TIMING del Hub;
   hoy evalúa ~cada 80 ms de silencio (~20-25 ms/eval en CPU).
-- **Alinear el registro de tools con browser-first (pendiente confirmación de Javier):** los
-  mutadores API (`gmail_send`/`gmail_draft`/`calendar_create_event`) siguen registrados en
-  `cli.py` + `tui/app.py` pese a la política. Decidir también el destino de las tools API
-  read-only (¿camino rápido de info o retirarlas?) — cierra de paso KI-24/KI-21.
+- ~~Alinear el registro de tools con browser-first~~ **HECHO (mismo 2026-07-02, Javier
+  confirmó):** mutadores API (`gmail_send`/`gmail_draft`/`calendar_create_event`)
+  **desregistrados** de `cli.py` + `tui/app.py`; las read-only (`gmail_search/read`,
+  `calendar_list_events`, `drive_*`) se quedan como camino rápido de info. Las clases siguen en
+  `builtins` (con sus tests) por si la política cambia. KI-24 aplica ahora solo a la lectura.
 - **Voz final = clonación XTTS-v2** (sample de Javier, a futuro).
 - Pendientes live previos: KI-33 (TTS sample rate), KI-35 (brevedad correo), KI-36 (eco).
 
