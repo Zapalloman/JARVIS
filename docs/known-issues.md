@@ -347,7 +347,14 @@ calendario" → browser; "qué temperatura hace"/"cuánto está el dólar"/"cóm
 aparecieron [[KI-31]] (1er turno 30s = cold-load del detector) y [[KI-32]] (se cuelga tras abrir
 Gmail). **KI-28 NO se cierra hasta que el flujo completo (entrar + leer + responder) funcione sin
 colgarse — depende de arreglar KI-32.**
-**Prioridad:** **Alta — detección resuelta; falta estabilizar el flujo (KI-32) y la latencia fría (KI-31).**
+**Actualización 2026-07-02 (browser-first — limpieza de líneas obsoletas):** las "líneas de fix"
+1-3 de arriba quedaron **obsoletas**: la política vigente (pivote de junio, reafirmada por Javier
+2026-07-02) es **browser-first** — las acciones sobre cuentas del usuario van SIEMPRE por el
+navegador supervisado (BrowserOS) y las APIs de Google quedan solo para lectura de info; además la
+detección semántica ya está shipped (2026-06-18) y KI-32 re-resuelto (2026-06-28, dialecto). Lo
+único pendiente de este KI: **revalidación live en el Hub** del flujo completo por voz (entrar +
+leer + responder) sin colgarse.
+**Prioridad:** **Media — detección y flujo arreglados en código; solo falta la revalidación live.**
 
 ### ~~KI-29 — Chitchat con palabra temporal ("¿cómo estás hoy?") se iba al CLI realtime (~20s)~~ ✅ RESUELTO (2026-06-17)
 **Síntoma (Javier, prueba live 2026-06-17):** "¿cómo estás hoy?" tardó **~20s en responder "bien"**.
@@ -488,7 +495,11 @@ Mismo síntoma; KI-09 es la versión actualizada con root cause concreto (stream
 **Opciones:** añadir extracción de texto para `.docx` (python-docx) y/o PDF (pypdf) al extra `google`; o documentar que solo soporta Docs nativos/texto.
 **Mitigación shipped (2026-05-26):** la nota de `drive_read` para binarios ahora es directiva ("NO resumas ni inventes su contenido — informa al señor que aún no puedes leer este tipo de archivo") + la regla anti-fabricación de [[KI-20]]. Así, ante un PDF/DOCX el modelo informa la limitación en vez de alucinar. La extracción real sigue pendiente.
 **Usabilidad shipped (2026-05-26):** `drive_read` ahora acepta `name` (nombre o fragmento) además de `file_id` — busca y lee la mejor coincidencia en un solo paso. Antes exigía el ID exacto (de `drive_search`), inviable por voz. Reduce el encadenado frágil search→read que Scout malformaba (ver [[KI-22]]).
-**Prioridad:** Media. Relacionado con [[KI-20]] (ambos rompieron el mismo flujo de "resume mi CV").
+**Actualización 2026-07-02 (browser-first):** `drive_read` es lectura de info, así que sigue
+permitido bajo la política browser-first — pero el navegador supervisado también cubre "léeme el
+CV" abriendo el archivo en Drive. La extracción PDF/DOCX por API solo vale la pena si la lectura
+API se mantiene como camino rápido.
+**Prioridad:** Baja (era Media). Decidir junto con [[KI-24]] el destino de las tools API read-only.
 
 ### ~~KI-22 — Error 400 `tool_use_failed` crudo llegaba al usuario~~ ✅ RESUELTO (2026-05-26)
 **Síntoma:** "lee el archivo X" → el TUI mostraba `error: groq-fast chat failed: Error code: 400 - tool call validation failed... 'file_id': expected string, but got object`. Scout (Llama 4 Scout) emitió una tool call malformada (`drive_read` con `file_id` como objeto — una `drive_search` anidada); el `LLMProviderError` resultante no se capturaba en `_run_tool_loop` y el 400 crudo llegaba al usuario.
@@ -498,7 +509,12 @@ Mismo síntoma; KI-09 es la versión actualizada con root cause concreto (stream
 **Síntoma (2026-06-07, verificado en log live):** al pedir "entra a mi correo", el tool-loop intenta primero `gmail_search` (API directa) y falla; el modelo narra "la integración directa con Gmail tiene el token expirado. Voy a intentar por el navegador".
 **Root cause:** el token OAuth de Google (`data/google-token...`) caducó y no se refrescó. Afecta a `gmail_*`, `calendar_*`, `drive_*`.
 **Fix propuesto:** re-ejecutar el flujo de auth de Google para regenerar el token. Revisar si el refresh-token sigue válido o hay que re-consentir.
-**Prioridad:** Media. **Decisión del usuario (2026-06-07): dejar para el final** — primero resolver bien el tooling de navegador. Si el browser queda sólido, varios casos (Gmail incluido) se cubren por navegador.
+**Actualización 2026-07-02 (browser-first):** bajo la política vigente (acciones por navegador
+supervisado; APIs solo lectura de info) este KI queda **casi obsoleto**: el flujo principal de
+correo/calendario ya no depende de la API. Solo importa si se re-usa la lectura API (`gmail_search`
+/`drive_read` para info rápida) — en ese caso basta re-correr `jarvis google-auth`.
+**Prioridad:** Baja (era Media). Cerrar del todo cuando se decida el destino de las tools API
+read-only.
 
 ### KI-25 — Latencia del tool-loop de browser (≈15s por mensaje) 🟡 ABIERTO (Media — es el modelo, no el backend)
 **Síntoma original (2026-06-07):** "entra a mi correo y muéstrame el último mensaje" → rounds de 16/20/30s+ sin terminar. **Confirmado resuelto el cuello de diseño:** tras migrar a BrowserOS-MCP (2026-06-08), abrir/leer un mensaje concreto va en **~15s** y la pestaña abre rápido. Ya NO hay timeouts de 10s adivinando selectores CSS (el snapshot indexado lo elimina).

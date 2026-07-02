@@ -76,6 +76,15 @@ que Silero VAD / Smart Turn (Fase C).
   construcción de VAD/Smart Turn vive en su **propio try/except** — un detector que lance ya no
   resetea silenciosamente el config de mic; (2) `host/main.py::_record_seconds` ya no divide por
   cero con `JARVIS_ENROLL_DURATION < 0.8s` (`max(1, total_chunks // 10)`).
+- **Depuración de docs vs realidad (tercer bloque, pedida por Javier):** al proponer trabajo sobre
+  los KIs abiertos, Javier corrigió: **la política vigente es browser-first** ("todo por el
+  browser, nada por APIs — solo para sacar info, no manejar nada") y varios KIs estaban
+  desactualizados. Aplicado: **roadmap §3g marcado ✅ shipped** (3g.1/3g.2/3g.3 + migración
+  BrowserOS-MCP, mayo-junio — el roadmap no se había marcado) con la nota del pivote; **KI-28**
+  (líneas de fix API→browser obsoletas; queda solo revalidación live, prioridad Alta→Media);
+  **KI-24** (casi obsoleto bajo browser-first, Media→Baja); **KI-21** (extracción PDF/DOCX por API
+  solo si se mantiene la lectura API, Media→Baja). Política guardada en memoria
+  (`project_browser_first_policy`).
 
 ## Decisions taken in this session
 - **Engine en `jarvis_core/stt/` (no en host-client):** ahí viven todos los STT engines y así lo
@@ -99,6 +108,10 @@ que Silero VAD / Smart Turn (Fase C).
 - **Fase D — streaming** STT→LLM→TTS (última del plan de voz).
 - **Throttle de Smart Turn** (hallazgo de la revisión): decidir DESPUÉS de ver los TIMING del Hub;
   hoy evalúa ~cada 80 ms de silencio (~20-25 ms/eval en CPU).
+- **Alinear el registro de tools con browser-first (pendiente confirmación de Javier):** los
+  mutadores API (`gmail_send`/`gmail_draft`/`calendar_create_event`) siguen registrados en
+  `cli.py` + `tui/app.py` pese a la política. Decidir también el destino de las tools API
+  read-only (¿camino rápido de info o retirarlas?) — cierra de paso KI-24/KI-21.
 - **Voz final = clonación XTTS-v2** (sample de Javier, a futuro).
 - Pendientes live previos: KI-33 (TTS sample rate), KI-35 (brevedad correo), KI-36 (eco).
 

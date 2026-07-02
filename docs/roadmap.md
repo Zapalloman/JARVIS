@@ -380,7 +380,24 @@ Registered in CLI + TUI. 12 tests. ⚠️ Scope change requires `jarvis google-a
 
 **Commits:** `2f5e648`, `62a4a6d`, `0e25230`, `32c944c`.
 
-### 3g — Execution modality routing (fast-API / supervised-browser / web) (L)
+### 3g — Execution modality routing (fast-API / supervised-browser / web) (L) ✅ (shipped 2026-05-29 → 2026-06-08)
+
+> **Shipped across four sessions** — 3g.1 modality selector (2026-05-29), 3g.2 supervised
+> browser + persistent profile (2026-06-02, closed KI-07), 3g.3 CDP connection to the real
+> Chrome (2026-06-07, closed KI-23), and the definitive backend: **BrowserOS-MCP migration**
+> (2026-06-08 — structured indexed snapshots, click-by-ref, plus dialect auto-detection after
+> upstream API flips, KI-32). Semantic browser-intent detection (natural phrasings without
+> literal cues) landed with Router v2 sub-phase (a) on 2026-06-18 (KI-28).
+>
+> **Policy pivot (June 2026, restated by owner 2026-07-02):** execution is **browser-first**.
+> Anything that *acts* on the owner's accounts (send, create, manage) goes through the
+> supervised BrowserOS browser; the Google API tools are kept for **read-only info**
+> (search/read/list) only. The "prefer fast-api when an API tool covers the intent" bias in
+> the design below no longer applies to mutating actions. Carry-over: the mutating API tools
+> (`gmail_send`/`gmail_draft`/`calendar_create_event`) are still registered in the dispatcher —
+> aligning the registry with the policy is pending owner confirmation.
+>
+> The original design notes below are kept for historical context.
 
 **Goal (user-driven, 2026-05-26):** the *same* request space, but Jarvis picks *how* it acts based on
 intent + stakes, not just *which model*. Three modalities the user named:
