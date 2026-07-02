@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+import threading
 import wave
 from typing import Any
 
@@ -14,8 +15,15 @@ _log = logging.getLogger(__name__)
 class AudioPlayer:
     """Plays WAV audio bytes through the system speaker.
 
-    ``play`` runs ``sounddevice.play`` (+ ``wait``) in a thread so the
-    event loop is not blocked during playback.
+    ``play`` runs the blocking playback in a thread so the event loop is not
+    blocked. Each playback owns a dedicated ``sounddevice.OutputStream`` that
+    is opened, written, and closed by that same thread — never the module-wide
+    ``sd.play``/``sd.stop`` pair, whose shared global stream corrupts the heap
+    (``free(): invalid pointer`` in ``snd_pcm_close``) when a barge-in calls
+    ``sd.stop()`` from another thread mid-playback (KI-37).
+
+    To interrupt playback, call :meth:`stop`: it signals the playing thread,
+    which exits within one write block (~50 ms) and closes its own stream.
 
     On first use the configured device is validated for output capability.
     Common pitfall: index conventions like ``spdif``/``sysdefault`` advertise
@@ -26,11 +34,21 @@ class AudioPlayer:
 
     def __init__(self, *, device: int | None = None) -> None:
         self._device = _resolve_output_device(device)
+        self._abort: threading.Event | None = None
 
     async def play(self, wav_bytes: bytes) -> None:
         """Decode *wav_bytes* and play synchronously (blocking the coroutine)."""
         samples, rate, n_channels = _decode_wav(wav_bytes)
-        await asyncio.to_thread(_play_blocking, samples, rate, n_channels, self._device)
+        # Fresh event per playback so a stale stop() cannot cancel (or fail to
+        # cancel) a later play.
+        abort = threading.Event()
+        self._abort = abort
+        await asyncio.to_thread(_play_blocking, samples, rate, n_channels, self._device, abort)
+
+    def stop(self) -> None:
+        """Ask the current playback (if any) to stop. Thread-safe, non-blocking."""
+        if self._abort is not None:
+            self._abort.set()
 
 
 # ── helpers ────────────────────────────────────────────────────────────────────
@@ -99,25 +117,46 @@ def _resample_int16(samples: Any, src_rate: int, dst_rate: int) -> Any:
     return np.clip(resampled, -32768, 32767).astype(np.int16)
 
 
-def _play_blocking(pcm: bytes, sample_rate: int, n_channels: int, device: int | None) -> None:
-    """Play raw PCM (int16) synchronously via sounddevice.
+# Seconds of audio per stream.write — also the worst-case latency of stop().
+_WRITE_BLOCK_SECONDS = 0.05
+
+
+def _play_blocking(
+    pcm: bytes,
+    sample_rate: int,
+    n_channels: int,
+    device: int | None,
+    abort: threading.Event | None = None,
+) -> None:
+    """Play raw PCM (int16) synchronously through a dedicated OutputStream.
 
     EdgeTTS emits 24 kHz audio, but the output device often only supports its own
     native rate (e.g. 44.1 kHz on HDMI), so playing at the WAV rate fails with
     PortAudio ``Invalid sample rate [-9997]`` (KI-33). Resample to the device's
     native rate first so playback actually happens.
+
+    The stream is created, written, and closed entirely on this thread; *abort*
+    is checked between write blocks so another thread can end playback without
+    ever touching the stream (KI-37).
     """
     import numpy as np
     import sounddevice as sd
 
-    samples = np.frombuffer(pcm, dtype=np.int16)
-    if n_channels > 1:
-        samples = samples.reshape(-1, n_channels)
+    samples = np.frombuffer(pcm, dtype=np.int16).reshape(-1, max(1, n_channels))
 
     target_rate = _output_samplerate(device)
     if target_rate and target_rate != sample_rate:
         samples = _resample_int16(samples, sample_rate, target_rate)
         sample_rate = target_rate
 
-    sd.play(samples, sample_rate, device=device)
-    sd.wait()
+    block = max(1, int(sample_rate * _WRITE_BLOCK_SECONDS))
+    with sd.OutputStream(
+        samplerate=sample_rate,
+        device=device,
+        channels=samples.shape[1],
+        dtype="int16",
+    ) as stream:
+        for start in range(0, len(samples), block):
+            if abort is not None and abort.is_set():
+                break
+            stream.write(np.ascontiguousarray(samples[start : start + block]))

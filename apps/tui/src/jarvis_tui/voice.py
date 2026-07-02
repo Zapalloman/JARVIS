@@ -13,6 +13,7 @@ and the TUI can show the error without crashing.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import re
 from enum import StrEnum
@@ -343,13 +344,12 @@ class VoiceController:
             pass
         except Exception:
             log.exception("Error while shutting down voice task")
-        # Belt and suspenders: stop any outstanding playback too.
-        try:
-            import sounddevice as sd
-
-            sd.stop()
-        except Exception:
-            pass
+        # Belt and suspenders: stop any outstanding playback too. Signals the
+        # playing thread instead of closing its stream from here — cross-thread
+        # sd.stop() corrupts the heap in snd_pcm_close (KI-37).
+        if self._player is not None:
+            with contextlib.suppress(Exception):
+                self._player.stop()
 
     async def play_response(self, text: str, language: str | None = None) -> None:
         """Synthesise *text* via TTS and play it through the speaker.
@@ -416,15 +416,18 @@ class VoiceController:
         """Cancel any in-flight TTS stream and stop audio playback immediately.
 
         Called by the TUI when a new user transcript arrives mid-response.
+        Playback stops via the player's abort signal (the playing thread closes
+        its own stream); calling sd.stop() from this thread instead races the
+        player thread inside ALSA and aborts the whole process with
+        ``free(): invalid pointer`` (KI-37).
         """
         if self._current_tts_task is not None and not self._current_tts_task.done():
             self._current_tts_task.cancel()
-        try:
-            import sounddevice as sd
-
-            sd.stop()
-        except Exception:
-            log.debug("sounddevice.stop() failed", exc_info=True)
+        if self._player is not None:
+            try:
+                self._player.stop()
+            except Exception:
+                log.debug("player.stop() failed", exc_info=True)
 
     # ── internals ─────────────────────────────────────────────────────────────
 

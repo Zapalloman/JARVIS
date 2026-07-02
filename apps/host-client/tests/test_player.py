@@ -80,7 +80,7 @@ class TestAudioPlayer:
             await player.play(wav)
 
         mock_play.assert_called_once()
-        pcm_arg, rate_arg, n_ch_arg, device_arg = mock_play.call_args[0]
+        pcm_arg, rate_arg, n_ch_arg, device_arg, _abort = mock_play.call_args[0]
         expected = struct.pack("<4h", 0, 1000, -1000, 0)
         assert pcm_arg == expected
         assert rate_arg == 16_000
@@ -134,24 +134,74 @@ class TestResampleAndPlay:
 
     def test_play_blocking_resamples_to_device_rate(self) -> None:
         """EdgeTTS 24 kHz audio must be resampled to the device's 44.1 kHz native
-        rate before sd.play, or PortAudio rejects it with -9997 (KI-33)."""
+        rate before playback, or PortAudio rejects it with -9997 (KI-33)."""
         pcm = struct.pack("<24000h", *([0] * 24_000))
         with (
             patch("jarvis_host.player._output_samplerate", return_value=44_100),
-            patch("sounddevice.play") as mock_sd_play,
-            patch("sounddevice.wait"),
+            patch("sounddevice.OutputStream") as mock_stream_cls,
         ):
             _play_blocking(pcm, 24_000, 1, None)
-        played_samples, played_rate = mock_sd_play.call_args[0][0], mock_sd_play.call_args[0][1]
-        assert played_rate == 44_100
-        assert played_samples.shape[0] == 44_100
+        stream = mock_stream_cls.return_value.__enter__.return_value
+        assert mock_stream_cls.call_args.kwargs["samplerate"] == 44_100
+        written = sum(c.args[0].shape[0] for c in stream.write.call_args_list)
+        assert written == 44_100
 
     def test_play_blocking_no_resample_when_rates_match(self) -> None:
         pcm = struct.pack("<4h", 0, 100, -100, 0)
         with (
             patch("jarvis_host.player._output_samplerate", return_value=24_000),
-            patch("sounddevice.play") as mock_sd_play,
-            patch("sounddevice.wait"),
+            patch("sounddevice.OutputStream") as mock_stream_cls,
         ):
             _play_blocking(pcm, 24_000, 1, None)
-        assert mock_sd_play.call_args[0][1] == 24_000
+        assert mock_stream_cls.call_args.kwargs["samplerate"] == 24_000
+
+
+class TestAbortablePlayback:
+    """Barge-in must stop playback via the abort signal, never a cross-thread
+    sd.stop() on the shared global stream (KI-37: free(): invalid pointer)."""
+
+    def test_abort_set_before_start_writes_nothing(self) -> None:
+        import threading
+
+        pcm = struct.pack("<24000h", *([0] * 24_000))
+        abort = threading.Event()
+        abort.set()
+        with (
+            patch("jarvis_host.player._output_samplerate", return_value=24_000),
+            patch("sounddevice.OutputStream") as mock_stream_cls,
+        ):
+            _play_blocking(pcm, 24_000, 1, None, abort)
+        stream = mock_stream_cls.return_value.__enter__.return_value
+        stream.write.assert_not_called()
+
+    def test_abort_mid_playback_stops_writing(self) -> None:
+        import threading
+
+        pcm = struct.pack("<24000h", *([0] * 24_000))  # 1 s → 20 blocks of 50 ms
+        abort = threading.Event()
+        with (
+            patch("jarvis_host.player._output_samplerate", return_value=24_000),
+            patch("sounddevice.OutputStream") as mock_stream_cls,
+        ):
+            stream = mock_stream_cls.return_value.__enter__.return_value
+
+            # Trip the abort from inside the 3rd write, as a barge-in would.
+            def _write(_data: object) -> None:
+                if stream.write.call_count >= 3:
+                    abort.set()
+
+            stream.write.side_effect = _write
+            _play_blocking(pcm, 24_000, 1, None, abort)
+        assert stream.write.call_count == 3  # far fewer than the 20 full blocks
+
+    async def test_player_stop_sets_abort_of_current_play(self) -> None:
+        player = AudioPlayer()
+        with patch("jarvis_host.player._play_blocking") as mock_play:
+            await player.play(_make_wav([0, 1000, -1000, 0]))
+        abort = mock_play.call_args[0][4]
+        assert not abort.is_set()
+        player.stop()
+        assert abort.is_set()
+
+    def test_stop_without_play_is_noop(self) -> None:
+        AudioPlayer().stop()  # must not raise

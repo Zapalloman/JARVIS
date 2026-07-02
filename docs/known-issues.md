@@ -5,6 +5,8 @@
 > ✅ **KI-32 (Gmail + YouTube por voz, 2026-06-30)**, ✅ **KI-33 (audio suena)**,
 > ✅ **KI-35 (respuesta breve)**, ✅ **KI-34 Fase C.1 (Silero VAD)** — los tres el 2026-07-02.
 > **Esta sesión (2026-07-02):** 🟢 **Silero VAD endpointing** shipped + validado live (`ef3bd97`).
+> 🟡 **KI-37 nuevo** (crash `free(): invalid pointer` al barge-in) → root-caused por coredump + fix
+> shipped (OutputStream por reproducción); pendiente validación live.
 > Observación live: la **primera** petición tras abrir BrowserOS tarda (cold start del AppImage +
 > primer snapshot); después fluye — cae bajo [[KI-25]], no es bug nuevo.
 > **Pivote voz (2026-06-30):** Javier rechazó TODAS las voces de catálogo (Piper/EdgeTTS/Kokoro ES) →
@@ -223,6 +225,25 @@ están rápidos, es el **pipeline de voz** (STT al subir/transcribir + TTS al ge
 - **Métricas objetivo:** tiempo desde fin-de-habla → primer audio de respuesta. Documentar en
   `docs/research/voice-latency.md` (paralelo a `browser-agent-latency.md`).
 **Relación:** combina con KI-30 (TTFT del LLM) para la latencia total por turno.
+
+### KI-37 — Crash `free(): invalid pointer` al hacer barge-in durante el TTS 🟡 FIX SHIPPED (pendiente validación live)
+**Síntoma (Javier, live 2026-07-02):** tras un rato de conversación por voz, el TUI se queda pegado
+mostrando `free(): invalid pointer` en el footer (SIGABRT, proceso muerto).
+**Root cause (confirmado por coredump `coredumpctl info 50311`):** abort dentro de
+`snd_pcm_close` (ALSA) ← PortAudio ← cffi, en un thread worker. El playback usaba el **stream global**
+de sounddevice (`sd.play`/`sd.wait` en un `asyncio.to_thread`) y el barge-in llamaba **`sd.stop()`
+desde otro thread**; cancelar `asyncio.to_thread` no mata al thread, así que dos threads terminaban
+cerrando/usando el mismo stream global → doble `snd_pcm_close` → heap corruption. Los 2 SIGSEGV del
+2026-06-30 (coredumps 77017/83876) encajan con la misma race; el Silero VAD (más sensible → más
+barge-ins) solo la hizo más frecuente.
+**Fix (2026-07-02):** `player.py::_play_blocking` usa un **`sd.OutputStream` dedicado por
+reproducción**, escrito en bloques de 50 ms y chequeando un `threading.Event` de aborto — el stream
+lo abre/escribe/cierra siempre el mismo thread. `AudioPlayer.stop()` solo señala el evento (fresco
+por play, sin resurrecciones). `voice.py::interrupt()`/`shutdown()` ya no llaman `sd.stop()`. Corte
+del barge-in ≤50 ms. Tests: `TestAbortablePlayback` (4). Smoke real: play completo ok; aborto a
+mitad corta en 0.12 s.
+**Prioridad:** Alta (era crash total). Pendiente que Javier converse con barge-ins y confirme que no
+vuelve a morir.
 
 ### KI-36 — Eco acústico: el mic capta el TTS del parlante y Jarvis se repite 🔵 ABIERTO (Media — reportado 2026-06-28)
 **Síntoma (Javier, live 2026-06-28):** "el audio sale de mi parlante de monitor (lo dejé así a
