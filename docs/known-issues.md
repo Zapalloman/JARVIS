@@ -1,18 +1,16 @@
 # Known Issues & Pre-Phase Checklist
 
 > Cosas a verificar/arreglar antes de avanzar a la siguiente fase. Se actualiza cada sesión.
-> Última actualización: 2026-06-30. **Validado live:** ✅ KI-31, ✅ KI-25 opt #1,
-> ✅ **KI-32 (Gmail + YouTube por voz, 2026-06-30)**.
-> **Esta sesión (2026-06-30):** investigación profunda `docs/research/voice-stack-2026.md` (cómo lo
-> hacen los demás: Modal/Pipecat/LiveKit) + 🟢 **STT fix** (Groq `large-v3` completo + `prompt` +
-> `temperature=0` → mata el "texto parecido") + 🟢 **TTS Kokoro local** (neural, reemplaza Piper
-> `davefx` que "no pegaba"). Plan de voz priorizado A→D en la research.
+> Última actualización: 2026-07-02. **Validado live:** ✅ KI-31, ✅ KI-25 opt #1,
+> ✅ **KI-32 (Gmail + YouTube por voz, 2026-06-30)**, ✅ **KI-33 (audio suena)**,
+> ✅ **KI-35 (respuesta breve)**, ✅ **KI-34 Fase C.1 (Silero VAD)** — los tres el 2026-07-02.
+> **Esta sesión (2026-07-02):** 🟢 **Silero VAD endpointing** shipped + validado live (`ef3bd97`).
+> Observación live: la **primera** petición tras abrir BrowserOS tarda (cold start del AppImage +
+> primer snapshot); después fluye — cae bajo [[KI-25]], no es bug nuevo.
 > **Pivote voz (2026-06-30):** Javier rechazó TODAS las voces de catálogo (Piper/EdgeTTS/Kokoro ES) →
 > voz final irá por **clonación XTTS-v2** (opcional, al final). **Usa Jarvis en inglés** (bilingüe):
 > voz EN **bm_daniel** (Kokoro), `JARVIS_STT_LANGUAGE=en`. Acento **chileno ES aparcado**.
-> ✅ **VALIDADO LIVE: inglés + bm_daniel funciona** (tras fix del bug de idioma TTS `b9f2bb6`).
-> **Trabajo activo:** Fase C turn-taking → **Silero VAD (onnxruntime), decidido**. **Pendiente live:**
-> KI-35 (brevedad), KI-33.
+> **Trabajo activo:** Fase C parte 2 (turn-detector semántico) o Fase B (Parakeet local) — por decidir.
 
 ---
 
@@ -124,7 +122,7 @@ tool-loop tras el `browser_snapshot`/`browser_click`, ver si emite respuesta y s
 bandeja — cae bajo [[KI-25]] (latencia del modelo en browser), no es el bug nuevo.
 **Prioridad:** Alta — rompe el flujo principal (correo por voz) justo después de entrar.
 
-### KI-33 — TTS falla con `PortAudioError: Invalid sample rate` 🟡 FIX SHIPPED (pendiente validación live)
+### ~~KI-33 — TTS falla con `PortAudioError: Invalid sample rate`~~ ✅ RESUELTO (validado live 2026-07-02: "el audio está bien arreglado")
 **Síntoma (de `/tmp/jarvis-tui.log`, 2026-06-27):** tras generar la respuesta, la reproducción
 falla 3 veces: `jarvis_tui.voice | TTS/playback failed for sentence` → `sounddevice.PortAudioError:
 Invalid sample rate [PaErrorCode -9997]` (en `player.py:_play_blocking` → `sd.play`). Jarvis
@@ -164,7 +162,9 @@ de Claude Code **no** es offline (manda audio a Anthropic). Plan priorizado A→
    suave y no cerraba con ruido de fondo. RMS queda como fallback automático (sin modelo, error, o
    `JARVIS_VAD_BACKEND=rms`). La línea `TIMING` loguea `endpoint=silero|rms`. Wired en TUI y
    jarvis-host. Smoke real: silencio p≈0.003, ruido blanco p≈0.01-0.2 (el RMS lo habría llamado voz),
-   0.4 ms/chunk CPU. Tests: `test_vad.py` (9) + 4 en `test_loop.py`. Pendiente validación live.
+   0.4 ms/chunk CPU. Tests: `test_vad.py` (9) + 4 en `test_loop.py`. ✅ **Validado live (2026-07-02):**
+   "funcionaron las pruebas bien". Nota: la 1ª petición tras abrir BrowserOS tarda (cold start, →
+   [[KI-25]]); luego todo ok.
 **Pendiente (fases B-D del plan):**
 0. **Instrumentar** (timestamps fin-de-habla→STT→1er-token→1er-audio) para medir el efecto real.
 3b. **Fase C parte 2 — turn-detector semántico (SmartTurn)** sobre el transcript parcial → no cortar
@@ -243,7 +243,7 @@ parlante de monitor supera ×3 → se dispara la captura → el STT transcribe e
 **Prioridad:** Media. Javier lo bajó a "solo informo"; afecta UX con parlante abierto. Mientras: usar
 auriculares lo evita por completo.
 
-### KI-35 — Al "mostrar el correo" el TTS lee TODO el contenido (rompe la persona breve) 🟡 FIX SHIPPED (pendiente validación live)
+### ~~KI-35 — Al "mostrar el correo" el TTS lee TODO el contenido (rompe la persona breve)~~ ✅ RESUELTO (validado live 2026-07-02)
 **Fix (2026-06-28):** endurecido `SUPERVISED_BROWSER_DIRECTIVE` (persona.py) con una regla explícita
 de **respuesta hablada brevísima**: el señor está mirando el navegador, así que el modelo NO debe
 narrar/recitar el contenido de la página (correo, bandeja, documento); la respuesta final es UNA
