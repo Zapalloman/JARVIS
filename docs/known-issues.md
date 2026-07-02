@@ -140,7 +140,7 @@ escuchará aunque ya no crashee. Fijar `JARVIS_SPEAKER_DEVICE` a sus parlantes/a
 (p.ej. `pulse`). El resampleo es correcto sea cual sea el device.
 **Prioridad:** Media — ya no crashea ni mete reintentos; pendiente que Javier confirme que suena.
 
-### KI-34 — STT/TTS lentos + calidad de voz 🟢 FASE A SHIPPED (2026-06-30) — pendiente validación live + fases B-D
+### KI-34 — STT/TTS lentos + calidad de voz 🟢 FASE A + C.1 SHIPPED (2026-07-02) — pendiente validación live + fases B-D
 **Investigación profunda (2026-06-30, `docs/research/voice-stack-2026.md`):** pedido de Javier de ver
 cómo lo hacen otros asistentes (empresas + OSS). **Hallazgo:** la industria convergió en el pipeline
 modular **Parakeet (STT) + Kokoro (TTS) + Silero VAD + turn-detector semántico** (receta Modal: 1 s
@@ -156,10 +156,19 @@ de Claude Code **no** es offline (manda audio a Anthropic). Plan priorizado A→
    `data/tts_models/kokoro/` (gitignored). Voces ES: em_alex (default)/em_santa/ef_dora — **Javier
    elige** (muestras enviadas). Voz por env `JARVIS_KOKORO_VOICE_ES/_EN`. Tests `test_kokoro_tts.py`.
    Prewarm del modelo en arranque. EN default `bm_george` (británico, mayordomo).
+**Shipped Fase C parte 1 (2026-07-02):**
+3a. ✅ **Silero VAD (onnxruntime) para el endpointing:** nuevo `jarvis_host/vad.py` (`SileroVAD`,
+   modelo v5 ONNX ~2.3 MB en `data/vad_models/silero/`, gitignored; ventanas de 512 muestras con
+   buffering desde chunks de 1280). `loop.py::_capture_utterance` cierra el turno por **probabilidad
+   de habla** (default 0.5, env `JARVIS_VAD_SPEECH_THRESHOLD`) en vez del RMS fijo que cortaba voz
+   suave y no cerraba con ruido de fondo. RMS queda como fallback automático (sin modelo, error, o
+   `JARVIS_VAD_BACKEND=rms`). La línea `TIMING` loguea `endpoint=silero|rms`. Wired en TUI y
+   jarvis-host. Smoke real: silencio p≈0.003, ruido blanco p≈0.01-0.2 (el RMS lo habría llamado voz),
+   0.4 ms/chunk CPU. Tests: `test_vad.py` (9) + 4 en `test_loop.py`. Pendiente validación live.
 **Pendiente (fases B-D del plan):**
 0. **Instrumentar** (timestamps fin-de-habla→STT→1er-token→1er-audio) para medir el efecto real.
-3. **Fase C — turn-taking:** Silero VAD + turn-detector semántico (SmartTurn) reemplazando el silencio
-   fijo de 0.8 s → arregla a la vez los cortes de palabra (precisión) y la latencia.
+3b. **Fase C parte 2 — turn-detector semántico (SmartTurn)** sobre el transcript parcial → no cortar
+   a quien piensa en voz alta y poder bajar `JARVIS_SILENCE_SECONDS` con seguridad.
 4. **Fase B — STT local D4-limpio:** **Parakeet-TDT-0.6b-v3 vía sherpa-onnx** (INT8 ~680 MB, ES+EN,
    cabe en 4 GB) → elimina la nube de Groq y la latencia de red.
 5. **Fase D — streaming** STT→LLM→TTS (Kokoro emite en streaming, TTFB bajo).

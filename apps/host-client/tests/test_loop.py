@@ -763,3 +763,60 @@ async def test_inhibit_not_set_does_not_block_trigger() -> None:
 
     # VAD should have fired since inhibit was never set.
     assert received == ["hola"]
+
+
+# ── Silero VAD endpointing (KI-34 Fase C) ─────────────────────────────────────
+
+
+class TestSileroEndpointing:
+    def _make_vad(self, probs: list[float]) -> MagicMock:
+        vad = MagicMock()
+        it = iter(probs)
+        vad.probability = MagicMock(side_effect=lambda _c: next(it, 0.0))
+        vad.reset = MagicMock()
+        return vad
+
+    def test_chunk_is_silent_uses_vad_probability(self) -> None:
+        loop = _make_loop([])
+        loop._vad = self._make_vad([0.9, 0.1])
+        loop._vad_speech_threshold = 0.5
+        # A silent chunk with high speech prob is NOT silent (RMS would say it is)…
+        assert not loop._chunk_is_silent(_silence_chunk())
+        # …and a loud chunk with low speech prob IS silent (e.g. steady noise).
+        assert loop._chunk_is_silent(_loud_chunk())
+
+    def test_vad_error_falls_back_to_rms_permanently(self) -> None:
+        loop = _make_loop([])
+        vad = MagicMock()
+        vad.probability = MagicMock(side_effect=RuntimeError("onnx exploded"))
+        loop._vad = vad
+        # RMS takes over for this chunk and the VAD is disabled for the rest.
+        assert loop._chunk_is_silent(_silence_chunk())
+        assert loop._vad is None
+        assert not loop._chunk_is_silent(_loud_chunk())
+
+    async def test_capture_ends_on_vad_silence_and_resets_per_utterance(self) -> None:
+        # All chunks are loud (RMS would never close the turn); Silero says
+        # speech for 3 chunks then silence — the capture must end via VAD.
+        loop = _make_loop([_loud_chunk()] * 30)
+        vad = self._make_vad([0.9, 0.9, 0.9] + [0.05] * 30)
+        loop._vad = vad
+        loop._vad_speech_threshold = 0.5
+
+        audio = await loop._capture_utterance()
+
+        vad.reset.assert_called_once()
+        # 4 chunks captured: 3 speech + 1 silent (silence_needed = 1).
+        assert len(audio) == 44 + 4 * 1_280 * 2
+
+    async def test_capture_primes_vad_with_prefix_chunks(self) -> None:
+        loop = _make_loop([_loud_chunk()] * 30)
+        vad = self._make_vad([0.9, 0.05, 0.05])
+        loop._vad = vad
+        loop._vad_speech_threshold = 0.5
+
+        await loop._capture_utterance(prefix_chunks=[_loud_chunk()])
+
+        # First probability() call was the prefix chunk (priming), before any
+        # in-loop read.
+        assert vad.probability.call_count >= 2

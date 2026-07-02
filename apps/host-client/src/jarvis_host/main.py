@@ -302,6 +302,17 @@ async def _run_host(
     if ptt:
         ptt_events = _setup_ptt(host_cfg.ptt_key)
 
+    # Endpointing: Silero VAD when configured and available, else RMS (KI-34).
+    vad = None
+    if host_cfg.vad_backend == "silero":
+        from .vad import SileroVAD
+
+        candidate = SileroVAD(host_cfg.vad_model_path)
+        if candidate.is_available:
+            vad = candidate
+        else:
+            log.info("Silero VAD model not found — using RMS endpointing")
+
     voice_loop = VoiceLoop(
         wakeword=wakeword,
         stt=stt,
@@ -315,6 +326,8 @@ async def _run_host(
         max_capture_seconds=host_cfg.max_capture_seconds,
         ptt_events=ptt_events,
         session_id=host_cfg.session_id,
+        vad=vad,
+        vad_speech_threshold=host_cfg.vad_speech_threshold,
     )
 
     # ── ambient mode setup ─────────────────────────────────────────────────────

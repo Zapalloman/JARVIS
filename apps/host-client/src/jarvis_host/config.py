@@ -67,6 +67,29 @@ class HostConfig(BaseSettings):
         validation_alias="JARVIS_MAX_CAPTURE_SECONDS",
         description="Hard limit on utterance capture duration.",
     )
+    vad_backend: str = Field(
+        default="silero",
+        validation_alias="JARVIS_VAD_BACKEND",
+        description=(
+            "Endpointing backend: 'silero' (speech probability, robust to soft "
+            "speech and noise) or 'rms' (fixed energy threshold). Silero falls "
+            "back to RMS automatically if the model is missing."
+        ),
+    )
+    vad_speech_threshold: float = Field(
+        default=0.5,
+        validation_alias="JARVIS_VAD_SPEECH_THRESHOLD",
+        description=(
+            "Silero speech probability below which a chunk counts as silence "
+            "(0.0-1.0). Lower = more sensitive to faint speech (turns take "
+            "longer to close); higher = snappier endpointing."
+        ),
+    )
+    vad_model_path: Path = Field(
+        default=_REPO_ROOT / "data" / "vad_models" / "silero" / "silero_vad.onnx",
+        validation_alias="JARVIS_VAD_MODEL_PATH",
+        description="Path to the Silero VAD ONNX model (~2.3 MB, gitignored).",
+    )
 
     # ── PTT ───────────────────────────────────────────────────────────
     ptt_key: str = Field(

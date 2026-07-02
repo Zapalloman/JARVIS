@@ -27,6 +27,7 @@ from jarvis_core.wakeword.base import WakeWordDetector
 
 from .capture import MicCapture, pcm_to_wav
 from .player import AudioPlayer
+from .vad import SileroVAD
 
 log = logging.getLogger(__name__)
 
@@ -61,6 +62,11 @@ class VoiceLoop:
         player:            Audio player (this phase).
         silence_threshold: RMS below which a chunk counts as silent.
         silence_seconds:   Sustained silence seconds to end an utterance.
+        vad:               Optional Silero VAD; when set, end-of-utterance is
+                           decided by speech probability instead of RMS (which
+                           cuts soft speech and never closes on noisy rooms).
+                           On any VAD error the loop falls back to RMS.
+        vad_speech_threshold: Silero probability below which a chunk is silent.
         max_capture_seconds: Hard cap on utterance length.
         ptt_events:        Queue[str] carrying "press"/"release" tokens for PTT.
         session_id:        Resume a prior memory session; None = create new.
@@ -86,6 +92,8 @@ class VoiceLoop:
         vad_threshold: float = 0.02,
         inhibit_listening: asyncio.Event | None = None,
         stt_language: str | None = "es",
+        vad: SileroVAD | None = None,
+        vad_speech_threshold: float = 0.5,
     ) -> None:
         self._wakeword = wakeword
         self._stt = stt
@@ -104,6 +112,8 @@ class VoiceLoop:
         self._vad_threshold = vad_threshold
         self._inhibit_listening = inhibit_listening
         self._stt_language = stt_language or None
+        self._vad = vad
+        self._vad_speech_threshold = vad_speech_threshold
         self.state = LoopState.LISTENING
         self._wakeword_broken = False
 
@@ -249,6 +259,16 @@ class VoiceLoop:
 
     # ── capture ───────────────────────────────────────────────────────────────
 
+    def _chunk_is_silent(self, chunk: bytes) -> bool:
+        """Endpointing decision for one chunk: Silero probability, RMS fallback."""
+        if self._vad is not None:
+            try:
+                return self._vad.probability(chunk) < self._vad_speech_threshold
+            except Exception:
+                log.exception("Silero VAD failed — falling back to RMS endpointing")
+                self._vad = None
+        return _rms(chunk) < self._silence_threshold
+
     async def _capture_utterance(self, *, prefix_chunks: list[bytes] | None = None) -> bytes:
         """Accumulate audio until VAD silence, PTT release, or max duration."""
         chunks: list[bytes] = list(prefix_chunks) if prefix_chunks else []
@@ -257,6 +277,18 @@ class VoiceLoop:
         silence_needed = int(self._silence_seconds / chunk_dur)
         max_chunks = int(self._max_capture_seconds / chunk_dur)
         silent_streak = 0
+
+        # Fresh utterance: drop VAD state from the previous turn, then prime
+        # the model's context with the trigger audio so the first in-loop
+        # windows see continuous speech, not a cold start.
+        if self._vad is not None:
+            try:
+                self._vad.reset()
+                for c in chunks:
+                    self._vad.probability(c)
+            except Exception:
+                log.exception("Silero VAD failed — falling back to RMS endpointing")
+                self._vad = None
 
         while len(chunks) < max_chunks:
             # PTT-release: check before blocking read so a pre-queued release
@@ -293,7 +325,7 @@ class VoiceLoop:
                 except asyncio.QueueEmpty:
                     pass
 
-            if _rms(chunk) < self._silence_threshold:
+            if self._chunk_is_silent(chunk):
                 silent_streak += 1
                 if silent_streak >= silence_needed:
                     log.debug("VAD silence — ending capture")
@@ -342,11 +374,12 @@ class VoiceLoop:
             return
         stt_secs = time.monotonic() - t_stt
         log.info(
-            "TIMING stt=%.2fs audio=%.2fs (%.1fx realtime) endpoint_wait=%.2fs",
+            "TIMING stt=%.2fs audio=%.2fs (%.1fx realtime) endpoint_wait=%.2fs endpoint=%s",
             stt_secs,
             audio_secs,
             (audio_secs / stt_secs) if stt_secs > 0 else 0.0,
             self._silence_seconds,
+            "silero" if self._vad is not None else "rms",
         )
 
         text = transcription.text.strip()

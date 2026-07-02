@@ -234,12 +234,35 @@ class VoiceController:
             stt_language = host_cfg.stt_language or None
             silence_seconds = host_cfg.silence_seconds
             silence_threshold = host_cfg.silence_threshold
+            vad_backend = host_cfg.vad_backend
+            vad_speech_threshold = host_cfg.vad_speech_threshold
+            vad_model_path: Any = host_cfg.vad_model_path
         except Exception:
             mic_device = None
             speaker_device = None
             stt_language = "es"
             silence_seconds = 0.8
             silence_threshold = 0.01
+            vad_backend = "rms"
+            vad_speech_threshold = 0.5
+            vad_model_path = None
+
+        # Endpointing: Silero VAD (speech probability) closes the turn instead
+        # of the fixed RMS threshold that cuts soft speech (KI-34 Fase C).
+        # Missing model / onnxruntime → RMS, same behaviour as before.
+        vad = None
+        if vad_backend == "silero" and vad_model_path is not None:
+            try:
+                from jarvis_host.vad import SileroVAD
+
+                candidate = SileroVAD(vad_model_path)
+                if candidate.is_available:
+                    vad = candidate
+                    log.info("Endpointing: Silero VAD (threshold %.2f)", vad_speech_threshold)
+                else:
+                    log.info("Endpointing: Silero model not found — using RMS")
+            except Exception as exc:
+                log.warning("Endpointing: Silero VAD unavailable (%s) — using RMS", exc)
 
         # Speak in the language we listen in. When STT is forced (e.g. 'en'),
         # the reply mirrors it, so the TTS voice must match — otherwise the
@@ -273,6 +296,8 @@ class VoiceController:
             stt_language=stt_language,
             silence_seconds=silence_seconds,
             silence_threshold=silence_threshold,
+            vad=vad,
+            vad_speech_threshold=vad_speech_threshold,
         )
 
         # Pre-warm: load Whisper model in background (not needed for Groq).
