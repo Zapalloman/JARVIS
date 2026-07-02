@@ -47,6 +47,9 @@ audio = [
     "openwakeword>=0.6",
     "piper-tts>=0.0.4",
     "speechbrain>=1.0",
+    # Parakeet-TDT STT (Fase B). CPU wheel by default; for CUDA on the Hub see
+    # docs/smoke-test-diary.md (sherpa-onnx publishes separate +cuda wheels).
+    "sherpa-onnx>=1.10",
 ]
 google = [
     "google-api-python-client>=2.100",
@@ -131,6 +134,7 @@ module = [
     "google", "google.*",
     "googleapiclient", "googleapiclient.*",
     "google_auth_oauthlib", "google_auth_oauthlib.*",
+    "sherpa_onnx", "sherpa_onnx.*",
 ]
 ignore_missing_imports = true
 

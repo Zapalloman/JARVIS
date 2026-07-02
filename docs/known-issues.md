@@ -142,7 +142,7 @@ escuchará aunque ya no crashee. Fijar `JARVIS_SPEAKER_DEVICE` a sus parlantes/a
 (p.ej. `pulse`). El resampleo es correcto sea cual sea el device.
 **Prioridad:** Media — ya no crashea ni mete reintentos; pendiente que Javier confirme que suena.
 
-### KI-34 — STT/TTS lentos + calidad de voz 🟢 FASE A SHIPPED (2026-06-30) — pendiente validación live + fases B-D
+### KI-34 — STT/TTS lentos + calidad de voz 🟢 FASES A+B+C SHIPPED (2026-07-02) — pendiente validación live (ST-18/19/20) + fase D
 **Investigación profunda (2026-06-30, `docs/research/voice-stack-2026.md`):** pedido de Javier de ver
 cómo lo hacen otros asistentes (empresas + OSS). **Hallazgo:** la industria convergió en el pipeline
 modular **Parakeet (STT) + Kokoro (TTS) + Silero VAD + turn-detector semántico** (receta Modal: 1 s
@@ -186,9 +186,17 @@ final medido** (no el valor de config) y el tiempo de captura, y los vuelca en e
 `TIMING endpoint=… endpoint_wait=… capture=… stt=… audio=…`. Así en el Hub se ve de un vistazo si Smart
 Turn dispara y cuánto recorta vs el silencio fijo. (Pendiente futuro: extender el timestamp end-to-end
 1er-token/1er-audio, que hoy cae fuera del loop cuando hay `text_sink` en el TUI.)
-**Pendiente (fases B-D del plan):**
-4. **Fase B — STT local D4-limpio:** **Parakeet-TDT-0.6b-v3 vía sherpa-onnx** (INT8 ~680 MB, ES+EN,
-   cabe en 4 GB) → elimina la nube de Groq y la latencia de red.
+**Fase B SHIPPED (2026-07-02, código+tests, pendiente validación en Hub — ST-20):**
+✅ **Parakeet-TDT-0.6b-v3 vía sherpa-onnx** — STT local D4-limpio (INT8 ~640 MB, 25 idiomas incl.
+ES/EN) → elimina la nube de Groq y su latencia de red. Nuevo `core/stt/parakeet.py`
+(`ParakeetSTTEngine` + `make_parakeet_stt`, recognizer inyectable, prewarm off-hot-path). Backend
+`JARVIS_STT_BACKEND=parakeet` con **cadena de fallback parakeet → groq → whisper** (cero regresión
+con el modelo ausente). Config `JARVIS_PARAKEET_MODEL_DIR/_PROVIDER/_NUM_THREADS`. Cableado en
+`voice.py` (TUI) + `main.py` (host). Dep `sherpa-onnx` en el extra `audio` de core. Tests:
+`test_stt_parakeet.py` (15, fake recognizer) + `test_stt_parakeet_integration.py` (Hub-only, valida
+la API real con los `test_wavs/` del tarball). **Modelo (~640 MB, gitignored) a descargar en el
+Hub** (ver `.env.example` / diario ST-20).
+**Pendiente (fase D del plan):**
 5. **Fase D — streaming** STT→LLM→TTS (Kokoro emite en streaming, TTFB bajo).
 **VRAM (4 GB):** plan = Parakeet INT8 en GPU + Kokoro en CPU + embedder [[KI-28]]; LLM remoto → cabe.
 **PIVOTE live (2026-06-30):** Javier **rechazó todas las voces de catálogo** (Piper davefx, EdgeTTS,

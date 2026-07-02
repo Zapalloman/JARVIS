@@ -142,19 +142,32 @@ class VoiceController:
                 "Instala con: cd apps/host-client && uv pip install -e ."
             )
 
-        # Import STT — prefer Groq (cloud, ~300ms) when configured, else local Whisper.
-        stt: Any
+        # Import STT — backend chain: Parakeet (local, offline, Fase B) when
+        # configured and present, then Groq (cloud, ~300ms), then local Whisper.
+        stt: Any = None
         _stt_is_local = False
+        _stt_is_parakeet = False
         try:
             from jarvis_core.config import get_settings as _get_settings
 
             _cfg = _get_settings()
-            if _cfg.stt_backend == "groq" and _cfg.groq_api_key:
+            if _cfg.stt_backend == "parakeet":
+                from jarvis_core.stt.parakeet import make_parakeet_stt
+
+                stt = make_parakeet_stt(
+                    _cfg.resolved_parakeet_model_dir(),
+                    provider=_cfg.parakeet_provider,
+                    num_threads=_cfg.parakeet_num_threads,
+                )
+                if stt is not None:
+                    _stt_is_parakeet = True
+                    log.info("STT: Parakeet-TDT local (sherpa-onnx, %s)", _cfg.parakeet_provider)
+            if stt is None and _cfg.stt_backend in ("groq", "parakeet") and _cfg.groq_api_key:
                 from jarvis_core.stt.groq_engine import GroqSTTEngine
 
                 stt = GroqSTTEngine(api_key=_cfg.groq_api_key)
                 log.info("STT: Groq %s", stt._model)
-            else:
+            if stt is None:
                 from jarvis_core.stt.whisper import WhisperSTTEngine
 
                 stt = WhisperSTTEngine(model_size="small", device="cpu", compute_type="int8")
@@ -315,6 +328,17 @@ class VoiceController:
             self._prewarm_task: asyncio.Task[Any] = asyncio.ensure_future(
                 asyncio.to_thread(stt._get_model)
             )
+        elif _stt_is_parakeet:
+            # Parakeet's int8 encoder is ~620 MB — load it off the hot path so
+            # the first utterance doesn't pay it. On failure the first
+            # transcription retries and surfaces the error.
+            async def _prewarm_parakeet(engine: Any = stt) -> None:
+                try:
+                    await asyncio.to_thread(engine.load)
+                except Exception:
+                    log.exception("Parakeet prewarm failed — first transcription will retry")
+
+            self._prewarm_task = asyncio.ensure_future(_prewarm_parakeet())
 
         # Pre-warm Kokoro (~310 MB model) off the hot path so the first spoken
         # reply isn't delayed by model load.

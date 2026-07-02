@@ -1,1 +1,1 @@
-2026-07-01-voice-phase-c-smart-turn.md
+2026-07-02-voice-phase-b-parakeet-stt.md
