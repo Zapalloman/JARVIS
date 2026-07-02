@@ -687,7 +687,9 @@ mkdir -p ../../data/turn_models && \
    antes** cuando la frase suena completa y **aguanta** las pausas pensativas sin cortar (ST-19).
    Mirar los logs `TIMING …` de `loop.py` para el antes/después de latencia. Tunear
    `JARVIS_VAD_SPEECH_THRESHOLD` / `JARVIS_TURN_COMPLETION_THRESHOLD` / `JARVIS_TURN_EVAL_SECONDS`
-   si hace falta (ver `.env.example`).
+   si hace falta (ver `.env.example`). Desde 2026-07-02 el TUI también loggea
+   `TIMING e2e speech_end→transcript=… transcript→first_token=… first_token→first_audio=…` —
+   con ambas líneas se ve el presupuesto completo fin-de-habla → primer audio por turno.
 
 ### ST-20 — Parakeet-TDT STT local (Fase B) — cómo correrlo en el Hub
 

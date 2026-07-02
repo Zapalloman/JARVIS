@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import io
 import struct
+import time
 import wave
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -943,3 +944,22 @@ async def test_turn_error_falls_back_to_silence_window() -> None:
 
     orch.process_text.assert_called_once()
     assert loop._turn_broken is True
+
+
+async def test_last_speech_end_recorded_for_e2e_probe() -> None:
+    """After a capture, last_speech_end holds a monotonic stamp ≈ capture end
+    minus the measured trailing silence — the anchor the TUI's e2e latency
+    probe (lever #0) reads through the text_sink boundary."""
+    orch = _make_orchestrator()
+    chunks = [_silence_chunk()] + [_loud_chunk()] + [_silence_chunk()] * 25
+    loop = _make_loop(chunks, wake_fires_on=0, orchestrator=orch)
+
+    assert loop.last_speech_end is None  # untouched before the first capture
+    before = time.monotonic()
+    await _drive(loop)
+
+    assert loop.last_speech_end is not None
+    assert loop.last_speech_end <= time.monotonic()
+    # The stamp backdates capture-end by the measured trailing silence, so it
+    # may precede `before` by at most that wait (plus scheduling slack).
+    assert loop.last_speech_end >= before - loop._last_endpoint_wait_s - 0.05

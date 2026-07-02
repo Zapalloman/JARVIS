@@ -184,8 +184,14 @@ gitignored) a descargar en el Hub:** `data/turn_models/smart-turn-v3.onnx` de `p
 corte** (`smart_turn` / `silence_window` / `max_silence` / `ptt_release` / `max_capture`), el **silencio
 final medido** (no el valor de config) y el tiempo de captura, y los vuelca en el log
 `TIMING endpoint=… endpoint_wait=… capture=… stt=… audio=…`. Así en el Hub se ve de un vistazo si Smart
-Turn dispara y cuánto recorta vs el silencio fijo. (Pendiente futuro: extender el timestamp end-to-end
-1er-token/1er-audio, que hoy cae fuera del loop cuando hay `text_sink` en el TUI.)
+Turn dispara y cuánto recorta vs el silencio fijo.
+**Lever #0 end-to-end SHIPPED (2026-07-02):** el tramo que el loop no ve (LLM+TTS del lado TUI vía
+`text_sink`) ahora lo mide `LatencyProbe` en `tui/voice.py`: `loop.py` expone `last_speech_end`
+(fin-de-habla = fin de captura − silencio medido), el watcher del TUI ancla el turno, el stream marca
+el 1er token y `speak_sentences` marca el 1er audio y loggea una sola vez
+`TIMING e2e speech_end→transcript=… transcript→first_token=… first_token→first_audio=…
+speech_end→first_audio=…`. Guard anti-carrera: audio de un turno anterior (barge-in) no estampa el
+nuevo. Tests: 7 en `tui/test_voice.py` + 1 en `test_loop.py`.
 **Fase B SHIPPED (2026-07-02, código+tests, pendiente validación en Hub — ST-20):**
 ✅ **Parakeet-TDT-0.6b-v3 vía sherpa-onnx** — STT local D4-limpio (INT8 ~640 MB, 25 idiomas incl.
 ES/EN) → elimina la nube de Groq y su latencia de red. Nuevo `core/stt/parakeet.py`

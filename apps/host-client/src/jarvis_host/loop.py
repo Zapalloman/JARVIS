@@ -172,6 +172,11 @@ class VoiceLoop:
         self._last_endpoint_reason = ""
         self._last_endpoint_wait_s = 0.0
         self._last_capture_s = 0.0
+        # Monotonic timestamp of the end of user speech for the last captured
+        # utterance (capture end minus the measured trailing silence). Public:
+        # the TUI's end-to-end latency probe (lever #0) anchors on it to span
+        # speech-end → transcript → first LLM token → first TTS audio.
+        self.last_speech_end: float | None = None
 
     # ── main loop ─────────────────────────────────────────────────────────────
 
@@ -445,6 +450,8 @@ class VoiceLoop:
         self._last_endpoint_reason = endpoint_reason
         self._last_endpoint_wait_s = silent_streak * chunk_dur
         self._last_capture_s = time.monotonic() - t_capture_start
+        # Speech actually ended one trailing-silence window before capture did.
+        self.last_speech_end = time.monotonic() - self._last_endpoint_wait_s
 
         raw = b"".join(chunks)
         return pcm_to_wav(raw, self._capture.sample_rate)

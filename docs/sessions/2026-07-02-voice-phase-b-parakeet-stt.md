@@ -1,4 +1,4 @@
-# Session handoff — Voz Fase B: Parakeet-TDT STT local (sherpa-onnx)
+# Session handoff — Voz Fase B: Parakeet-TDT STT local (sherpa-onnx) + lever #0 e2e
 
 ## Date
 2026-07-02
@@ -62,6 +62,20 @@ que Silero VAD / Smart Turn (Fase C).
   - `test_stt_parakeet_integration.py` (2, **Hub-only**) — contra el modelo real: carga con
     `nemo_transducer` y transcribe un WAV de `test_wavs/` del tarball con texto no vacío. Se
     **salta** en el notebook.
+- **Lever #0 end-to-end (SHIPPED, segunda mitad de la sesión):** el tramo LLM+TTS que corre del lado
+  TUI (vía `text_sink`) ahora se mide. `loop.py` expone **`last_speech_end`** (fin de captura −
+  silencio final medido); nueva **`LatencyProbe`** en `tui/voice.py` (reloj inyectable, marcas
+  idempotentes, guard anti-carrera: audio TTS de un turno barged-in no estampa el nuevo turno);
+  `app.py::_voice_watcher` ancla el turno, el `async for chunk` marca el 1er token y
+  `speak_sentences` marca el 1er audio y loggea **una vez** por turno:
+  `TIMING e2e speech_end→transcript=… transcript→first_token=… first_token→first_audio=…
+  speech_end→first_audio=…`. En el Hub, junto con el `TIMING` del loop, queda visible el presupuesto
+  completo de latencia por turno.
+- **Fixes de la revisión (SHIPPED):** (1) `tui/voice.py` ahora pasa `sample_rate`/`chunk_samples`
+  del host-config a `MicCapture` (antes usaba defaults, inconsistente con `main.py`) y la
+  construcción de VAD/Smart Turn vive en su **propio try/except** — un detector que lance ya no
+  resetea silenciosamente el config de mic; (2) `host/main.py::_record_seconds` ya no divide por
+  cero con `JARVIS_ENROLL_DURATION < 0.8s` (`max(1, total_chunks // 10)`).
 
 ## Decisions taken in this session
 - **Engine en `jarvis_core/stt/` (no en host-client):** ahí viven todos los STT engines y así lo
@@ -83,9 +97,8 @@ que Silero VAD / Smart Turn (Fase C).
 - **ST-18/ST-19 en el Hub** (gate de Fase C, sesión anterior): siguen pendientes; conviene validar
   los tres en la misma sesión de Hub.
 - **Fase D — streaming** STT→LLM→TTS (última del plan de voz).
-- **Lever #0 end-to-end:** timestamp fin-de-habla→1er-token→1er-audio del lado TUI.
-- **Hallazgos de la revisión** (arriba): throttle de Smart Turn, MicCapture params en voice.py,
-  nit de enroll. Proponer/decidir con Javier antes de tocar.
+- **Throttle de Smart Turn** (hallazgo de la revisión): decidir DESPUÉS de ver los TIMING del Hub;
+  hoy evalúa ~cada 80 ms de silencio (~20-25 ms/eval en CPU).
 - **Voz final = clonación XTTS-v2** (sample de Javier, a futuro).
 - Pendientes live previos: KI-33 (TTS sample rate), KI-35 (brevedad correo), KI-36 (eco).
 
@@ -95,8 +108,8 @@ que Silero VAD / Smart Turn (Fase C).
    sesión).
 2. Si ST-20 pasa → cambiar `JARVIS_STT_BACKEND=parakeet` en el `.env` del Hub y medir unos días.
 3. **Siguiente código (notebook-viable):** Fase D (streaming) es la única fase de voz restante,
-   pero es medio-alta en riesgo y conviene tener B+C validadas primero. Alternativas: lever #0
-   end-to-end, o los hallazgos de la revisión (throttle Smart Turn).
+   pero es medio-alta en riesgo y conviene tener B+C validadas primero. Alternativa fuera de voz:
+   Fase 3g del roadmap (modalidad de ejecución) — la sub-fase más baja sin terminar.
 
 ## Risks / surprises
 - **Interfaz sherpa-onnx asumida de docs oficiales** (no ejecutada aquí: el notebook no tiene la
@@ -114,8 +127,9 @@ que Silero VAD / Smart Turn (Fase C).
 
 ## Tests / validation status
 - **Unit:** ✅ core **710 pasan** (+15 nuevos, y el fix de Gmail pasa de failed a skip correcto en
-  el notebook), host-client 157, tui 100. ruff check+format limpios en todo lo tocado; mypy limpio
-  en `parakeet.py`, `config.py`, ambos tests nuevos y `main.py` (host).
+  el notebook), host-client **158** (+1 `last_speech_end`), tui **107** (+7 `LatencyProbe`/e2e).
+  ruff check+format limpios en todo lo tocado; mypy limpio en `parakeet.py`, `config.py`, ambos
+  tests nuevos, `main.py` (host) y todo `src/` de host-client.
 - **Integration:** `test_stt_parakeet_integration.py` **se salta** en el notebook (correcto);
   ⏳ corre en el Hub.
 - **Manual smoke:** ⏳ diferido al Hub (ST-20, junto con ST-18/ST-19).

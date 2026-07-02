@@ -514,12 +514,13 @@ async def _record_seconds(capture: MicCapture, duration: float) -> bytes:
 
     chunks: list[bytes] = []
     chunk_dur = capture.chunk_samples / capture.sample_rate
-    total_chunks = int(duration / chunk_dur)
+    total_chunks = max(1, int(duration / chunk_dur))
+    progress_step = max(1, total_chunks // 10)
 
     async with capture:
         for i in range(total_chunks):
             chunks.append(await capture.read_chunk())
-            if (i + 1) % int(total_chunks / 10) == 0:
+            if (i + 1) % progress_step == 0:
                 pct = (i + 1) * 100 // total_chunks
                 print(f"  {pct}%…", end="\r", flush=True)
 

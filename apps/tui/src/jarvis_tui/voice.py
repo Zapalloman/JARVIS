@@ -15,6 +15,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import time
+from collections.abc import Callable
 from enum import StrEnum
 from typing import Any
 
@@ -64,6 +66,60 @@ def strip_for_tts(text: str) -> str:
     return text.strip()
 
 
+class LatencyProbe:
+    """End-to-end voice-latency marks for one turn (KI-34 lever #0).
+
+    Spans the stretch the loop-side ``TIMING`` line can't see when the TUI owns
+    LLM + TTS via ``text_sink``: speech-end (VoiceLoop) → transcript received →
+    first LLM token → first TTS audio. Marks are idempotent within a turn;
+    ``mark_first_audio`` returns the finished summary line exactly once so the
+    caller can log it.
+    """
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._speech_end: float | None = None
+        self._transcript: float | None = None
+        self._first_token: float | None = None
+        self._first_audio: float | None = None
+
+    def start_turn(self, speech_end: float | None) -> None:
+        """Reset all marks for the turn a voice transcript just opened."""
+        self._speech_end = speech_end
+        self._transcript = self._clock()
+        self._first_token = None
+        self._first_audio = None
+
+    def mark_first_token(self) -> None:
+        """Record the first streamed LLM chunk (no-op after the first)."""
+        if self._transcript is not None and self._first_token is None:
+            self._first_token = self._clock()
+
+    def mark_first_audio(self) -> str | None:
+        """Record TTS playback start; return the TIMING summary line once.
+
+        Ignored while no LLM token has been seen this turn — a still-draining
+        TTS stream from a barged-in previous turn could otherwise stamp the new
+        turn before it produced any audio.
+        """
+        if self._first_token is None or self._first_audio is not None:
+            return None
+        self._first_audio = self._clock()
+        return self._summary()
+
+    def _summary(self) -> str:
+        def fmt(start: float | None, end: float | None) -> str:
+            return f"{end - start:.2f}s" if start is not None and end is not None else "—"
+
+        return (
+            "TIMING e2e "
+            f"speech_end→transcript={fmt(self._speech_end, self._transcript)} "
+            f"transcript→first_token={fmt(self._transcript, self._first_token)} "
+            f"first_token→first_audio={fmt(self._first_token, self._first_audio)} "
+            f"speech_end→first_audio={fmt(self._speech_end, self._first_audio)}"
+        )
+
+
 class VoiceState(StrEnum):
     OFF = "off"
     LISTENING = "listening"
@@ -99,6 +155,8 @@ class VoiceController:
         self._inhibit: asyncio.Event = asyncio.Event()
         # Tracks the currently-speaking sentence stream so barge-in can cancel it.
         self._current_tts_task: asyncio.Task[None] | None = None
+        # End-to-end latency marks (lever #0); the TUI drives it per voice turn.
+        self.latency = LatencyProbe()
 
     # ── public API ────────────────────────────────────────────────────────────
 
@@ -119,6 +177,14 @@ class VoiceController:
     @property
     def text_queue(self) -> asyncio.Queue[str]:
         return self._queue
+
+    def begin_latency_turn(self) -> None:
+        """Start the e2e latency probe for the turn a transcript just opened.
+
+        Anchors on the VoiceLoop's speech-end timestamp when available (absent
+        on text-typed turns or if the loop is gone).
+        """
+        self.latency.start_turn(getattr(self._loop_obj, "last_speech_end", None))
 
     async def start(self, *, continuous: bool = False) -> tuple[bool, str]:
         """Initialise all voice components and start the loop.
@@ -244,6 +310,9 @@ class VoiceController:
         turn_completion_threshold = 0.5
         turn_eval_seconds = 0.25
         turn_max_silence_seconds = 3.0
+        sample_rate = 16_000
+        chunk_samples = 1_280
+        host_cfg: Any = None
         try:
             from jarvis_host.config import get_host_config
 
@@ -257,24 +326,8 @@ class VoiceController:
             turn_completion_threshold = host_cfg.turn_completion_threshold
             turn_eval_seconds = host_cfg.turn_eval_seconds
             turn_max_silence_seconds = host_cfg.turn_max_silence_seconds
-            # Silero VAD endpointing (Fase C). Degrades to RMS if the model or
-            # onnxruntime is missing (make_silero_vad returns None).
-            if host_cfg.vad_enabled:
-                from jarvis_host.vad import make_silero_vad
-
-                vad_path = host_cfg.vad_model_path or (
-                    settings.data_dir / "vad_models" / "silero_vad.onnx"
-                )
-                vad = make_silero_vad(vad_path, sample_rate=host_cfg.sample_rate)
-            # Smart Turn v3 semantic endpointing (Fase C paso 2). Degrades to the
-            # silence window if the model or onnxruntime is missing.
-            if host_cfg.turn_detector_enabled:
-                from jarvis_host.turn_detector import make_smart_turn
-
-                turn_path = host_cfg.turn_model_path or (
-                    settings.data_dir / "turn_models" / "smart-turn-v3.onnx"
-                )
-                turn = make_smart_turn(turn_path, sample_rate=host_cfg.sample_rate)
+            sample_rate = host_cfg.sample_rate
+            chunk_samples = host_cfg.chunk_samples
         except Exception:
             mic_device = None
             speaker_device = None
@@ -282,13 +335,41 @@ class VoiceController:
             silence_seconds = 0.8
             silence_threshold = 0.01
 
+        # Endpointing models in their own guard: a failure here (e.g. an
+        # unsupported sample rate raising in a detector constructor) must
+        # degrade to RMS/silence endpointing, not wipe the mic config above.
+        if host_cfg is not None:
+            try:
+                # Silero VAD endpointing (Fase C). Degrades to RMS if the model
+                # or onnxruntime is missing (make_silero_vad returns None).
+                if host_cfg.vad_enabled:
+                    from jarvis_host.vad import make_silero_vad
+
+                    vad_path = host_cfg.vad_model_path or (
+                        settings.data_dir / "vad_models" / "silero_vad.onnx"
+                    )
+                    vad = make_silero_vad(vad_path, sample_rate=host_cfg.sample_rate)
+                # Smart Turn v3 semantic endpointing (Fase C paso 2). Degrades to
+                # the silence window if the model or onnxruntime is missing.
+                if host_cfg.turn_detector_enabled:
+                    from jarvis_host.turn_detector import make_smart_turn
+
+                    turn_path = host_cfg.turn_model_path or (
+                        settings.data_dir / "turn_models" / "smart-turn-v3.onnx"
+                    )
+                    turn = make_smart_turn(turn_path, sample_rate=host_cfg.sample_rate)
+            except Exception:
+                log.exception("Endpointing detectors failed to build — RMS/silence fallback")
+
         # Speak in the language we listen in. When STT is forced (e.g. 'en'),
         # the reply mirrors it, so the TTS voice must match — otherwise the
         # default 'es' voice reads English replies (the KI-34 "wrong voice" bug).
         # When auto-detect (None), fall back to 'es'.
         self._tts_language = stt_language or "es"
 
-        self._capture = MicCapture(device=mic_device)
+        self._capture = MicCapture(
+            device=mic_device, sample_rate=sample_rate, chunk_samples=chunk_samples
+        )
         self._player = AudioPlayer(device=speaker_device)
 
         async def _text_sink(text: str) -> None:
@@ -434,6 +515,9 @@ class VoiceController:
                     continue
                 try:
                     wav = await self._tts.synthesize(cleaned, language=language)
+                    timing = self.latency.mark_first_audio()
+                    if timing:
+                        log.info(timing)
                     await self._player.play(wav)
                 except asyncio.CancelledError:
                     raise
