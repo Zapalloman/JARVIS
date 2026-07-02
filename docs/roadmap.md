@@ -280,6 +280,27 @@ The host PC's mic/speaker tied to the orchestrator. `apps/host-client/` (Python 
 > ✅ Phase 2 complete (2026-05-10). `apps/host-client/` fully wired: voice loop + ambient runner.
 > Deferred (non-blocking): TUI ambient pane, encrypted transcript at rest, Hub PC smoke test (ST-10).
 
+### 2.8 — Voice stack v2: quality + latency (KI-34, plan A→D) — IN PROGRESS
+
+> Added 2026-07-02. Phase 2 shipped a *working* voice loop; live use exposed quality/latency pains
+> (KI-34) → deep research `docs/research/voice-stack-2026.md`. Target pipeline (industry-converged,
+> D4-clean, fits the 1650S): **Parakeet (STT) + Kokoro (TTS) + Silero VAD + semantic turn-detector**,
+> modular — NOT speech-to-speech. Live pivot 2026-06-30: catalog voices rejected → final voice via
+> **XTTS-v2 cloning** (Phase 7, user provides sample); meanwhile **English-first** (bm_daniel,
+> `JARVIS_STT_LANGUAGE=en`), Chilean-Spanish STT parked until Fase B.
+
+- **Fase A — quality stopgap ✅ (2026-06-30):** Groq `whisper-large-v3` + bias prompt + temp 0;
+  Kokoro local TTS (Kokoro→Piper→EdgeTTS chain); TTS speaks the session language (`b9f2bb6`).
+- **Fase C.1 — Silero VAD endpointing ✅ (2026-07-02, validated live):** speech-probability
+  end-of-turn replaces fixed RMS (`ef3bd97`); `TIMING` instrumentation per turn (`b57db70`).
+  Side-quest: KI-37 barge-in heap-corruption crash root-caused + fixed (`8a92aae`).
+- **Fase C.2 — turn-detector (smart-turn v3, ONNX) — NEXT:** short pause (~0.25s) + model decides
+  "complete vs thinking" → close early (saves ~0.5s/turn) or keep waiting; full fallback to C.1.
+- **Fase B — local STT (Parakeet-TDT-0.6b-v3 via sherpa-onnx, INT8, ES+EN):** removes Groq cloud
+  + network latency; D4-clean; re-opens Spanish (Chilean) support.
+- **Fase D — streaming STT→LLM→TTS:** lowest TTFB; Kokoro already streams.
+- **Open:** KI-36 (acoustic echo, mitigate or AEC).
+
 ---
 
 ## Phase 3 — Capabilities (the tools that matter)
@@ -297,10 +318,15 @@ Split into two sub-phases:
 `WebFetchTool` (httpx + trafilatura) and `WebSearchTool` (DuckDuckGo, no API key).
 All external content wrapped in `<untrusted>` (D11). 331 tests green.
 
-#### 3b.2 — Playwright automation (L) ✅ (done 2026-05-12)
+#### 3b.2 — Playwright automation (L) ✅ (done 2026-05-12) → **superseded by BrowserOS-MCP (2026-06-08)**
 5 tools: `BrowserOpenTool` (confirm), `BrowserClickTool` (confirm), `BrowserExtractTool` (safe, `<untrusted>` wrap), `BrowserFillTool` (confirm), `BrowserCloseTool` (safe).
 Process-level singleton session (`session.py`). Chromium headless via `playwright>=1.45`.
 25 tests green; real Chromium smoke: example.com title + extract verified on Hub PC.
+
+> **Superseded (2026-06-08):** Playwright+CDP was replaced by **BrowserOS-MCP** (AppImage en
+> `~/apps`, MCP on :9000, auto-launched if down): indexed `[id]` snapshots + `browser_*` MCP tools,
+> wired as an `extra` MCP in core+TUI. Remaining browser latency is the model reading snapshots
+> ([[KI-25]]), not the backend. See `docs/sessions/` 2026-06-08 handoff.
 
 #### 3b.3 — Speed & cloud routing (M) ✅ (done 2026-05-12)
 `RuleBasedClassifier`: instant keyword routing, zero API call per turn (~3s saved).
@@ -380,7 +406,20 @@ Registered in CLI + TUI. 12 tests. ⚠️ Scope change requires `jarvis google-a
 
 **Commits:** `2f5e648`, `62a4a6d`, `0e25230`, `32c944c`.
 
-### 3g — Execution modality routing (fast-API / supervised-browser / web) (L)
+> **Update (2026-06-17):** the LLM behind the CLI delegation is now **OpenCode Go** ($10/mes flat,
+> endpoint OpenAI-compatible): `minimax-m3` (fast) / `kimi-k2.6` (tools), Groq/Ollama fallback.
+> D4: only Go's PAID models (the `*-Free` Zen tier trains on inputs). The anti-hallucination
+> wrapper + timezone disambiguation remain. See `9f684ad` + [[project_llm_voice_stack]].
+
+### 3g — Execution modality routing (fast-API / supervised-browser / web) (L) ✅ core done (validated live 2026-06-30)
+
+> **Estado (2026-07-02):** shipped y validado live — modality selector (`modality.py`) + detector
+> semántico de intención-browser (5.0a) + supervised browser **headed con BrowserOS** y perfil
+> persistente (`data/browser-profile/`, resuelve KI-07). **KI-32 ✅: Gmail y YouTube por voz
+> funcionan.** Decisiones live: sensitivity=safe con sensitividad oculta del prompt, `tools_primary`
+> en action turns (ver [[project_browser_supervised]]). Restante menor: owner identity
+> (`JARVIS_OWNER_EMAIL`) y narración de pasos v2 (screenshots al HUD). La cobertura de frases
+> naturales de entrada ([[KI-28]]) se cierra con Router v2 (5.0).
 
 **Goal (user-driven, 2026-05-26):** the *same* request space, but Jarvis picks *how* it acts based on
 intent + stakes, not just *which model*. Three modalities the user named:
@@ -467,11 +506,15 @@ A standalone web view (no chat input by default) whose only job is to *look* lik
 
 ### 5.0 — Router v2: hybrid classifier + difficulty→model execution tiers (L)
 
-> **Estado (2026-06-18):** sub-fase **(a) detector semántico de intención-browser SHIPPED**
+> **Estado (2026-07-02):** sub-fase **(a) detector semántico de intención-browser SHIPPED**
 > (resuelve la detección de [[KI-28]]): `router/browser_intent.py` (kNN sobre embeddings, seed
-> en `router/seeds/`), cableado en `modality.py` + `orchestrator`. Pendiente: estabilizar el flujo
-> (KI-32) y la latencia del 1er turno (KI-31, cold-load → warm-up). Sub-fase **(b) execution tiers
-> en los paths de CLI** (`run_opencode`, coding-agent) SIN empezar.
+> en `router/seeds/`), cableado en `modality.py` + `orchestrator`. KI-31 (cold-load) y KI-32
+> (flujo browser) ✅ resueltos y validados live. **Siguiente arranque decidido (2026-06-17):**
+> clasificador semántico general **sembrado con las peticiones reales de Javier** (mata los parches
+> keyword tipo `_CHITCHAT_PATTERNS`); luego sub-fase **(b) execution tiers en los paths de CLI**
+> (`run_opencode`, coding-agent) — SIN empezar. Contexto LLM actual: OpenCode Go ($10/mes flat),
+> ver [[project_llm_voice_stack]]. OJO: Router v2 elige modelo/path; NO baja el TTFT ~2s del
+> gateway de Go.
 
 **Goal:** A fast, reliable request classifier (not a chat LLM) whose only job is to map input →
 category, and a mapping from that category to a *concrete model fixed before execution* — applied
@@ -492,10 +535,10 @@ not just to the chat path (already done via the matrix) but to the **CLI-delegat
     outputs + manual correction; stored under `data/` (gitignored), not the repo.
 - **Execution tiers** in `config/router.yaml` (config, not code):
   ```yaml
-  execution_tiers:
-    light:   {backend: opencode, model: google/gemini-flash}   # trivial/standard
-    heavy:   {backend: opencode, model: moonshotai/kimi-k2}     # hard
-    premium: {backend: claude,   model: claude-sonnet-4-6}      # explicit "do it well"
+  execution_tiers:   # model names as of 2026-07 (OpenCode Go); adjust at implementation time
+    light:   {backend: opencode, model: minimax-m3}      # trivial/standard (fast chat)
+    heavy:   {backend: opencode, model: kimi-k2.6}       # hard / tools (verified tool_calls)
+    premium: {backend: claude,   model: claude-sonnet-5} # explicit "do it well"
   ```
   Difficulty selects the tier; the resolved model is passed into `run_opencode` (currently
   hardcodes no `--model`, `cli_agent.py:151`) and the coding-agent backends (already accept
@@ -583,7 +626,9 @@ Open-ended; refined when we get there. Sketch:
 - Proactive briefings (morning summary, schedule).
 - Preference learning (the user's typical workflows).
 - Multi-profile (if shared with family / friend).
-- Voice cloning for a custom persona voice (Coqui XTTS).
+- Voice cloning for a custom persona voice — **decided 2026-06-30 (KI-34 pivot): XTTS-v2,
+  cross-lingual, from a sample the user will provide**; becomes Jarvis's final voice for EN
+  and (when resumed) ES. Until then: Kokoro bm_daniel.
 - Public docs and `CONTRIBUTING.md` for external forks.
 
 ---
