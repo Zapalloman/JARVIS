@@ -37,6 +37,24 @@ async def test_get_time_with_named_zone() -> None:
     assert "human_local" in out
     assert len(out["human_local"]) == 5  # HH:MM
     assert "human_date" in out
+    assert "human_date_en" in out
+    assert any(
+        m in out["human_date_en"]
+        for m in [
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        ]
+    )
     # date string includes a Spanish month name
     assert any(
         m in out["human_date"]

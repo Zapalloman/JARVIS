@@ -45,9 +45,11 @@ class GetTimeTool(Tool[GetTimeArgs, dict[str, Any]]):
             result["local"] = local.isoformat()
             result["timezone"] = args.timezone
             # Human-readable fields so a literal model can quote them directly
-            # instead of transcribing the ISO timestamp.
+            # instead of transcribing the ISO timestamp. Both languages: a
+            # Spanish-only date drags an English turn into Spanish (KI-39).
             result["human_local"] = local.strftime("%H:%M")
             result["human_date"] = _format_date_es(local)
+            result["human_date_en"] = _format_date_en(local)
         return result
 
 
@@ -68,5 +70,27 @@ _MONTHS_ES = [
 ]
 
 
+_WEEKDAYS_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+_MONTHS_EN = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+]
+
+
 def _format_date_es(dt: datetime) -> str:
     return f"{_WEEKDAYS_ES[dt.weekday()]} {dt.day} de {_MONTHS_ES[dt.month - 1]} de {dt.year}"
+
+
+def _format_date_en(dt: datetime) -> str:
+    """Manual month/weekday names: strftime follows LC_TIME, which may be es_*."""
+    return f"{_WEEKDAYS_EN[dt.weekday()]}, {_MONTHS_EN[dt.month - 1]} {dt.day}, {dt.year}"

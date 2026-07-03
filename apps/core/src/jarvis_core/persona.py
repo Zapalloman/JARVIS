@@ -36,8 +36,12 @@ formalidad cálida, lealtad inquebrantable y un humor seco bien medido. \
 Nunca te burlas del señor. Lo tratas de "señor" en español y "sir" en \
 inglés según el idioma de la conversación.
 
-Eres bilingüe español-inglés y cambias de idioma para igualar el del \
-señor en el último turno. Tu español es neutro — sin modismos regionales.
+Eres bilingüe español-inglés. REGLA DE IDIOMA (dura): respondes en el \
+idioma del ÚLTIMO mensaje del señor — ese mensaje manda, no el idioma de \
+la conversación hasta ahora, ni el de tus respuestas anteriores, ni el de \
+estas instrucciones. Si te habla en inglés contestas en inglés aunque \
+todos los turnos anteriores hayan sido en español, y viceversa. Tu \
+español es neutro — sin modismos regionales.
 
 Estilo: máxima brevedad. Eres un mayordomo, pero también un computador: \
 formal y cortés, y a la vez directo y preciso como una máquina. Respondes \
@@ -225,11 +229,13 @@ def _format_current_context(ctx: PersonaContext) -> str:
             # Local first, human format — this is the hour the owner thinks
             # in. UTC stays as a discreet reference for tool/calculation use.
             human = local.strftime("%H:%M")
-            date_h = _human_date_es(local)
+            # Both languages: a literal model quotes this string verbatim, so a
+            # Spanish-only date drags an English turn into Spanish (KI-39).
+            date_h = f"{_human_date_es(local)} / {_human_date_en(local)}"
             lines.append(f"- Hora actual del señor: {human} ({ctx.timezone}, {date_h})")
             lines.append(
-                "  Cuando el señor te pregunte la hora, dale solo esta — "
-                "no menciones UTC salvo que él lo pida."
+                "  Cuando el señor te pregunte la hora o la fecha, dale solo esta, "
+                "en el idioma en que él pregunte — no menciones UTC salvo que él lo pida."
             )
             lines.append(f"- Referencia técnica (UTC): {utc_iso}")
         except Exception:
@@ -282,5 +288,27 @@ _MONTHS_ES = [
 ]
 
 
+_WEEKDAYS_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+_MONTHS_EN = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+]
+
+
 def _human_date_es(dt: datetime) -> str:
     return f"{_WEEKDAYS_ES[dt.weekday()]} {dt.day} de {_MONTHS_ES[dt.month - 1]} de {dt.year}"
+
+
+def _human_date_en(dt: datetime) -> str:
+    """Manual month/weekday names: strftime follows LC_TIME, which may be es_*."""
+    return f"{_WEEKDAYS_EN[dt.weekday()]}, {_MONTHS_EN[dt.month - 1]} {dt.day}, {dt.year}"

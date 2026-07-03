@@ -101,10 +101,23 @@ def test_includes_local_time_when_zone_provided() -> None:
     assert "America/Santiago" in prompt
     # Santiago is UTC-4 in May (no DST in winter switch yet) — human format
     assert "Hora actual del señor: 08:00" in prompt or "Hora actual del señor: 09:00" in prompt
-    # Human date in Spanish
+    # Human date in BOTH languages — a Spanish-only date drags an English
+    # turn into Spanish (KI-39): the model quotes it verbatim.
     assert "mayo" in prompt
+    assert "May" in prompt
+    assert "jueves" in prompt
+    assert "Thursday" in prompt
     # UTC remains as technical reference
     assert "Referencia técnica (UTC):" in prompt
+
+
+def test_language_rule_anchors_to_last_message() -> None:
+    """The hard language rule (KI-39, chat path): the LAST user message sets
+    the reply language, immune to conversation momentum."""
+    ctx = PersonaContext(now_utc=datetime(2026, 5, 7, 12, 0, tzinfo=UTC))
+    prompt = assemble_system_prompt(ctx)
+    assert "REGLA DE IDIOMA" in prompt
+    assert "ÚLTIMO mensaje" in prompt
 
 
 def test_unknown_zone_is_non_fatal() -> None:
