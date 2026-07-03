@@ -548,7 +548,6 @@ class JarvisApp(App[None]):
             # BrowserOS browser over its local MCP server (Paso 3).
             from jarvis_core.tools.builtins import (
                 AppLaunchTool,
-                CalendarCreateEventTool,
                 CalendarListEventsTool,
                 CodingAgentStatusTool,
                 CodingAgentTool,
@@ -557,10 +556,8 @@ class JarvisApp(App[None]):
                 FileReadTool,
                 FileWriteTool,
                 GetTimeTool,
-                GmailDraftTool,
                 GmailReadTool,
                 GmailSearchTool,
-                GmailSendTool,
                 KnowledgeSearchTool,
                 ListCodingBackendsTool,
                 RecallTool,
@@ -666,8 +663,10 @@ class JarvisApp(App[None]):
             dispatcher.register(CodingAgentTool())
             dispatcher.register(CodingAgentStatusTool())
             dispatcher.register(ListCodingBackendsTool())
-            # Google Calendar (3d.1) — local-access tool, kept in-process (not
-            # delegated to opencode). Surfaces a setup error until google-auth.
+            # Google Calendar (3d.1) — read-only info tool, kept in-process (not
+            # delegated to opencode). Mutations (create events) go through the
+            # supervised browser (browser-first policy, 2026-07). Surfaces a
+            # setup error until google-auth.
             from jarvis_core.integrations.google.calendar import CalendarClient
 
             _cal = CalendarClient(
@@ -675,8 +674,8 @@ class JarvisApp(App[None]):
                 token_path=settings.google_token_path,
             )
             dispatcher.register(CalendarListEventsTool(_cal))
-            dispatcher.register(CalendarCreateEventTool(_cal))
-            # Gmail (3d.2) — local-access tools; email content is untrusted.
+            # Gmail (3d.2) — read-only info tools (search/read); drafting and
+            # sending go through the supervised browser. Content is untrusted.
             from jarvis_core.integrations.google.gmail import GmailClient
 
             _gmail = GmailClient(
@@ -685,8 +684,6 @@ class JarvisApp(App[None]):
             )
             dispatcher.register(GmailSearchTool(_gmail))
             dispatcher.register(GmailReadTool(_gmail))
-            dispatcher.register(GmailDraftTool(_gmail))
-            dispatcher.register(GmailSendTool(_gmail))
             # Drive (3d.3) — read-only; file names/contents are untrusted.
             from jarvis_core.integrations.google.drive import DriveClient
 

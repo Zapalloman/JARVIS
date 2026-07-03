@@ -20,6 +20,7 @@ _N_FFT = 400
 _HOP_LENGTH = 160
 _N_MELS = 80
 _SAMPLING_RATE = 16000
+_CHUNK_SAMPLES = _SAMPLING_RATE * 8  # 8-second Smart Turn v3 window (128000)
 _MEL_FLOOR = 1e-10
 _NORM_VARIANCE_EPS = 1e-7
 
@@ -153,11 +154,10 @@ def compute_whisper_log_mel_features(
         raise ValueError(f"Expected 1-D audio, got shape {audio.shape}")
 
     x = np.asarray(audio, dtype=np.float32)
-    n_samples = _SAMPLING_RATE * 8  # 128000
-    if x.size < n_samples:
-        x = np.pad(x, (0, n_samples - x.size), mode="constant")
-    elif x.size > n_samples:
-        x = x[:n_samples]
+    if x.size < _CHUNK_SAMPLES:
+        x = np.pad(x, (0, _CHUNK_SAMPLES - x.size), mode="constant")
+    elif x.size > _CHUNK_SAMPLES:
+        x = x[:_CHUNK_SAMPLES]
 
     # Zero-mean unit-variance waveform normalization happens BEFORE the
     # spectrogram, mirroring transformers' WhisperFeatureExtractor.__call__.

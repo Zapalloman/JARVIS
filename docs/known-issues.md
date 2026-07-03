@@ -16,7 +16,11 @@
 > **Pivote voz (2026-06-30):** Javier rechazó TODAS las voces de catálogo (Piper/EdgeTTS/Kokoro ES) →
 > voz final irá por **clonación XTTS-v2** (opcional, al final). **Usa Jarvis en inglés** (bilingüe):
 > voz EN **bm_daniel** (Kokoro), `JARVIS_STT_LANGUAGE=en`. Acento **chileno ES aparcado**.
-> **Trabajo activo:** Fase C parte 2 (turn-detector semántico) o Fase B (Parakeet local) — por decidir.
+> ✅ **VALIDADO LIVE (notebook): inglés + bm_daniel funciona** (tras fix del bug de idioma TTS `b9f2bb6`).
+> **Reconciliación 2026-07-03:** las líneas hub y notebook divergieron (dos Fases C paralelas);
+> ganó la **Fase C del hub** (validada live) y del notebook se integraron **Fase B Parakeet**,
+> el probe de latencia e2e y el deregistro de tools mutantes de Google (browser-first).
+> **Trabajo activo:** KI-30 (latencia lookups realtime, prioridad #1) → validación live KI-39 → Fase D.
 
 ---
 
@@ -144,7 +148,7 @@ escuchará aunque ya no crashee. Fijar `JARVIS_SPEAKER_DEVICE` a sus parlantes/a
 (p.ej. `pulse`). El resampleo es correcto sea cual sea el device.
 **Prioridad:** Media — ya no crashea ni mete reintentos; pendiente que Javier confirme que suena.
 
-### KI-34 — STT/TTS lentos + calidad de voz 🟢 FASE A + C.1 SHIPPED (2026-07-02) — pendiente validación live + fases B-D
+### KI-34 — STT/TTS lentos + calidad de voz 🟢 FASES A+B+C SHIPPED (reconciliado 2026-07-03) — pendiente validación live (Parakeet en hub, ST-20) + fase D
 **Investigación profunda (2026-06-30, `docs/research/voice-stack-2026.md`):** pedido de Javier de ver
 cómo lo hacen otros asistentes (empresas + OSS). **Hallazgo:** la industria convergió en el pipeline
 modular **Parakeet (STT) + Kokoro (TTS) + Silero VAD + turn-detector semántico** (receta Modal: 1 s
@@ -160,7 +164,7 @@ de Claude Code **no** es offline (manda audio a Anthropic). Plan priorizado A→
    `data/tts_models/kokoro/` (gitignored). Voces ES: em_alex (default)/em_santa/ef_dora — **Javier
    elige** (muestras enviadas). Voz por env `JARVIS_KOKORO_VOICE_ES/_EN`. Tests `test_kokoro_tts.py`.
    Prewarm del modelo en arranque. EN default `bm_george` (británico, mayordomo).
-**Shipped Fase C parte 1 (2026-07-02):**
+**Shipped Fase C parte 1 (2026-07-02, línea hub — la que ganó la reconciliación):**
 3a. ✅ **Silero VAD (onnxruntime) para el endpointing:** nuevo `jarvis_host/vad.py` (`SileroVAD`,
    modelo v5 ONNX ~2.3 MB en `data/vad_models/silero/`, gitignored; ventanas de 512 muestras con
    buffering desde chunks de 1280). `loop.py::_capture_utterance` cierra el turno por **probabilidad
@@ -188,10 +192,24 @@ de Claude Code **no** es offline (manda audio a Anthropic). Plan priorizado A→
    `JARVIS_SILENCE_SECONDS` (pensar en voz alta no corta). `JARVIS_TURN_DETECTOR=off` lo apaga;
    error/modelo ausente → comportamiento C.1. Probe ~75-80 ms CPU, 1 vez por pausa. Log `TURN p=…`.
    Tests: `test_turn.py` (8) + 4 en `test_loop.py`. Pendiente validación live.
-**Pendiente (fases B-D del plan):**
-0. **Instrumentar** (timestamps fin-de-habla→STT→1er-token→1er-audio) para medir el efecto real.
-4. **Fase B — STT local D4-limpio:** **Parakeet-TDT-0.6b-v3 vía sherpa-onnx** (INT8 ~680 MB, ES+EN,
-   cabe en 4 GB) → elimina la nube de Groq y la latencia de red.
+**Fase B SHIPPED (2026-07-02 línea notebook; integrada al hub en la reconciliación 2026-07-03 —
+pendiente validación en Hub, ST-20):**
+✅ **Parakeet-TDT-0.6b-v3 vía sherpa-onnx** — STT local D4-limpio (INT8 ~640 MB, 25 idiomas incl.
+ES/EN) → elimina la nube de Groq y su latencia de red. Nuevo `core/stt/parakeet.py`
+(`ParakeetSTTEngine` + `make_parakeet_stt`, recognizer inyectable, prewarm off-hot-path). Backend
+`JARVIS_STT_BACKEND=parakeet` con **cadena de fallback parakeet → groq → whisper** (cero regresión
+con el modelo ausente). Config `JARVIS_PARAKEET_MODEL_DIR/_PROVIDER/_NUM_THREADS`. Cableado en
+`voice.py` (TUI) + `main.py` (host). Dep `sherpa-onnx` en el extra `audio` de core. Tests:
+`test_stt_parakeet.py` (15, fake recognizer) + `test_stt_parakeet_integration.py` (Hub-only, valida
+la API real con los `test_wavs/` del tarball). **Modelo (~640 MB, gitignored) a descargar en el
+Hub** (ver `.env.example` / diario ST-20).
+**Lever #0 end-to-end (probe de latencia, línea notebook — porteado al loop del hub en la
+reconciliación 2026-07-03):** `LatencyProbe` en `tui/voice.py` mide el tramo que el loop no ve
+(LLM+TTS vía `text_sink`): `loop.py` expone `last_speech_end`, el watcher del TUI ancla el turno, el
+stream marca el 1er token y `speak_sentences` el 1er audio → una línea
+`TIMING e2e speech_end→transcript=… transcript→first_token=… first_token→first_audio=…
+speech_end→first_audio=…`. Guard anti-carrera: audio de un turno anterior (barge-in) no estampa el nuevo.
+**Pendiente (fase D del plan):**
 5. **Fase D — streaming** STT→LLM→TTS (Kokoro emite en streaming, TTFB bajo).
 **VRAM (4 GB):** plan = Parakeet INT8 en GPU + Kokoro en CPU + embedder [[KI-28]]; LLM remoto → cabe.
 **PIVOTE live (2026-06-30):** Javier **rechazó todas las voces de catálogo** (Piper davefx, EdgeTTS,
@@ -431,7 +449,14 @@ calendario" → browser; "qué temperatura hace"/"cuánto está el dólar"/"cóm
 aparecieron [[KI-31]] (1er turno 30s = cold-load del detector) y [[KI-32]] (se cuelga tras abrir
 Gmail). **KI-28 NO se cierra hasta que el flujo completo (entrar + leer + responder) funcione sin
 colgarse — depende de arreglar KI-32.**
-**Prioridad:** **Alta — detección resuelta; falta estabilizar el flujo (KI-32) y la latencia fría (KI-31).**
+**Actualización 2026-07-02 (browser-first — limpieza de líneas obsoletas):** las "líneas de fix"
+1-3 de arriba quedaron **obsoletas**: la política vigente (pivote de junio, reafirmada por Javier
+2026-07-02) es **browser-first** — las acciones sobre cuentas del usuario van SIEMPRE por el
+navegador supervisado (BrowserOS) y las APIs de Google quedan solo para lectura de info; además la
+detección semántica ya está shipped (2026-06-18) y KI-32 re-resuelto (2026-06-28, dialecto). Lo
+único pendiente de este KI: **revalidación live en el Hub** del flujo completo por voz (entrar +
+leer + responder) sin colgarse.
+**Prioridad:** **Media — detección y flujo arreglados en código; solo falta la revalidación live.**
 
 ### ~~KI-29 — Chitchat con palabra temporal ("¿cómo estás hoy?") se iba al CLI realtime (~20s)~~ ✅ RESUELTO (2026-06-17)
 **Síntoma (Javier, prueba live 2026-06-17):** "¿cómo estás hoy?" tardó **~20s en responder "bien"**.
@@ -581,7 +606,11 @@ Mismo síntoma; KI-09 es la versión actualizada con root cause concreto (stream
 **Opciones:** añadir extracción de texto para `.docx` (python-docx) y/o PDF (pypdf) al extra `google`; o documentar que solo soporta Docs nativos/texto.
 **Mitigación shipped (2026-05-26):** la nota de `drive_read` para binarios ahora es directiva ("NO resumas ni inventes su contenido — informa al señor que aún no puedes leer este tipo de archivo") + la regla anti-fabricación de [[KI-20]]. Así, ante un PDF/DOCX el modelo informa la limitación en vez de alucinar. La extracción real sigue pendiente.
 **Usabilidad shipped (2026-05-26):** `drive_read` ahora acepta `name` (nombre o fragmento) además de `file_id` — busca y lee la mejor coincidencia en un solo paso. Antes exigía el ID exacto (de `drive_search`), inviable por voz. Reduce el encadenado frágil search→read que Scout malformaba (ver [[KI-22]]).
-**Prioridad:** Media. Relacionado con [[KI-20]] (ambos rompieron el mismo flujo de "resume mi CV").
+**Actualización 2026-07-02 (browser-first):** `drive_read` es lectura de info, así que sigue
+permitido bajo la política browser-first — pero el navegador supervisado también cubre "léeme el
+CV" abriendo el archivo en Drive. La extracción PDF/DOCX por API solo vale la pena si la lectura
+API se mantiene como camino rápido.
+**Prioridad:** Baja (era Media). Decidir junto con [[KI-24]] el destino de las tools API read-only.
 
 ### ~~KI-22 — Error 400 `tool_use_failed` crudo llegaba al usuario~~ ✅ RESUELTO (2026-05-26)
 **Síntoma:** "lee el archivo X" → el TUI mostraba `error: groq-fast chat failed: Error code: 400 - tool call validation failed... 'file_id': expected string, but got object`. Scout (Llama 4 Scout) emitió una tool call malformada (`drive_read` con `file_id` como objeto — una `drive_search` anidada); el `LLMProviderError` resultante no se capturaba en `_run_tool_loop` y el 400 crudo llegaba al usuario.
@@ -591,7 +620,12 @@ Mismo síntoma; KI-09 es la versión actualizada con root cause concreto (stream
 **Síntoma (2026-06-07, verificado en log live):** al pedir "entra a mi correo", el tool-loop intenta primero `gmail_search` (API directa) y falla; el modelo narra "la integración directa con Gmail tiene el token expirado. Voy a intentar por el navegador".
 **Root cause:** el token OAuth de Google (`data/google-token...`) caducó y no se refrescó. Afecta a `gmail_*`, `calendar_*`, `drive_*`.
 **Fix propuesto:** re-ejecutar el flujo de auth de Google para regenerar el token. Revisar si el refresh-token sigue válido o hay que re-consentir.
-**Prioridad:** Media. **Decisión del usuario (2026-06-07): dejar para el final** — primero resolver bien el tooling de navegador. Si el browser queda sólido, varios casos (Gmail incluido) se cubren por navegador.
+**Actualización 2026-07-02 (browser-first):** bajo la política vigente (acciones por navegador
+supervisado; APIs solo lectura de info) este KI queda **casi obsoleto**: el flujo principal de
+correo/calendario ya no depende de la API. Solo importa si se re-usa la lectura API (`gmail_search`
+/`drive_read` para info rápida) — en ese caso basta re-correr `jarvis google-auth`.
+**Prioridad:** Baja (era Media). Cerrar del todo cuando se decida el destino de las tools API
+read-only.
 
 ### KI-25 — Latencia del tool-loop de browser (≈15s por mensaje) 🟡 ABIERTO (Media — es el modelo, no el backend)
 **Síntoma original (2026-06-07):** "entra a mi correo y muéstrame el último mensaje" → rounds de 16/20/30s+ sin terminar. **Confirmado resuelto el cuello de diseño:** tras migrar a BrowserOS-MCP (2026-06-08), abrir/leer un mensaje concreto va en **~15s** y la pestaña abre rápido. Ya NO hay timeouts de 10s adivinando selectores CSS (el snapshot indexado lo elimina).

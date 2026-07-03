@@ -64,7 +64,6 @@ from jarvis_core.tools.builtins import (
     BrowserFillTool,
     BrowserOpenTool,
     BrowserSnapshotTool,
-    CalendarCreateEventTool,
     CalendarListEventsTool,
     CodeRunTool,
     CodingAgentStatusTool,
@@ -74,10 +73,8 @@ from jarvis_core.tools.builtins import (
     FileReadTool,
     FileWriteTool,
     GetTimeTool,
-    GmailDraftTool,
     GmailReadTool,
     GmailSearchTool,
-    GmailSendTool,
     KnowledgeSearchTool,
     ListCodingBackendsTool,
     RecallTool,
@@ -194,8 +191,9 @@ def _build_dispatcher(confirm_provider: ConfirmationProvider | None) -> ToolDisp
     d.register(CodingAgentTool())
     d.register(CodingAgentStatusTool())
     d.register(ListCodingBackendsTool())
-    # Google Calendar (3d.1). Always registered; if the user hasn't run
-    # `jarvis google-auth` the tools surface a clear setup error at call time.
+    # Google Calendar (3d.1) — read-only info; mutations (create events) go
+    # through the supervised browser (browser-first policy, 2026-07). If the
+    # user hasn't run `jarvis google-auth` this surfaces a setup error at call time.
     from jarvis_core.integrations.google.calendar import CalendarClient
 
     cal = CalendarClient(
@@ -203,8 +201,8 @@ def _build_dispatcher(confirm_provider: ConfirmationProvider | None) -> ToolDisp
         token_path=settings.google_token_path,
     )
     d.register(CalendarListEventsTool(cal))
-    d.register(CalendarCreateEventTool(cal))
-    # Gmail (3d.2). Same OAuth foundation; email bodies are untrusted content.
+    # Gmail (3d.2) — read-only info (search/read); drafting/sending go through
+    # the supervised browser. Email bodies are untrusted content.
     from jarvis_core.integrations.google.gmail import GmailClient
 
     gmail = GmailClient(
@@ -213,8 +211,6 @@ def _build_dispatcher(confirm_provider: ConfirmationProvider | None) -> ToolDisp
     )
     d.register(GmailSearchTool(gmail))
     d.register(GmailReadTool(gmail))
-    d.register(GmailDraftTool(gmail))
-    d.register(GmailSendTool(gmail))
     # Drive (3d.3). Read-only; file names/contents are untrusted content.
     from jarvis_core.integrations.google.drive import DriveClient
 

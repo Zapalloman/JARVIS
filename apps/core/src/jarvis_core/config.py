@@ -150,7 +150,11 @@ class Settings(BaseSettings):
     stt_backend: str = Field(
         default="whisper",
         validation_alias="JARVIS_STT_BACKEND",
-        description="STT backend: 'whisper' (local faster-whisper) or 'groq' (Groq API).",
+        description=(
+            "STT backend: 'whisper' (local faster-whisper), 'groq' (Groq API) or "
+            "'parakeet' (local Parakeet-TDT via sherpa-onnx — offline, D4-clean). "
+            "'parakeet' falls back to groq/whisper when the model is missing."
+        ),
     )
     stt_model_size: str = Field(
         default="small",
@@ -166,6 +170,28 @@ class Settings(BaseSettings):
         default="int8_float16",
         validation_alias="JARVIS_STT_COMPUTE_TYPE",
         description="CTranslate2 compute type. Use int8 for CPU-only.",
+    )
+    parakeet_model_dir: Path | None = Field(
+        default=None,
+        validation_alias="JARVIS_PARAKEET_MODEL_DIR",
+        description=(
+            "Directory with the sherpa-onnx Parakeet-TDT model files (encoder/"
+            "decoder/joiner .onnx + tokens.txt). None = "
+            "<data_dir>/stt_models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8."
+        ),
+    )
+    parakeet_provider: str = Field(
+        default="cpu",
+        validation_alias="JARVIS_PARAKEET_PROVIDER",
+        description=(
+            "onnxruntime execution provider for Parakeet: 'cpu' or 'cuda' "
+            "(cuda requires the CUDA build of sherpa-onnx)."
+        ),
+    )
+    parakeet_num_threads: int = Field(
+        default=2,
+        validation_alias="JARVIS_PARAKEET_NUM_THREADS",
+        description="CPU threads for sherpa-onnx inference (ignored on cuda).",
     )
 
     # ── OS tools ──────────────────────────────────────────────────
@@ -216,6 +242,12 @@ class Settings(BaseSettings):
         if self.database_url:
             return self.database_url
         return f"sqlite+aiosqlite:///{(self.data_dir / 'jarvis.db').as_posix()}"
+
+    def resolved_parakeet_model_dir(self) -> Path:
+        """Default to the int8 sherpa-onnx export under data_dir if not set."""
+        if self.parakeet_model_dir:
+            return self.parakeet_model_dir
+        return self.data_dir / "stt_models" / "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 
     def resolved_lancedb_path(self) -> Path:
         """Default to data_dir/lancedb if not set."""

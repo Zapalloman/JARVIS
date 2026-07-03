@@ -421,6 +421,17 @@ Registered in CLI + TUI. 12 tests. ⚠️ Scope change requires `jarvis google-a
 > en action turns (ver [[project_browser_supervised]]). Restante menor: owner identity
 > (`JARVIS_OWNER_EMAIL`) y narración de pasos v2 (screenshots al HUD). La cobertura de frases
 > naturales de entrada ([[KI-28]]) se cierra con Router v2 (5.0).
+>
+> **Policy pivot (June 2026, restated by owner 2026-07-02):** execution is **browser-first**.
+> Anything that *acts* on the owner's accounts (send, create, manage) goes through the
+> supervised BrowserOS browser; the Google API tools are kept for **read-only info**
+> (search/read/list) only. The "prefer fast-api when an API tool covers the intent" bias in
+> the design below no longer applies to mutating actions. Registry aligned 2026-07-02 (owner
+> confirmed): `gmail_send`/`gmail_draft`/`calendar_create_event` deregistered from the CLI and
+> TUI dispatchers; the read-only info tools (`gmail_search/read`, `calendar_list_events`,
+> `drive_search/read`) stay registered. Tool classes remain in `builtins` should the policy change.
+>
+> The original design notes below are kept for historical context.
 
 **Goal (user-driven, 2026-05-26):** the *same* request space, but Jarvis picks *how* it acts based on
 intent + stakes, not just *which model*. Three modalities the user named:
