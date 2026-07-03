@@ -33,8 +33,8 @@ Handoff completo: `docs/sessions/2026-07-03-reconciliacion-parakeet.md` (= `late
 2. **STT flipeado a `parakeet` en el `.env` del hub (2026-07-03)** — validar por voz real;
    si algo raro, revertir a `groq` (una línea). Groq queda de fallback automático.
 3. **Validación live KI-39** (Javier, en inglés) + vigilar WARN `mismatch` y descartes
-   falsos del gate. **+ ahora también:** decidir si flipear `JARVIS_STT_BACKEND=parakeet`
-   en el `.env` del hub para probar STT local live (elimina Groq del hot path).
+   falsos del gate. (Con Parakeet activo, la causa-STT de KI-39 muere de raíz; la
+   causa-realtime se valida igual.)
 4. ✅ ~~Decisión de deps~~ RESUELTO (`9e291c5`): `sherpa-onnx`+`-core` declarados per-app
    en tui/host (patrón existente) — `uv sync` ya no rompe Parakeet. Nota: el extra `audio`
    de core sigue ininstalable en cp312 (`openwakeword`→`tflite-runtime` cp311-only) →
@@ -60,9 +60,9 @@ Handoff completo: `docs/sessions/2026-07-03-reconciliacion-parakeet.md` (= `late
 ## How to resume
 ```bash
 cd /home/javier/coding/jarvis && cat docs/sessions/latest.md   # handoff completo
-# Tests: core 721 ✅ · host 161 ✅ · tui 111 ✅
+# Tests: core 728 ✅ · host 161 ✅ · tui 111 ✅
 grep -E "mismatch|TIMING (opencode|realtime|e2e)|descartada" /tmp/jarvis-tui.log  # datos live
-# Prioridad: KI-30 con TIMING → KI-39 live + ¿flip a parakeet? → deps audio cp312 → Fase D.
+# Prioridad: validar Parakeet+ack por voz live → KI-30 con TIMING → C.2 → Fase D.
 ```
 
 ---
