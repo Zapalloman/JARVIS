@@ -327,16 +327,23 @@ def test_ws_stream_invalid_json_returns_error(stt_client: TestClient) -> None:
 # ── GroqSTTEngine accuracy knobs (fix for "texto parecido") ───────────────────
 
 
-def _make_groq_engine(monkeypatch: pytest.MonkeyPatch, **kwargs: Any) -> Any:
-    """Build a GroqSTTEngine with a mocked AsyncGroq client; return (engine, captured)."""
+def _make_groq_engine(
+    monkeypatch: pytest.MonkeyPatch,
+    response: dict[str, Any] | None = None,
+    **kwargs: Any,
+) -> Any:
+    """Build a GroqSTTEngine with a mocked AsyncGroq client; return (engine, captured).
+
+    The mocked API returns `response` as a raw dict — that is what groq SDK 1.x
+    hands back for verbose_json.
+    """
     from jarvis_core.stt.groq_engine import GroqSTTEngine
 
     captured: dict[str, Any] = {}
+    resp = response if response is not None else {"text": "hola jarvis"}
 
     async def _create(**call_kwargs: Any) -> Any:
         captured.update(call_kwargs)
-        resp = MagicMock()
-        resp.text = "hola jarvis"
         return resp
 
     fake_client = MagicMock()
@@ -361,6 +368,7 @@ async def test_groq_defaults_to_full_large_v3_with_prompt_and_temp0(
 
     assert captured["model"] == "whisper-large-v3"  # NOT -turbo
     assert captured["temperature"] == 0
+    assert captured["response_format"] == "verbose_json"
     assert "Jarvis" in captured["prompt"]
     assert captured["language"] == "es"
     assert result.text == "hola jarvis"
@@ -386,3 +394,141 @@ async def test_groq_empty_prompt_env_disables_prompt(monkeypatch: pytest.MonkeyP
     await engine.transcribe(b"wav")
 
     assert "prompt" not in captured
+
+
+# ── GroqSTTEngine language handling (KI-39: EN→ES translation bug) ────────────
+
+
+@pytest.mark.asyncio
+async def test_groq_forced_language_uses_monolingual_prompt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A bilingual prompt biases Whisper to translate; forced 'en' must get an
+    English-only prompt (no Spanish words in it)."""
+    monkeypatch.delenv("JARVIS_GROQ_STT_PROMPT", raising=False)
+    engine, captured = _make_groq_engine(monkeypatch)
+
+    await engine.transcribe(b"wav", language="en")
+
+    assert "Jarvis" in captured["prompt"]
+    assert "Español" not in captured["prompt"]
+    assert "Conversación" not in captured["prompt"]
+
+
+@pytest.mark.asyncio
+async def test_groq_autodetect_keeps_bilingual_prompt(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("JARVIS_GROQ_STT_PROMPT", raising=False)
+    engine, captured = _make_groq_engine(monkeypatch)
+
+    await engine.transcribe(b"wav")  # language=None → auto-detect
+
+    assert "Español" in captured["prompt"]
+    assert "English" in captured["prompt"]
+
+
+@pytest.mark.asyncio
+async def test_groq_unknown_forced_language_sends_no_prompt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("JARVIS_GROQ_STT_PROMPT", raising=False)
+    engine, captured = _make_groq_engine(monkeypatch)
+
+    await engine.transcribe(b"wav", language="ja")
+
+    assert "prompt" not in captured
+
+
+@pytest.mark.asyncio
+async def test_groq_env_prompt_wins_over_language_selection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("JARVIS_GROQ_STT_PROMPT", "custom bias")
+    engine, captured = _make_groq_engine(monkeypatch)
+
+    await engine.transcribe(b"wav", language="en")
+
+    assert captured["prompt"] == "custom bias"
+
+
+@pytest.mark.asyncio
+async def test_groq_parses_verbose_json_segments_and_confidence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """verbose_json dict → real segments with no_speech_prob/avg_logprob so the
+    host hallucination gate stops being a no-op with the groq backend."""
+    response = {
+        "text": " Hello Jarvis ",
+        "language": "English",
+        "duration": 2.5,
+        "segments": [
+            {
+                "text": " Hello Jarvis",
+                "start": 0.0,
+                "end": 1.2,
+                "no_speech_prob": 0.03,
+                "avg_logprob": -0.21,
+            },
+            {
+                "text": " how are you",
+                "start": 1.2,
+                "end": 2.5,
+                "no_speech_prob": 0.7,
+                "avg_logprob": -1.4,
+            },
+        ],
+    }
+    engine, _ = _make_groq_engine(monkeypatch, response=response)
+
+    result = await engine.transcribe(b"wav", language="en")
+
+    assert result.text == "Hello Jarvis"
+    assert result.language == "en"
+    assert result.duration == 2.5
+    assert len(result.segments) == 2
+    assert result.segments[0].no_speech_prob == 0.03
+    assert result.segments[0].avg_logprob == -0.21
+    assert result.segments[1].no_speech_prob == 0.7
+    assert result.segments[1].end == 2.5
+
+
+@pytest.mark.asyncio
+async def test_groq_warns_on_language_mismatch(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Forced 'en' but Whisper answered in Spanish → WARN (KI-39 instrumentation)
+    and the reported language stays the forced one (drives the TTS voice)."""
+    response = {"text": "hola jarvis", "language": "Spanish", "duration": 1.0}
+    engine, _ = _make_groq_engine(monkeypatch, response=response)
+
+    with caplog.at_level("WARNING", logger="jarvis_core.stt.groq_engine"):
+        result = await engine.transcribe(b"wav", language="en")
+
+    assert result.language == "en"  # forced wins for routing/TTS
+    assert any("KI-39" in rec.getMessage() for rec in caplog.records)
+
+
+@pytest.mark.asyncio
+async def test_groq_autodetect_reports_detected_language(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    response = {"text": "hello", "language": "english", "duration": 0.8}
+    engine, _ = _make_groq_engine(monkeypatch, response=response)
+
+    result = await engine.transcribe(b"wav")
+
+    assert result.language == "en"
+
+
+@pytest.mark.asyncio
+async def test_groq_no_segments_falls_back_to_single_segment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    response = {"text": "hola", "language": "Spanish", "duration": 0.5}
+    engine, _ = _make_groq_engine(monkeypatch, response=response)
+
+    result = await engine.transcribe(b"wav", language="es")
+
+    assert len(result.segments) == 1
+    assert result.segments[0].text == "hola"
+    assert result.segments[0].no_speech_prob is None

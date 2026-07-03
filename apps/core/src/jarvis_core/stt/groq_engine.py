@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import logging
 import os
+from typing import Any
 
 from .base import STTEngine, Transcription, TranscriptionSegment
 
@@ -15,10 +16,47 @@ log = logging.getLogger(__name__)
 # difference is marginal, so accuracy wins. Override with JARVIS_GROQ_STT_MODEL.
 _DEFAULT_MODEL = "whisper-large-v3"
 
-# Biasing prompt: nudges Whisper toward our vocabulary (the assistant's name,
-# bilingual ES/EN) which materially reduces errors on names/short utterances.
-# Whisper only reads the *style/vocabulary* of this text, not instructions.
+# Biasing prompts (KI-39): Whisper reads the *style/vocabulary* of the prompt,
+# not instructions — and crucially the prompt's LANGUAGE biases the output
+# language. A bilingual ES/EN prompt was pushing large-v3 to emit Spanish even
+# with language="en" (English speech came back translated). So: when the caller
+# forces a language, bias with a prompt written entirely in that language; the
+# bilingual prompt is only for auto-detect. JARVIS_GROQ_STT_PROMPT overrides all.
+_MONOLINGUAL_PROMPTS: dict[str, str] = {
+    "en": "Conversation with Jarvis, a personal assistant.",
+    "es": "Conversación con Jarvis, un asistente personal.",
+}
 _DEFAULT_PROMPT = "Conversación con Jarvis, un asistente personal. Español y English."
+
+# verbose_json reports the detected language as a full English name
+# ("english"), not an ISO code. Map the ones we route on; anything else is
+# passed through lowercased.
+_LANG_NAME_TO_CODE: dict[str, str] = {
+    "english": "en",
+    "spanish": "es",
+    "portuguese": "pt",
+    "french": "fr",
+    "german": "de",
+    "italian": "it",
+}
+
+
+def _field(obj: Any, key: str) -> Any:
+    """Read `key` from a dict or an attribute — verbose_json responses come
+    back as raw dicts in groq SDK 1.x, but typed objects elsewhere."""
+    if isinstance(obj, dict):
+        return obj.get(key)
+    return getattr(obj, key, None)
+
+
+def _normalize_language(raw: Any) -> str | None:
+    """'English' / 'en' → 'en'; unknown names pass through lowercased."""
+    if not raw or not isinstance(raw, str):
+        return None
+    name: str = raw.strip().lower()
+    if len(name) == 2:
+        return name
+    return _LANG_NAME_TO_CODE.get(name, name)
 
 
 class GroqSTTEngine(STTEngine):
@@ -31,6 +69,12 @@ class GroqSTTEngine(STTEngine):
     Accuracy knobs (fix for "texto parecido"): full ``large-v3`` instead of
     ``-turbo``, a vocabulary-biasing ``prompt``, and ``temperature=0`` to stop
     the decoder from inventing words. Model/prompt overridable via env.
+
+    KI-39 knobs: the biasing prompt is monolingual when ``language`` is forced
+    (a bilingual prompt biases Whisper to translate), and ``verbose_json``
+    exposes the model's detected language (WARN on mismatch) plus per-segment
+    ``no_speech_prob``/``avg_logprob`` so the host's hallucination gate works
+    with this engine too.
     """
 
     def __init__(
@@ -41,12 +85,12 @@ class GroqSTTEngine(STTEngine):
     ) -> None:
         self._api_key = api_key
         self._model = model or os.getenv("JARVIS_GROQ_STT_MODEL") or _DEFAULT_MODEL
-        # Allow disabling the prompt with an explicit empty env value.
+        # Explicit prompt (arg or env, empty string = disabled) always wins;
+        # None = pick per-call based on the forced language.
         if prompt is not None:
-            self._prompt = prompt
+            self._prompt_override: str | None = prompt
         else:
-            env_prompt = os.getenv("JARVIS_GROQ_STT_PROMPT")
-            self._prompt = env_prompt if env_prompt is not None else _DEFAULT_PROMPT
+            self._prompt_override = os.getenv("JARVIS_GROQ_STT_PROMPT")
         self._client: object | None = None
 
     def _get_client(self) -> object:
@@ -55,6 +99,15 @@ class GroqSTTEngine(STTEngine):
 
             self._client = AsyncGroq(api_key=self._api_key)
         return self._client
+
+    def _prompt_for(self, language: str | None) -> str:
+        if self._prompt_override is not None:
+            return self._prompt_override
+        if language:
+            # Unknown forced language → no prompt: biasing in the wrong
+            # language is worse than no bias at all.
+            return _MONOLINGUAL_PROMPTS.get(language.lower(), "")
+        return _DEFAULT_PROMPT
 
     async def transcribe(self, audio: bytes, language: str | None = None) -> Transcription:
         from groq import AsyncGroq
@@ -66,27 +119,67 @@ class GroqSTTEngine(STTEngine):
             "file": ("audio.wav", io.BytesIO(audio), "audio/wav"),
             # temperature=0: deterministic decoding, no "creative" guesses.
             "temperature": 0,
-            # Use plain "json" — verbose_json returns a raw dict in groq SDK 1.x
-            # and the typed TranscriptionVerbose is not reliably populated.
+            # verbose_json: detected language + per-segment confidence
+            # (no_speech_prob / avg_logprob) for the hallucination gate.
+            # Comes back as a raw dict in groq SDK 1.x — parsed defensively.
+            "response_format": "verbose_json",
         }
         if language:
             kwargs["language"] = language
-        if self._prompt:
-            kwargs["prompt"] = self._prompt
+        prompt = self._prompt_for(language)
+        if prompt:
+            kwargs["prompt"] = prompt
 
         resp = await client.audio.transcriptions.create(**kwargs)
 
-        # SDK 1.x returns a Transcription object with just .text for json format.
-        # Handle both object and dict defensively.
-        if isinstance(resp, dict):
-            text = str(resp.get("text", "")).strip()
-        else:
-            text = str(getattr(resp, "text", "") or "").strip()
+        text = str(_field(resp, "text") or "").strip()
+        detected = _normalize_language(_field(resp, "language"))
+        try:
+            duration = float(_field(resp, "duration") or 0.0)
+        except (TypeError, ValueError):
+            duration = 0.0
 
-        detected_lang = language or "es"
-        segments = [TranscriptionSegment(text=text, start=0.0, end=0.0, language=detected_lang)]
+        # When the caller forces a language, keep reporting it (downstream
+        # picks the TTS voice from this) — the detected value is
+        # instrumentation for KI-39, not routing.
+        lang = language or detected or "es"
+        if language and detected and detected != language.lower():
+            log.warning(
+                "STT language mismatch (KI-39): forced=%r but Whisper detected=%r text=%r",
+                language,
+                detected,
+                text[:60],
+            )
 
-        return Transcription(text=text, segments=segments, language=detected_lang, duration=0.0)
+        segments = []
+        for raw_seg in _field(resp, "segments") or []:
+            seg_text = str(_field(raw_seg, "text") or "").strip()
+            try:
+                start = float(_field(raw_seg, "start") or 0.0)
+                end = float(_field(raw_seg, "end") or 0.0)
+            except (TypeError, ValueError):
+                start = end = 0.0
+
+            def _prob(value: Any) -> float | None:
+                try:
+                    return None if value is None else float(value)
+                except (TypeError, ValueError):
+                    return None
+
+            segments.append(
+                TranscriptionSegment(
+                    text=seg_text,
+                    start=start,
+                    end=end,
+                    language=lang,
+                    no_speech_prob=_prob(_field(raw_seg, "no_speech_prob")),
+                    avg_logprob=_prob(_field(raw_seg, "avg_logprob")),
+                )
+            )
+        if not segments:
+            segments = [TranscriptionSegment(text=text, start=0.0, end=duration, language=lang)]
+
+        return Transcription(text=text, segments=segments, language=lang, duration=duration)
 
     @property
     def is_available(self) -> bool:

@@ -1,15 +1,16 @@
 # Known Issues & Pre-Phase Checklist
 
 > Cosas a verificar/arreglar antes de avanzar a la siguiente fase. Se actualiza cada sesión.
-> Última actualización: 2026-07-02. **Validado live:** ✅ KI-31, ✅ KI-25 opt #1,
+> Última actualización: 2026-07-03. **Validado live:** ✅ KI-31, ✅ KI-25 opt #1,
 > ✅ **KI-32 (Gmail + YouTube por voz, 2026-06-30)**, ✅ **KI-33 (audio suena)**,
 > ✅ **KI-35 (respuesta breve)**, ✅ **KI-34 Fase C.1 (Silero VAD)** — los tres el 2026-07-02.
 > **Esta sesión (2026-07-02):** 🟢 **Silero VAD (C.1)** shipped + validado live (`ef3bd97`).
 > 🟢 **Smart Turn (C.2)** shipped (`bb2de10`) + **bug doble-sigmoid arreglado** (`0b092b4`,
 > cortaba al hablar — pendiente re-validación live). 🟡 **KI-37** (crash barge-in) root-caused por
 > coredump + fix shipped. 🟡 **KI-38** (MarkupError por salida del modelo) render fix v2 (Content,
-> sin parser). 🔵 **KI-39 NUEVO**: STT a veces traduce EN→ES o entiende mal (~1/6) — plan de ataque
-> escrito. Lento el lookup realtime (59 s una vez) → [[KI-30]].
+> sin parser). 🟡 **KI-39**: STT a veces traduce EN→ES o entiende mal (~1/6) — **fix shipped
+> 2026-07-03** (prompt monolingüe + verbose_json activa el gate de confianza + WARN de mismatch);
+> pendiente validación live. Lento el lookup realtime (59 s una vez) → [[KI-30]].
 > Observación live: la **primera** petición tras abrir BrowserOS tarda (cold start del AppImage +
 > primer snapshot); después fluye — cae bajo [[KI-25]], no es bug nuevo.
 > **Pivote voz (2026-06-30):** Javier rechazó TODAS las voces de catálogo (Piper/EdgeTTS/Kokoro ES) →
@@ -244,7 +245,31 @@ están rápidos, es el **pipeline de voz** (STT al subir/transcribir + TTS al ge
   `docs/research/voice-latency.md` (paralelo a `browser-agent-latency.md`).
 **Relación:** combina con KI-30 (TTFT del LLM) para la latencia total por turno.
 
-### KI-39 — STT inglés-first: a veces TRADUCE al español lo dicho en inglés; a veces entiende otra cosa 🔵 ABIERTO (Alta — reportado 2026-07-02)
+### KI-39 — STT inglés-first: a veces TRADUCE al español lo dicho en inglés; a veces entiende otra cosa 🟡 FIX SHIPPED 2026-07-03 (prompt monolingüe + instrumentación) — pendiente validación live
+**Fix shipped (2026-07-03, `groq_engine.py`):**
+1. **Prompt monolingüe cuando `language` está forzado** (hipótesis #1 confirmada como candidata):
+   con `language=en` el prompt de sesgo es EN-only ("Conversation with Jarvis, a personal
+   assistant."); el bilingüe queda solo para auto-detect. Idioma forzado desconocido → sin prompt.
+   `JARVIS_GROQ_STT_PROMPT` sigue ganando si está seteado (vacío = desactivar).
+2. **`response_format=verbose_json`**: ahora se lee el idioma REAL detectado por Whisper
+   ("English"→"en") y la confianza por segmento. Antes el engine usaba "json" plano →
+   `no_speech_prob`/`avg_logprob` siempre None → **el gate anti-alucinación de `loop.py` era un
+   no-op con el backend groq** (explica parte del síntoma B: transcripciones basura pasaban sin
+   filtro). Ahora el gate funciona también con groq.
+3. **WARN de mismatch**: si Whisper detecta un idioma ≠ al forzado, log
+   `STT language mismatch (KI-39): forced=… detected=…` — mide la frecuencia real del síntoma A.
+   `Transcription.language` sigue reportando el forzado (elige la voz TTS; no cambia routing).
+4. Verificado en el `.env` del hub: `JARVIS_STT_LANGUAGE=en` sí está seteado (hipótesis #2
+   descartada — el hint llega).
+**Validación live pendiente:** hablar en inglés varias sesiones; si reaparece la traducción, buscar
+el WARN de mismatch en `/tmp/jarvis-tui.log` y capturar `Transcribed:` + `STT confidence:`.
+**Riesgo a vigilar:** el gate de confianza recién activado usa umbrales calibrados con
+faster-whisper local (`no_speech_prob>0.60` o `avg_logprob<-1.0`); si Groq large-v3 reporta valores
+distintos y empieza a descartar frases legítimas ("transcripción descartada (silencio detectado)"),
+recalibrar en `transcript_filter.py` con los datos del log.
+**Síntoma B de raíz** lo ataca Fase B (Parakeet local).
+
+**Reporte original (2026-07-02):**
 **Síntoma A (Javier, live 2026-07-02):** "algunas veces le hablo (en inglés) y traduce lo que dije
 a español por algún motivo, haciendo que Jarvis hable en español." El transcript sale EN→ES
 traducido → el LLM responde en ES → la voz EN (bm_daniel) lee español.
