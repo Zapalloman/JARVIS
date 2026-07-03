@@ -129,6 +129,11 @@ class VoiceLoop:
         self._turn_threshold = turn_threshold
         self.state = LoopState.LISTENING
         self._wakeword_broken = False
+        # Monotonic timestamp of the end of user speech for the last captured
+        # utterance (capture end minus the trailing silence). Public: the TUI's
+        # end-to-end latency probe (lever #0) anchors on it to span
+        # speech-end → transcript → first LLM token → first TTS audio.
+        self.last_speech_end: float | None = None
 
     # ── main loop ─────────────────────────────────────────────────────────────
 
@@ -369,6 +374,10 @@ class VoiceLoop:
                     break
             else:
                 silent_streak = 0
+
+        # Speech actually ended one trailing-silence window before capture did
+        # (zero on PTT release / max-capture cuts mid-speech).
+        self.last_speech_end = time.monotonic() - silent_streak * chunk_dur
 
         raw = b"".join(chunks)
         return pcm_to_wav(raw, self._capture.sample_rate)

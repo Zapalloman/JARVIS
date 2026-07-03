@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from jarvis_tui.voice import (
+    LatencyProbe,
     VoiceController,
     VoiceState,
     extract_sentences,
@@ -283,3 +284,106 @@ def test_extract_sentences_preserves_numbers(
 )
 def test_strip_for_tts(raw: str, expected: str) -> None:
     assert strip_for_tts(raw) == expected
+
+
+# ── LatencyProbe (lever #0 — e2e voice latency) ───────────────────────────────
+
+
+def _probe_with_clock(start: float = 100.0) -> tuple[LatencyProbe, list[float]]:
+    """Build a probe with a scripted clock; append times to advance it."""
+    times = [start]
+
+    def clock() -> float:
+        return times[-1]
+
+    return LatencyProbe(clock=clock), times
+
+
+def test_latency_probe_full_turn_summary() -> None:
+    probe, times = _probe_with_clock(100.0)
+    probe.start_turn(speech_end=99.5)  # transcript at 100.0 → 0.50s after speech
+    times.append(101.2)
+    probe.mark_first_token()
+    times.append(101.9)
+    summary = probe.mark_first_audio()
+
+    assert summary is not None
+    assert "speech_end→transcript=0.50s" in summary
+    assert "transcript→first_token=1.20s" in summary
+    assert "first_token→first_audio=0.70s" in summary
+    assert "speech_end→first_audio=2.40s" in summary
+
+
+def test_latency_probe_without_speech_end_uses_dash() -> None:
+    probe, times = _probe_with_clock(10.0)
+    probe.start_turn(speech_end=None)
+    times.append(11.0)
+    probe.mark_first_token()
+    summary = probe.mark_first_audio()
+
+    assert summary is not None
+    assert "speech_end→transcript=—" in summary
+    assert "speech_end→first_audio=—" in summary
+    assert "transcript→first_token=1.00s" in summary
+
+
+def test_latency_probe_first_token_is_idempotent() -> None:
+    probe, times = _probe_with_clock(0.0)
+    probe.start_turn(speech_end=0.0)
+    times.append(1.0)
+    probe.mark_first_token()
+    times.append(5.0)
+    probe.mark_first_token()  # must not move the mark
+    summary = probe.mark_first_audio()
+
+    assert summary is not None
+    assert "transcript→first_token=1.00s" in summary
+
+
+def test_latency_probe_ignores_audio_before_first_token() -> None:
+    """A draining TTS stream from a barged-in turn must not stamp the new turn."""
+    probe, _ = _probe_with_clock(0.0)
+    probe.start_turn(speech_end=0.0)
+    assert probe.mark_first_audio() is None  # stale audio, no token yet
+
+
+def test_latency_probe_summary_emitted_only_once() -> None:
+    probe, times = _probe_with_clock(0.0)
+    probe.start_turn(speech_end=0.0)
+    times.append(1.0)
+    probe.mark_first_token()
+    assert probe.mark_first_audio() is not None
+    assert probe.mark_first_audio() is None  # second sentence: no re-log
+
+
+def test_latency_probe_start_turn_resets_marks() -> None:
+    probe, times = _probe_with_clock(0.0)
+    probe.start_turn(speech_end=0.0)
+    times.append(1.0)
+    probe.mark_first_token()
+    probe.mark_first_audio()
+
+    probe.start_turn(speech_end=None)  # new turn
+    assert probe.mark_first_audio() is None  # needs a fresh first token
+
+
+async def test_speak_sentences_logs_e2e_timing_once() -> None:
+    vc = VoiceController()
+    fake_tts = MagicMock()
+    fake_tts.synthesize = AsyncMock(return_value=b"wav-data")
+    fake_player = MagicMock()
+    fake_player.play = AsyncMock()
+    vc._tts = fake_tts
+    vc._player = fake_player
+    vc.latency.start_turn(speech_end=None)
+    vc.latency.mark_first_token()
+
+    queue: asyncio.Queue[str | None] = asyncio.Queue()
+    await queue.put("Primera frase.")
+    await queue.put("Segunda frase.")
+    await queue.put(None)
+    with patch("jarvis_tui.voice.log") as fake_log:
+        await vc.speak_sentences(queue)
+
+    timing_calls = [c for c in fake_log.info.call_args_list if "TIMING e2e" in str(c.args[0])]
+    assert len(timing_calls) == 1  # first sentence logs, second must not re-log

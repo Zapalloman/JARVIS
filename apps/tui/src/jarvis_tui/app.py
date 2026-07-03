@@ -825,6 +825,8 @@ class JarvisApp(App[None]):
                 # worker holding the gate open and silently drop the tool call.
                 if self._consume_for_pending_confirm(text):
                     continue
+                # Lever #0: anchor the e2e latency probe on this voice turn.
+                self._voice.begin_latency_turn()
                 self._send_message(text, _play_tts=True)
         except asyncio.CancelledError:
             _log.info("Voice watcher cancelled (voice stopped)")
@@ -940,6 +942,8 @@ class JarvisApp(App[None]):
             async for chunk in handle:
                 conv.append_chunk(chunk)
                 if tts_queue is not None:
+                    if self._voice is not None:
+                        self._voice.latency.mark_first_token()  # no-op after 1st
                     tts_buffer += chunk
                     sentences, tts_buffer = extract_sentences(tts_buffer)
                     for s in sentences:
