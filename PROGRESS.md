@@ -26,10 +26,11 @@ Handoff completo: `docs/sessions/2026-07-03-reconciliacion-parakeet.md` (= `late
 - Tests: core **721** · host **161** · tui **111** — todos verdes. Pusheado a `origin/main`.
 
 ## Next (por orden)
-1. **KI-30 — LATENCIA LOOKUPS REALTIME (prioridad #1)**: ✅ UX ack shipped — Jarvis dice
-   "Déjame verificarlo, señor." de inmediato (idioma de la pregunta) mientras busca.
-   La latencia real sigue: juntar TIMING con uso live y decidir (a) pinear modelo
-   (`JARVIS_OPENCODE_MODEL`), (b) timeout+retry, (d) fast-path API (CoinGecko/wttr).
+1. **KI-30 — LATENCIA LOOKUPS REALTIME**: ✅✅ doble fix shipped — (1) ack inmediato
+   "Déjame verificarlo, señor." mientras busca; (2) **fast-path API** (`59a2e14`): cripto
+   0.2 s (CoinGecko) y clima 1.9 s (Open-Meteo, desambiguado por timezone) vs 7-23 s del
+   agente. A/B (12 runs) demostró que pinear modelo NO ayuda (piso ~7 s en todos).
+   Falta validación live por voz; el agente sigue cubriendo el resto (deportes, noticias).
 2. **STT flipeado a `parakeet` en el `.env` del hub (2026-07-03)** — validar por voz real;
    si algo raro, revertir a `groq` (una línea). Groq queda de fallback automático.
 3. **KI-39 CAUSA 3 arreglada (`c29a006`, 2026-07-03 tarde)** tras screenshot de Javier:

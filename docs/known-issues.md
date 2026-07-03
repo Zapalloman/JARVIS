@@ -489,6 +489,14 @@ stderr, ni qué modelo usa opencode — su default no está pineado en `opencode
 - El orchestrator loguea el split `TIMING realtime turn: lookup=…s reformat=…s`.
 - `JARVIS_OPENCODE_MODEL` pinea el modelo (`opencode run -m provider/model`) para A/B;
   `JARVIS_OPENCODE_DEADLINE` controla el kill (default 90 s).
+**FAST-PATH API shipped (2026-07-03, `59a2e14`) — el fix principal:** A/B con 12 lookups
+probó que el piso del agente es ~7 s y los picos (15-16.5 s) aparecen con CUALQUIER modelo
+(default/minimax-m3/deepseek-v4-flash) → pinear modelo es callejón sin salida. Nuevo
+`tools/realtime_fast.py`: cripto via CoinGecko (~0.2 s) y clima via Open-Meteo (~1.9 s,
+geocoding desambiguado por el timezone del dueño — mata la clase de bug Santiago-de-España),
+con fallback total al agente en cualquier miss/fallo. Kill switch `JARVIS_REALTIME_FASTPATH=0`.
+Bitcoin: de 7-23 s a **0.2 s + reformat**. Queda el agente para el resto de queries (deportes,
+noticias) — ahí el ack cubre la espera.
 **UX ack shipped (2026-07-03, 2ª sesión):** `_cli_agent_stream` emite de inmediato
 "Déjame verificarlo, señor." / "Let me check, sir." (idioma de la pregunta, heurística de
 marcadores — el idioma de la RESPUESTA sigue anclado por las injections, KI-39) como primer
