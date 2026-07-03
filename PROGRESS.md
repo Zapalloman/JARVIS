@@ -32,9 +32,13 @@ Handoff completo: `docs/sessions/2026-07-03-reconciliacion-parakeet.md` (= `late
    (`JARVIS_OPENCODE_MODEL`), (b) timeout+retry, (d) fast-path API (CoinGecko/wttr).
 2. **STT flipeado a `parakeet` en el `.env` del hub (2026-07-03)** — validar por voz real;
    si algo raro, revertir a `groq` (una línea). Groq queda de fallback automático.
-3. **Validación live KI-39** (Javier, en inglés) + vigilar WARN `mismatch` y descartes
-   falsos del gate. (Con Parakeet activo, la causa-STT de KI-39 muere de raíz; la
-   causa-realtime se valida igual.)
+3. **KI-39 CAUSA 3 arreglada (`c29a006`, 2026-07-03 tarde)** tras screenshot de Javier:
+   el path de chat no tenía ancla de idioma (persona blanda + fecha solo-ES + momentum del
+   historial) → regla dura en CORE_PERSONA + fechas bilingües (persona y get_time).
+   **Validar: REINICIAR el TUI** y preguntar en inglés tras varios turnos en español.
+   Datos live ya capturados: Parakeet stt=0.07-0.3 s (8-13x realtime) ✅; e2e
+   speech_end→first_audio=2.2-7.2 s, dominado por transcript→first_token (TTFT chat
+   1.3-5.9 s → ese es el próximo frente de KI-30).
 4. ✅ ~~Decisión de deps~~ RESUELTO (`9e291c5`): `sherpa-onnx`+`-core` declarados per-app
    en tui/host (patrón existente) — `uv sync` ya no rompe Parakeet. Nota: el extra `audio`
    de core sigue ininstalable en cp312 (`openwakeword`→`tflite-runtime` cp311-only) →

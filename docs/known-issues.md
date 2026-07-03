@@ -263,7 +263,15 @@ están rápidos, es el **pipeline de voz** (STT al subir/transcribir + TTS al ge
   `docs/research/voice-latency.md` (paralelo a `browser-agent-latency.md`).
 **Relación:** combina con KI-30 (TTFT del LLM) para la latencia total por turno.
 
-### KI-39 — STT inglés-first: a veces TRADUCE al español lo dicho en inglés; a veces entiende otra cosa 🟡 FIX SHIPPED 2026-07-03 (prompt monolingüe + instrumentación) — pendiente validación live
+### KI-39 — STT inglés-first: a veces TRADUCE al español lo dicho en inglés; a veces entiende otra cosa 🟡 3 CAUSAS, FIXES SHIPPED 2026-07-03 — pendiente validación live
+**CAUSA 3 encontrada live y arreglada (2026-07-03 2ª sesión, `c29a006` — el screenshot de Javier:
+"What time is it?" → "13:04, señor." y de ahí TODO siguió en español):** el path de CHAT normal
+(sin realtime) nunca tuvo ancla de idioma — la regla de la persona era una frase blanda enterrada
+en un prompt 100 % ES, la fecha/hora del contexto se inyectaba SOLO en español (el modelo la cita
+literal: "Viernes 3 de julio de 2026, señor.") y una vez que una respuesta sale en ES, el
+historial arrastra las siguientes. Fixes: REGLA DE IDIOMA dura en CORE_PERSONA (el ÚLTIMO mensaje
+del señor manda, inmune al momentum), fecha bilingüe ES/EN en el contexto de persona y en
+`get_time` (`human_date_en`). Con STT=parakeet la causa 1 (Whisper traduce) muere de raíz.
 **CAUSA 2 encontrada y arreglada live (2026-07-03, `6090ff6`):** el síntoma "Jarvis contesta en
 español" tiene una segunda vía que NO es el STT: en turnos realtime el transcript salió bien en
 inglés pero **opencode devolvió el dato ya en español** (visible gracias al TIMING de KI-30:
