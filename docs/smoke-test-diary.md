@@ -658,7 +658,7 @@ cd apps/tui && uv run jarvis-tui
 | ST-17 | Code execution sandbox (Docker) | 3c | ST-16 | ⬜ Pendiente |
 | ST-18 | Silero VAD endpointing (Fase C paso 1) | voz C1 | ST-15 | ⬜ Pendiente (Hub) |
 | ST-19 | Smart Turn v3 fin-de-turno semántico (Fase C paso 2) | voz C2 | ST-18 | ⬜ Pendiente (Hub) |
-| ST-20 | Parakeet-TDT STT local (Fase B) | voz B | ST-15 | ✅ Hub 2026-07-03 (paso 1 + latencia; voz live parcial) |
+| ST-20 | Parakeet-TDT STT local (Fase B) | voz B | ST-15 | ✅ Hub 2026-07-03 (integración + voz live de Javier) |
 
 ### ST-18 / ST-19 — cómo correrlos en el Hub
 
@@ -697,8 +697,9 @@ Setup (modelo gitignored, ~640 MB):
 
 > ✅ **Hub 2026-07-03:** paso 1 pasa (2/2; load=1.8 s, transcribe=0.18 s para el wav de ~5 s,
 > texto exacto). Backend flipeado a `parakeet` en el `.env`; en la sesión de voz de Javier el
-> `TIMING stt=0.07-0.3 s` (8-13x realtime) vs 0.38-0.6 s de Groq. Falta el gate (c) (degradación
-> sin modelo) y validar transcripción ES.
+> `TIMING stt=0.07-0.3 s` (8-13x realtime) vs 0.38-0.6 s de Groq. **Voz live validada por Javier
+> (2026-07-03 tarde): "funcionando como corresponde".** Falta solo el gate (c) (degradación sin
+> modelo — ejercitado indirectamente por los unit tests de la cadena).
 > ⚠️ En el hub (cp312) `uv sync --extra audio` FALLA (openwakeword→tflite-runtime es cp311-only);
 > ya no hace falta: sherpa-onnx es dep directa de core/tui/host desde `9e291c5`.
 

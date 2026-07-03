@@ -263,7 +263,8 @@ están rápidos, es el **pipeline de voz** (STT al subir/transcribir + TTS al ge
   `docs/research/voice-latency.md` (paralelo a `browser-agent-latency.md`).
 **Relación:** combina con KI-30 (TTFT del LLM) para la latencia total por turno.
 
-### KI-39 — STT inglés-first: a veces TRADUCE al español lo dicho en inglés; a veces entiende otra cosa 🟡 3 CAUSAS, FIXES SHIPPED 2026-07-03 — pendiente validación live
+### ~~KI-39 — STT inglés-first: traducía EN→ES / contestaba en español~~ ✅ RESUELTO (3 causas; validado live 2026-07-03)
+**Validación live (Javier, 2026-07-03 tarde, con Parakeet + persona nueva): "está funcionando como corresponde".**
 **CAUSA 3 encontrada live y arreglada (2026-07-03 2ª sesión, `c29a006` — el screenshot de Javier:
 "What time is it?" → "13:04, señor." y de ahí TODO siguió en español):** el path de CHAT normal
 (sin realtime) nunca tuvo ancla de idioma — la regla de la persona era una frase blanda enterrada
@@ -476,7 +477,11 @@ que arranca un agente entero. Un marcador temporal suelto no es una consulta de 
 Quirúrgico: "Wordle de hoy"/"dólar ahora" siguen clasificando realtime. 4 tests de regresión.
 **Nota:** Router v2 (5.0) elimina esta clase de parche con clasificación semántica.
 
-### KI-30 — Latencia del gateway de OpenCode Go (~2s TTFT chat; lookup realtime 8s→59s) 🔴 INSTRUMENTADO 2026-07-03 (ALTA — prioridad #1 próxima sesión, pedido explícito de Javier)
+### KI-30 — Latencia realtime/chat 🟢 LOOKUPS RESUELTOS (fast-path + ack, validado live 2026-07-03) — queda TTFT de chat (~1.3-5.9 s) como mejora menor
+**Validación live (Javier, 2026-07-03): "está funcionando como corresponde"** — cripto/clima
+van por fast-path (0.2-1.9 s), el resto por agente con ack hablado. Lo único abierto de este
+KI es el TTFT del path de CHAT normal (transcript→first_token=1.3-5.9 s medido por el probe
+e2e) — palanca futura: streaming del provider / Fase D.
 **Pedido de Javier (2026-07-03, cierre):** "buscar información (ej. Bitcoin) se demora demasiado;
 no es cómodo para el usuario estar esperando tanto por algo tan simple". Dato del día: 23 s total
 para un precio (lookup=20.8 s + reformat=2.4 s). Atacar en la próxima sesión (candidatos abajo +

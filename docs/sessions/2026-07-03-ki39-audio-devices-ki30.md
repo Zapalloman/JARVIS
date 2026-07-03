@@ -1,4 +1,4 @@
-# Session handoff — Reconciliación de ramas (hub gana voz) + Parakeet validado en hub
+# Session handoff — Reconciliación + Parakeet live + KI-39 resuelto + KI-30 fast-path (validado por Javier)
 
 ## Date
 2026-07-03 (2ª sesión del día; la 1ª fue KI-39/audio-devices/KI-30)
@@ -12,6 +12,17 @@ Ejecutar la tarea bloqueante del handoff anterior: reconciliar `hub-2026-07-03` 
 hub, validada live) con `origin/main` (línea del notebook con Fase C paralela + Fase B
 Parakeet + probe e2e + dereg Google). Javier no respondió la pregunta de estrategia (AFK);
 se procedió con la opción recomendada: **el hub gana el stack de voz**.
+
+**La sesión siguió tras la reconciliación** (Javier: "dale, avancemos") y cerró con su
+validación live: **"está funcionando como corresponde"**. Además de lo de abajo:
+- **Disco 98 %→89 %** (cachés uv/pip/npm/spotify/yay; quedan `sudo pacman -Sc` y vacuum).
+- **Deps durables** (`9e291c5`): sherpa-onnx(+core) per-app; `uv sync` ya no rompe Parakeet.
+- **STT flipeado a `parakeet`** en `.env` y validado por voz (stt=0.07-0.3 s live).
+- **KI-30 ✅**: ack hablado inmediato (`dbe51e4`) + fast-path API (`59a2e14`, cripto 0.2 s /
+  clima 1.9 s con desambiguación por timezone). A/B 12 runs: pinear modelo no ayuda (piso ~7 s).
+- **KI-39 causa 3 ✅** (`c29a006`): regla dura de idioma en persona + fechas bilingües
+  (contexto y get_time) — mató el arrastre a español que Javier reportó con screenshots.
+- Suites finales: core **743** · host **161** · tui **111**.
 
 ## TL;DR
 1. **Merge `9650f68`** — hub ganó `vad.py`/`turn.py`/`loop.py`/`main.py`/`config.py`/tui
@@ -42,31 +53,30 @@ se procedió con la opción recomendada: **el hub gana el stack de voz**.
   hardware real. Los aportes únicos del notebook se portaron todos.
 - Los ports se hicieron en **commits separados del merge** para mantener el merge legible
   y bisectable.
-- **NO se flipeó `JARVIS_STT_BACKEND`** — sigue `groq`. Flipear a `parakeet` es decisión
-  de Javier para la próxima validación live (el wiring ya degrada con gracia).
+- **`JARVIS_STT_BACKEND=parakeet` flipeado más tarde en la misma sesión** (tras el smoke
+  verde y sin respuesta de Javier en 60 s; opción recomendada) y **validado live por él**.
+- **Fast-path API en vez de pinear modelo** (KI-30): el A/B (12 lookups) mostró piso ~7 s y
+  picos 15-16 s con TODOS los modelos → la palanca era evitar el agente, no cambiarlo.
+- **Open-Meteo sobre wttr.in** para clima: su geocoder expone el timezone de cada candidato
+  → desambiguación de "Santiago" contra el timezone del dueño (clase Santiago-de-España).
 
 ## What is NOT done (carry-over)
-- **Todo el carry-over de la 1ª sesión sigue vigente**: KI-30 (prioridad #1, bloqueado en
-  TIMING — el log /tmp no existe, sin uso desde reinicio), validación live KI-39, gate de
-  confianza, re-validación C.2.
-- **Deps de audio en cp312 (trampa de setup):** `uv sync --extra audio` en core **falla en
-  el hub** — `openwakeword` exige `tflite-runtime` (solo wheels cp311). Los `sherpa-onnx`
-  de core y tui quedaron con `uv pip install` directo → **un `uv sync` los borra** y
-  Parakeet degradaría en silencio a Groq. Decidir con Javier: extra por-app
-  (`jarvis-core[audio]` en tui, memoria KI-17) o sacar sherpa a su propio extra.
-- **Disco al 98 %** (6 GB libres tras el modelo). Liberar antes de bajar más modelos
-  (XTTS-v2 futuro, Fase D).
-- La rama remota `hub-2026-07-03` quedó obsoleta (su contenido está en main) — borrarla
-  cuando Javier confirme.
+- **Fase D — streaming STT→LLM→TTS** (última fase de voz 2.8): NO iniciada; diseño con
+  tradeoffs primero. El cuello medido es transcript→first_token (TTFT chat 1.3-5.9 s).
+- **Validación C.2** (pausas pensando en voz alta; `TURN p=… waiting`) — 2 min live.
+- Fast-path solo cubre cripto+clima; deportes/noticias siguen por agente (~7-16 s, con ack).
+- Wake-word real: `openwakeword` no instala en cp312 (tflite cp311-only) → siempre PTT/F5.
+- Rama remota `hub-2026-07-03` obsoleta (contenido ya en main) — borrar cuando Javier confirme.
+- Housekeeping sudo de Javier: `sudo pacman -Sc` (5.9 GB) y `journalctl --vacuum-size=200M`.
 
 ## How to retake
-1. Pregunta a Javier si validó KI-39 (inglés) y si quiere **flipear a Parakeet**
-   (`JARVIS_STT_BACKEND=parakeet` en `.env`) para la sesión de voz — el smoke del hub pasó.
-2. KI-30 sigue siendo prioridad #1 con sus 4 candidatos (pinear modelo / timeout+retry /
-   feedback de progreso / fast-path API). Necesita TIMING del log tras uso real.
-3. Resolver la decisión de deps (punto cp312 arriba) ANTES de que un `uv sync` rompa
-   Parakeet en silencio.
-4. Memorias: [[project_voice_stack_target]], [[feedback_root_cause_first]],
+1. **Fase D (streaming)**: presentar diseño con tradeoffs ANTES de codear — streaming del
+   provider LLM + Kokoro streaming; objetivo TTFB de voz ~1 s (receta Modal).
+2. Validar C.2 con Javier (2 min) y mirar `grep "TIMING fastpath" /tmp/jarvis-tui.log`
+   para confirmar hits del fast-path en uso real.
+3. Si aparecen queries frecuentes fuera del fast-path que duelan, añadir familia nueva en
+   `tools/realtime_fast.py` (patrón listo).
+4. Memorias: [[project_voice_stack_target]], [[project-audio-extra-cp312-trap]],
    [[reference_tui_logs]], [[feedback_testing_protocol]].
 
 ## Risks / surprises
@@ -78,13 +88,14 @@ se procedió con la opción recomendada: **el hub gana el stack de voz**.
   auto-detect.
 
 ## Tests / validation status
-- Unit: ✅ core **721** (+14) · host **161** (+8) · tui **111** (+7). ruff/mypy limpios en
-  lo tocado (2 ruff en coding_agent preexistentes).
-- Smoke: integración Parakeet 2/2 en el hub ✅ · mic pipewire (1ª sesión) ✅.
-- Live (Javier): KI-39 ⏳ · gate confianza ⏳ · C.2 pausas ⏳ · probe e2e en TUI real ⏳ ·
-  Parakeet por voz ⏳.
+- Unit final: ✅ core **743** · host **161** · tui **111**. ruff/mypy limpios en lo tocado
+  (2 ruff coding_agent + 3 mypy orchestrator preexistentes).
+- Smoke: integración Parakeet 2/2 ✅ · fast-path contra APIs reales ✅ (bitcoin 0.2 s,
+  Santiago de Chile correcto, London ✓, miss limpio) · A/B opencode 12 runs ✅.
+- **Live (Javier, cierre de sesión): "está funcionando como corresponde"** — Parakeet por
+  voz ✅ · KI-39 idioma ✅ · ack + fast-path ✅ · probe e2e emitiendo TIMING ✅.
 
 ## Smoke tests pendientes (gate para avanzar)
-- [ ] Los 4 de la 1ª sesión (Bitcoin en inglés, sin traducción, sin descartes falsos, pausas).
-- [ ] `TIMING e2e` aparece en el log en el primer turno de voz del TUI.
-- [ ] (Si se flipea) Parakeet transcribe bien por voz real ES/EN en el hub.
+- [ ] C.2: pausas pensando en voz alta no cortan (`TURN p=… waiting for fallback silence`).
+- [ ] Gate de confianza del STT: sin "transcripción descartada" en frases legítimas
+      (menos relevante ya con Parakeet, que no pasa por el gate de Groq).
