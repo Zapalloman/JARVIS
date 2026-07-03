@@ -436,16 +436,21 @@ que arranca un agente entero. Un marcador temporal suelto no es una consulta de 
 Quirúrgico: "Wordle de hoy"/"dólar ahora" siguen clasificando realtime. 4 tests de regresión.
 **Nota:** Router v2 (5.0) elimina esta clase de parche con clasificación semántica.
 
-### KI-30 — Latencia del gateway de OpenCode Go (~2s TTFT en chat) 🟡 ABIERTO (Baja — aceptable por ahora)
-**Síntoma (2026-06-17):** tras migrar el LLM a OpenCode Go, el chat por voz tiene un TTFT de
-**~2s** (minimax-m3) vs **sub-200ms** de Groq LPU. Javier: "mejor que antes, no tan rápido como
-con Groq, vamos probando".
-**Root cause:** latencia de cola/red del **gateway** de OpenCode Go, no del modelo ni del routing.
+### KI-30 — Latencia del gateway de OpenCode Go (~2s TTFT chat; lookup realtime 8s→59s) 🟡 INSTRUMENTADO 2026-07-03 (Media — subió por reporte de Javier)
+**Síntoma nuevo (Javier, 2026-07-02):** el lookup realtime (Bitcoin) tarda mucho a veces — **8 s a
+59 s el MISMO query**. Sin streaming del cli-agent, el usuario espera a ciegas.
+**Instrumentación shipped (2026-07-03, `4ef6c74`):** antes no había NINGÚN dato (ni duración, ni
+stderr, ni qué modelo usa opencode — su default no está pineado en `opencode.jsonc`):
+- `cli_agent.py` loguea `TIMING opencode=…s outcome=ok|no_data|timeout` + stderr tail en fallos.
+- El orchestrator loguea el split `TIMING realtime turn: lookup=…s reformat=…s`.
+- `JARVIS_OPENCODE_MODEL` pinea el modelo (`opencode run -m provider/model`) para A/B;
+  `JARVIS_OPENCODE_DEADLINE` controla el kill (default 90 s).
+**Próximo paso:** usar unos días, recolectar `TIMING` del log y decidir con datos: (a) pinear el
+modelo más rápido, (b) timeout corto + reintento, (c) feedback de progreso al TUI.
+**Síntoma original (2026-06-17):** TTFT de **~2s** (minimax-m3) en chat por voz vs **sub-200ms**
+de Groq LPU. Root cause: latencia de cola/red del **gateway** de OpenCode Go.
 **Restricción:** NO se resuelve metiendo Groq como LLM (decisión de Javier: Groq solo para STT).
 Router v2 tampoco la baja (optimiza qué modelo/path, no el TTFT base).
-**Líneas (si molesta):** (a) probar otros modelos de Go (kimi-k2.5, glm-5, qwen variants) por
-si alguno tiene menor TTFT; (b) precalentar/keep-alive la conexión; (c) aceptar los ~2s.
-**Prioridad:** Baja — funciona y es aceptable; revisitar si la voz se siente lenta en uso real.
 
 ### ~~KI-12 — Llama 4 Scout (groq-fast) inestable en tool-calling~~ ✅ RESUELTO (2026-05-23)
 **Fix shipped:** Phase 3f con pivot a opencode CLI delegation (no Kimi como se planeó originalmente). Scout ya nunca ve tool schemas en turnos realtime — opencode hace toda la búsqueda con APIs reales y Scout solo reformatea en voz Jarvis. Para chat puro Scout usa persona variant `CHAT_ONLY_GUIDANCE` que prohíbe explícitamente sintaxis de tool-call en texto.
