@@ -8,6 +8,7 @@ app smoke test.
 
 from __future__ import annotations
 
+import typing
 from unittest.mock import MagicMock
 
 import pytest
@@ -166,40 +167,43 @@ class TestScanlineBar:
 # ── markup safety (KI-38: model output with brackets crashed the render) ─────
 
 
-class TestMarkupEscaping:
+class TestMarkupSafety:
     """Untrusted text (LLM output, transcripts, exception strings) must never
-    be parsed as Rich markup. Live crash 2026-07-02: minimax emitted
-    ']<]minimax[>[<url>…' and the whole turn died with MarkupError."""
+    be parsed as markup. Two live crashes 2026-07-02 (KI-38): minimax emitted
+    ']<]minimax[>[<url>…' and later '[url=…>\\n' — both killed the turn with
+    MarkupError. Escaping is NOT enough (both rich's and textual's escape()
+    pass '[url=https://x>' through unchanged and Textual's parser still
+    rejects it), so untrusted text is wrapped in Content — these tests assert
+    the widgets produce Content whose plain text preserves the payload
+    verbatim, proving no parser ever saw it."""
 
-    CRASH_PAYLOAD = ">]<]minimax[>[<url>https://www.coingecko.com/en/coins/bitcoin]</invoke>"
+    CRASH_PAYLOADS: typing.ClassVar[list[str]] = [
+        ">]<]minimax[>[<url>https://www.coingecko.com/en/coins/bitcoin]</invoke>",
+        "[url=https://coingecko.com>\n",  # second live crash: found '>\n'
+        "El precio es $61,479 [1].",  # citation brackets must render as text
+    ]
 
-    def _render_ok(self, markup: str) -> None:
-        from rich.text import Text
+    def test_message_widget_content_is_not_parsed(self) -> None:
+        from textual.content import Content
 
-        Text.from_markup(markup)  # raises MarkupError on unescaped garbage
-
-    def test_message_widget_escapes_content(self) -> None:
         from jarvis_tui.widgets.conversation import MessageWidget
 
-        widget = MessageWidget("assistant", self.CRASH_PAYLOAD)
-        self._render_ok(str(widget.content))
+        for payload in self.CRASH_PAYLOADS:
+            widget = MessageWidget("assistant", payload)
+            assert isinstance(widget.content, Content)
+            assert payload in widget.content.plain
 
-    def test_streaming_markup_escapes_text(self) -> None:
+    def test_streaming_content_is_not_parsed(self) -> None:
         from jarvis_tui.widgets.conversation import ConversationPane
 
-        markup = ConversationPane._format_streaming_markup(self.CRASH_PAYLOAD, True)
-        self._render_ok(markup)
-        assert "coingecko.com" in markup  # content preserved, just inert
+        for payload in self.CRASH_PAYLOADS:
+            content = ConversationPane._format_streaming_content(payload, True)
+            assert payload in content.plain
 
-    def test_log_drawer_escapes_lines(self) -> None:
+    def test_log_drawer_lines_are_not_parsed(self) -> None:
         from jarvis_tui.widgets.log_drawer import LogDrawer
 
         drawer = LogDrawer()
-        drawer.push(f"error: {self.CRASH_PAYLOAD}")
-        self._render_ok(str(drawer._lines[-1]))
-
-    def test_citation_brackets_render_as_text(self) -> None:
-        from jarvis_tui.widgets.conversation import ConversationPane
-
-        markup = ConversationPane._format_streaming_markup("El precio es $61,479 [1].", False)
-        self._render_ok(markup)
+        for payload in self.CRASH_PAYLOADS:
+            drawer.push(f"error: {payload}")
+            assert payload in drawer._lines[-1].plain

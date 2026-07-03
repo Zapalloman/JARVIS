@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from rich.markup import escape
 from textual.app import ComposeResult
+from textual.content import Content
 from textual.widgets import Static
 
 
@@ -29,7 +29,7 @@ class LogDrawer(Static):
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__("", **kwargs)
-        self._lines: list[str] = []
+        self._lines: list[Content] = []
         self._visible = False
 
     def compose(self) -> ComposeResult:
@@ -47,11 +47,12 @@ class LogDrawer(Static):
         return self._visible
 
     def push(self, line: str, *, highlight: bool = False) -> None:
-        # `line` often carries exception text or model output — escape it so a
-        # stray `[` renders as text instead of raising MarkupError (KI-38).
+        # `line` often carries exception text or model output — wrap it in
+        # Content so it is never markup-parsed (escaping is insufficient,
+        # see conversation.py / KI-38). Only our prefix uses markup.
         prefix = "[bold cyan]>[/bold cyan] " if highlight else "  "
-        self._lines.append(f"{prefix}{escape(line)}")
+        self._lines.append(Content.from_markup(prefix) + Content(line))
         # Keep last 50 lines to avoid unbounded growth.
         if len(self._lines) > 50:
             self._lines = self._lines[-50:]
-        self.update("\n".join(self._lines))
+        self.update(Content("\n").join(self._lines))

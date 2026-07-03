@@ -14,18 +14,18 @@ from jarvis_host.turn import _MAX_SAMPLES, SmartTurnDetector
 
 
 class _FakeSession:
-    def __init__(self, logit: float = 0.0) -> None:
+    def __init__(self, prob: float = 0.5) -> None:
         self.calls: list[dict[str, Any]] = []
-        self._logit = logit
+        self._prob = prob
 
     def run(self, _outputs: None, inputs: dict[str, Any]) -> list[Any]:
         self.calls.append(inputs)
-        return [np.array([[self._logit]], dtype=np.float32)]
+        return [np.array([[self._prob]], dtype=np.float32)]
 
 
-def _make_detector(logit: float = 0.0) -> tuple[SmartTurnDetector, _FakeSession]:
+def _make_detector(prob: float = 0.5) -> tuple[SmartTurnDetector, _FakeSession]:
     det = SmartTurnDetector(Path("/nonexistent/smart-turn.onnx"))
-    fake = _FakeSession(logit)
+    fake = _FakeSession(prob)
     det._session = fake  # pre-seeded so load() is a no-op
     return det, fake
 
@@ -35,12 +35,15 @@ def _pcm(n: int, value: int = 1_000) -> bytes:
 
 
 class TestProbability:
-    def test_sigmoid_of_logit(self) -> None:
-        det, _ = _make_detector(logit=0.0)
-        assert det.probability(_pcm(16_000)) == pytest.approx(0.5)
+    def test_model_output_is_the_probability(self) -> None:
+        # The output tensor is named "logits" but the graph already applies
+        # the sigmoid — an extra sigmoid compresses everything to ~[0.5, 0.73]
+        # and every pause reads as "turn complete" (live bug 2026-07-02).
+        det, _ = _make_detector(prob=0.012)
+        assert det.probability(_pcm(16_000)) == pytest.approx(0.012)
 
-    def test_high_logit_means_turn_complete(self) -> None:
-        det, _ = _make_detector(logit=4.0)
+    def test_high_probability_means_turn_complete(self) -> None:
+        det, _ = _make_detector(prob=0.93)
         assert det.probability(_pcm(16_000)) > 0.9
 
     def test_input_features_shape(self) -> None:

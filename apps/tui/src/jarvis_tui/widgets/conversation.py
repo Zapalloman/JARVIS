@@ -5,9 +5,16 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from rich.markup import escape
 from textual.app import ComposeResult
 from textual.containers import VerticalScroll
+
+# Untrusted text (LLM output, transcripts, exception strings) is wrapped in
+# Content() so it is NEVER parsed as markup. Escaping is not enough: both
+# rich.markup.escape and textual.markup.escape pass strings like
+# "[url=https://x>\n" through unchanged, and Textual's parser then dies with
+# MarkupError — the two live crashes of KI-38. Markup is reserved for our own
+# literal labels via Content.from_markup.
+from textual.content import Content
 from textual.widgets import Static
 
 # Blinking cursor shown after the latest streaming chunk so the user can
@@ -28,16 +35,14 @@ class MessageWidget(Static):
     """One rendered message bubble (user or assistant).
 
     *content* is untrusted (user input, transcripts, LLM output) and is
-    escaped: a stray ``[`` — model artifacts, "[1]" citations — must render
-    as text, not blow up Rich markup parsing (seen live 2026-07-02: minimax
-    emitted pseudo-markup and the whole turn died with MarkupError).
+    wrapped in Content so it renders as literal text: a stray ``[`` — model
+    artifacts, "[1]" citations — must never reach the markup parser (KI-38).
     """
 
     def __init__(self, role: str, content: str) -> None:
         label = _USER_LABEL if role == "user" else _ASSISTANT_LABEL
         css_class = f"msg-{role}"
-        markup = f"{label}   {escape(content)}"
-        super().__init__(markup, classes=css_class)
+        super().__init__(Content.from_markup(f"{label}   ") + Content(content), classes=css_class)
 
 
 # The neural orb above is now the visual presence, so the empty-state hint
@@ -155,20 +160,24 @@ class ConversationPane(VerticalScroll):
             self._cursor_task = None
         # Final render without the cursor so the bubble looks settled.
         if self._streaming_widget is not None:
-            self._streaming_widget.update(f"{_ASSISTANT_LABEL}   {escape(self._streaming_text)}")
+            self._streaming_widget.update(
+                Content.from_markup(f"{_ASSISTANT_LABEL}   ") + Content(self._streaming_text)
+            )
         self._streaming_widget = None
         self._streaming_text = ""
         self._cursor_visible = True  # reset for next turn
 
     def add_error(self, text: str) -> None:
         self._hide_splash()
-        widget = Static(f"[bold red]error:[/bold red]  {escape(text)}", classes="msg-error")
+        content = Content.from_markup("[bold red]error:[/bold red]  ") + Content(text)
+        widget = Static(content, classes="msg-error")
         self.mount(widget)
         self.scroll_end(animate=False)
 
     def add_system_message(self, text: str) -> None:
         self._hide_splash()
-        widget = Static(f"[bold yellow]⚠[/bold yellow]  {escape(text)}", classes="msg-system")
+        content = Content.from_markup("[bold yellow]⚠[/bold yellow]  ") + Content(text)
+        widget = Static(content, classes="msg-system")
         self.mount(widget)
         self.scroll_end(animate=False)
 
@@ -190,19 +199,24 @@ class ConversationPane(VerticalScroll):
         if self._streaming_widget is None:
             return
         self._streaming_widget.update(
-            self._format_streaming_markup(self._streaming_text, self._cursor_visible)
+            self._format_streaming_content(self._streaming_text, self._cursor_visible)
         )
 
     @staticmethod
-    def _format_streaming_markup(text: str, cursor_visible: bool) -> str:
-        """Return the rendered markup for an in-flight assistant message.
+    def _format_streaming_content(text: str, cursor_visible: bool) -> Content:
+        """Return the rendered content for an in-flight assistant message.
 
         Pure function so the cursor logic can be unit-tested without driving
         an asyncio loop. The space-when-hidden trick keeps the rendered
-        width stable so text doesn't reflow on every blink.
+        width stable so text doesn't reflow on every blink. *text* is model
+        output — plain Content, never markup-parsed (KI-38).
         """
         cursor = f"[dim]{_CURSOR_GLYPH}[/dim]" if cursor_visible else " "
-        return f"{_ASSISTANT_LABEL}   {escape(text)}{cursor}"
+        return (
+            Content.from_markup(f"{_ASSISTANT_LABEL}   ")
+            + Content(text)
+            + Content.from_markup(cursor)
+        )
 
     async def _blink_cursor(self) -> None:
         try:

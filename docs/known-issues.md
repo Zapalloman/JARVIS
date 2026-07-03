@@ -167,6 +167,13 @@ de Claude Code **no** es offline (manda audio a Anthropic). Plan priorizado A→
    0.4 ms/chunk CPU. Tests: `test_vad.py` (9) + 4 en `test_loop.py`. ✅ **Validado live (2026-07-02):**
    "funcionaron las pruebas bien". Nota: la 1ª petición tras abrir BrowserOS tarda (cold start, →
    [[KI-25]]); luego todo ok.
+   **BUG live + fix (misma noche):** el turn-detector C.2 **cortaba al hablar** ("el audio como que
+   se corta"): las 19 probes del log cerraron temprano (p=0.52-0.73, nunca <0.5). Root cause: el
+   tensor de salida se llama `logits` pero el grafo **ya trae la sigmoid** — le aplicábamos sigmoid
+   encima y comprimía todo a ~[0.5, 0.73]. Verificado contra la implementación de referencia de
+   pipecat (mismo modelo v3.2-cpu que bundlea pipecat 1.4.0): tras quitar la doble sigmoid, match
+   exacto — completa 0.928 / incompleta 0.012 / saludo 0.661 (audio sintetizado con Kokoro).
+   Umbral 0.5 correcto. Pendiente re-validación live.
 **Shipped Fase C parte 2 (2026-07-02):**
 3b. ✅ **Turn-detector Smart Turn v3 (prosodia, ONNX):** nuevo `jarvis_host/turn.py`
    (`SmartTurnDetector`, modelo pipecat-ai v3.2-cpu int8 ~8 MB en `data/turn_models/smart-turn/`,
@@ -234,21 +241,26 @@ están rápidos, es el **pipeline de voz** (STT al subir/transcribir + TTS al ge
   `docs/research/voice-latency.md` (paralelo a `browser-agent-latency.md`).
 **Relación:** combina con KI-30 (TTFT del LLM) para la latencia total por turno.
 
-### KI-38 — Respuesta del modelo con corchetes rompía el render del TUI (`MarkupError`) 🟡 RENDER FIX SHIPPED · modelo en observación
-**Síntoma (Javier, live 2026-07-02):** "price of Bitcoin" → el turno muere con
-`error: Expected markup value (found '>]<]minimax[>[<url>https://…]…</invoke>')`.
+### KI-38 — Respuesta del modelo con corchetes rompía el render del TUI (`MarkupError`) 🟡 RENDER FIX v2 SHIPPED · modelo en observación (2 ocurrencias)
+**Síntoma (Javier, live 2026-07-02, 2 veces):** "price of Bitcoin" → el turno muere con
+`error: Expected markup value` (payloads: `>]<]minimax[>[<url>…</invoke>` y luego `[…>\n`).
 **Dos capas:**
-1. **Render (RESUELTO):** el TUI interpolaba texto no confiable (salida del LLM, transcripciones,
-   excepciones) crudo dentro de markup de Rich → cualquier `[` (artefactos del modelo, citas "[1]")
-   rompía el widget. Fix: `rich.markup.escape()` en TODOS los puntos (`MessageWidget`, streaming,
-   `finish_assistant_message`, `add_error`, `add_system_message`, `LogDrawer.push`). Tests
-   `TestMarkupEscaping` (4, incluye el payload exacto del crash).
-2. **Modelo (ABIERTO, observar):** minimax-m3 emitió pseudo tool-call (`<url>…</url>]</invoke>`)
-   en la redacción final de un turno realtime — misma clase que los phantom tool-calls de Scout
-   (3f). El dato del cli-agent llegó bien (`$61,479`); la basura salió en el `chat_stream` de
-   redacción. **1ª ocurrencia** — no parchear aún ([[feedback_root_cause_first]]); si se repite,
-   opciones: reforzar `CHAT_ONLY_GUIDANCE` para minimax o sanitizar pseudo-XML en el stream.
-   Ahora es no-fatal: se ve como texto (feo) en vez de matar el turno; el TTS sí lo leería.
+1. **Render (RESUELTO, 2º intento):** el TUI interpolaba texto no confiable (salida del LLM,
+   transcripciones, excepciones) crudo dentro de markup. **Intento 1 (falló live):**
+   `rich.markup.escape()` — insuficiente porque `Static.update` parsea markup de **Textual**, y ni
+   el escape de rich ni el de textual protegen strings tipo `[url=https://x>\n` (los dejan intactos
+   y el parser igual revienta; el test usaba el parser equivocado). **Fix real:** el texto no
+   confiable se envuelve en `Content()` y **nunca pasa por el parser**; el markup queda solo para
+   nuestras etiquetas literales vía `Content.from_markup` (conversation.py, log_drawer.py). Tests
+   `TestMarkupSafety` con ambos payloads live verbatim.
+2. **Modelo (ABIERTO, 2 ocurrencias):** minimax-m3 emite pseudo tool-calls (`<url>…</invoke>`,
+   `[url=…>`) en la redacción final de turnos realtime — misma clase que los phantom tool-calls de
+   Scout (3f). El dato del cli-agent llega bien; la basura sale en el `chat_stream` de redacción.
+   Ya no es fatal (se ve como texto feo y el TTS lo leería). **Próximo paso si molesta:** reforzar
+   `CHAT_ONLY_GUIDANCE` para minimax o sanitizar pseudo-XML en el stream de redacción.
+**Dato conexo (2026-07-02):** el mismo turno tardó **59 s en `run_opencode`** (vs ~8 s el intento
+anterior) — varianza del CLI de opencode/Go, cae bajo [[KI-30]]; sin streaming del cli-agent el
+usuario espera a ciegas.
 **Prioridad:** render Alta (resuelto) / modelo Media (en observación).
 
 ### KI-37 — Crash `free(): invalid pointer` al hacer barge-in durante el TTS 🟡 FIX SHIPPED (pendiente validación live)

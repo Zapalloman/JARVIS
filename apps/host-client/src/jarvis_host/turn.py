@@ -95,5 +95,9 @@ class SmartTurnDetector:
             samples = np.pad(samples, (_MAX_SAMPLES - len(samples), 0))
 
         features = compute_whisper_log_mel_features(samples)
-        logits = self._session.run(None, {"input_features": features[np.newaxis, ...]})[0]
-        return float(1.0 / (1.0 + np.exp(-logits[0][0])))
+        outputs = self._session.run(None, {"input_features": features[np.newaxis, ...]})[0]
+        # The output tensor is named "logits" but the graph already applies
+        # the sigmoid — it IS the probability (verified against pipecat's
+        # reference implementation; adding sigmoid on top compresses the
+        # range to ~[0.5, 0.73] and every pause reads as "turn complete").
+        return float(outputs[0][0])
