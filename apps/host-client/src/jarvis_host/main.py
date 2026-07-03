@@ -34,6 +34,8 @@ from jarvis_core.router.loader import load_router_config
 from jarvis_core.router.policy import RoutingMatrix
 from jarvis_core.router.router import Router
 from jarvis_core.speaker.speechbrain import SpeechBrainVerifier
+from jarvis_core.stt.base import STTEngine
+from jarvis_core.stt.parakeet import make_parakeet_stt
 from jarvis_core.stt.whisper import WhisperSTTEngine
 from jarvis_core.tools.base import ConfirmationProvider, Tool, ToolContext
 from jarvis_core.tools.builtins import GetTimeTool, RecallTool
@@ -274,11 +276,38 @@ async def _run_host(
         threshold=settings.wakeword_threshold,
         inference_framework=settings.wakeword_inference_framework,
     )
-    stt = WhisperSTTEngine(
-        model_size=settings.stt_model_size,
-        device=settings.stt_device,
-        compute_type=settings.stt_compute_type,
+    # STT: Parakeet-TDT (local sherpa-onnx, Fase B) when configured and present;
+    # degrades to the faster-whisper default otherwise.
+    stt: STTEngine
+    parakeet = (
+        make_parakeet_stt(
+            settings.resolved_parakeet_model_dir(),
+            provider=settings.parakeet_provider,
+            num_threads=settings.parakeet_num_threads,
+        )
+        if settings.stt_backend == "parakeet"
+        else None
     )
+    if parakeet is not None:
+        stt = parakeet
+
+        # Load the ~620 MB encoder off the hot path so the first utterance
+        # doesn't pay it; a failed load is retried by the first transcription.
+        async def _prewarm_stt() -> None:
+            try:
+                await asyncio.to_thread(parakeet.load)
+            except Exception:
+                log.exception("Parakeet prewarm failed — first transcription will retry")
+
+        _stt_prewarm = asyncio.create_task(_prewarm_stt())
+        _background_tasks.add(_stt_prewarm)
+        _stt_prewarm.add_done_callback(_background_tasks.discard)
+    else:
+        stt = WhisperSTTEngine(
+            model_size=settings.stt_model_size,
+            device=settings.stt_device,
+            compute_type=settings.stt_compute_type,
+        )
     tts = PiperTTSEngine(
         models_dir=settings.tts_models_dir,
         voice_es=settings.tts_voice_es,
