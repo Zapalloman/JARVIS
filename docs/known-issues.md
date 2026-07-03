@@ -4,9 +4,12 @@
 > Última actualización: 2026-07-02. **Validado live:** ✅ KI-31, ✅ KI-25 opt #1,
 > ✅ **KI-32 (Gmail + YouTube por voz, 2026-06-30)**, ✅ **KI-33 (audio suena)**,
 > ✅ **KI-35 (respuesta breve)**, ✅ **KI-34 Fase C.1 (Silero VAD)** — los tres el 2026-07-02.
-> **Esta sesión (2026-07-02):** 🟢 **Silero VAD endpointing** shipped + validado live (`ef3bd97`).
-> 🟡 **KI-37 nuevo** (crash `free(): invalid pointer` al barge-in) → root-caused por coredump + fix
-> shipped (OutputStream por reproducción); pendiente validación live.
+> **Esta sesión (2026-07-02):** 🟢 **Silero VAD (C.1)** shipped + validado live (`ef3bd97`).
+> 🟢 **Smart Turn (C.2)** shipped (`bb2de10`) + **bug doble-sigmoid arreglado** (`0b092b4`,
+> cortaba al hablar — pendiente re-validación live). 🟡 **KI-37** (crash barge-in) root-caused por
+> coredump + fix shipped. 🟡 **KI-38** (MarkupError por salida del modelo) render fix v2 (Content,
+> sin parser). 🔵 **KI-39 NUEVO**: STT a veces traduce EN→ES o entiende mal (~1/6) — plan de ataque
+> escrito. Lento el lookup realtime (59 s una vez) → [[KI-30]].
 > Observación live: la **primera** petición tras abrir BrowserOS tarda (cold start del AppImage +
 > primer snapshot); después fluye — cae bajo [[KI-25]], no es bug nuevo.
 > **Pivote voz (2026-06-30):** Javier rechazó TODAS las voces de catálogo (Piper/EdgeTTS/Kokoro ES) →
@@ -240,6 +243,29 @@ están rápidos, es el **pipeline de voz** (STT al subir/transcribir + TTS al ge
 - **Métricas objetivo:** tiempo desde fin-de-habla → primer audio de respuesta. Documentar en
   `docs/research/voice-latency.md` (paralelo a `browser-agent-latency.md`).
 **Relación:** combina con KI-30 (TTFT del LLM) para la latencia total por turno.
+
+### KI-39 — STT inglés-first: a veces TRADUCE al español lo dicho en inglés; a veces entiende otra cosa 🔵 ABIERTO (Alta — reportado 2026-07-02)
+**Síntoma A (Javier, live 2026-07-02):** "algunas veces le hablo (en inglés) y traduce lo que dije
+a español por algún motivo, haciendo que Jarvis hable en español." El transcript sale EN→ES
+traducido → el LLM responde en ES → la voz EN (bm_daniel) lee español.
+**Síntoma B:** "le hablo y entiende algo que no es (el STT), eso pasa como 1/6 sesiones."
+**Hipótesis (por orden de sospecha):**
+1. **El prompt de sesgo es bilingüe:** `groq_engine.py::_DEFAULT_PROMPT` mezcla vocabulario ES+EN
+   ("Jarvis" + palabras en ambos idiomas). Con Whisper, el idioma del prompt sesga el idioma de
+   salida — un prompt con ES puede empujar a large-v3 a emitir español aunque `language=en`.
+2. **¿Llega el hint?** Verificar que `language="en"` llega de verdad al request de Groq en TODAS
+   las rutas (TUI pasa `stt_language` del config; revisar valor real en runtime y si
+   `JARVIS_STT_LANGUAGE` está seteado en el `.env` de esta máquina).
+3. Síntoma B = precisión general de Whisper-cloud con audio de mic (ruido/eco) — lo ataca de raíz
+   **Fase B (Parakeet local)**; puede mejorar algo con el fix del prompt (1).
+**Cómo atacarlo (próxima sesión):**
+- Cuando ocurra: capturar del log el `Transcribed:` + `STT confidence:` del turno malo.
+- Fix candidato barato: en `groq_engine.py`, cuando `language` está forzado, usar un prompt
+  monolingüe de ese idioma (EN-only para 'en'); dejar el bilingüe solo para auto-detect.
+  Test A/B: `JARVIS_GROQ_STT_PROMPT=` (vacío) unas sesiones para aislar si el prompt es la causa.
+- Guard adicional posible: si `transcription.language` ≠ idioma forzado → log WARN (instrumentar
+  frecuencia real).
+**Prioridad:** Alta — rompe la experiencia English-first (pivote KI-34).
 
 ### KI-38 — Respuesta del modelo con corchetes rompía el render del TUI (`MarkupError`) 🟡 RENDER FIX v2 SHIPPED · modelo en observación (2 ocurrencias)
 **Síntoma (Javier, live 2026-07-02, 2 veces):** "price of Bitcoin" → el turno muere con
