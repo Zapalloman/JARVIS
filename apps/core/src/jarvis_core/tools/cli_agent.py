@@ -61,8 +61,11 @@ _REALTIME_DIRECTIVE = (
     "avoid mismatches.\n"
     "\n"
     "RESPONSE FORMAT:\n"
-    "- On success: respond with ONE short sentence in the user's language "
-    "containing the concrete data point. No preamble, no markdown headings, "
+    "- On success: respond with ONE short sentence in the SAME language the "
+    '"User query" below is written in — the user context above is for '
+    "disambiguating place names, NOT for choosing the reply language (a user "
+    "in Chile asking in English gets an English answer). The sentence must "
+    "contain the concrete data point. No preamble, no markdown headings, "
     "no explanations of how you fetched it.\n"
     '  Example: "Bitcoin is at $76,500 USD." or '
     '"Santiago de Chile temperature is 7°C, hazy."\n'
