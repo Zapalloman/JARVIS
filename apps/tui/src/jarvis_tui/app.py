@@ -815,6 +815,13 @@ class JarvisApp(App[None]):
                     kind, _, msg = payload.partition(":")
                     prefix = "❌" if kind == "error" else "⚠️"
                     self.query_one("#log-drawer", LogDrawer).push(f"{prefix} voz: {msg}")
+                    if kind == "error":
+                        # Errors must be visible without the drawer open —
+                        # a dead voice loop looked like "F5 does nothing".
+                        with contextlib.suppress(Exception):
+                            self.query_one("#conversation", ConversationPane).add_error(
+                                f"voz: {msg}"
+                            )
                     continue
                 # If a confirmation is pending, a spoken "sí"/"no" answers it.
                 # Never start a new (exclusive) turn here — that would cancel the

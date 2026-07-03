@@ -115,6 +115,32 @@ async def test_stop_cancels_task() -> None:
     assert vc._task is None
 
 
+# ── VoiceController._run — crash surfaces to the UI queue ────────────────────
+
+
+async def test_run_crash_pushes_error_status_to_queue() -> None:
+    """A dead voice loop must tell the user WHY (the stale-device-index bug
+    looked like 'F5 does nothing'): the crash goes into the text queue as a
+    __status__:error the watcher renders."""
+
+    class _BoomCapture:
+        async def __aenter__(self) -> None:
+            raise RuntimeError("Not an input device: 'front'")
+
+        async def __aexit__(self, *exc: object) -> None:
+            return None
+
+    vc = VoiceController()
+    vc._capture = _BoomCapture()
+    vc._loop_obj = MagicMock()
+
+    await vc._run()
+
+    status = vc.text_queue.get_nowait()
+    assert status.startswith("__status__:error:")
+    assert "front" in status
+
+
 # ── VoiceController.play_response — no TTS available ─────────────────────────
 
 

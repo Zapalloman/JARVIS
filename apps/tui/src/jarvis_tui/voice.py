@@ -470,5 +470,12 @@ class VoiceController:
                 await self._loop_obj.run()
         except asyncio.CancelledError:
             pass
-        except Exception:
+        except Exception as exc:
             log.exception("Voice loop crashed")
+            # Surface the crash to the UI — otherwise voice just goes silently
+            # OFF and retoggling (F5) fails with no visible reason (the stale
+            # audio-device-index bug went unnoticed exactly this way).
+            with contextlib.suppress(Exception):
+                self._queue.put_nowait(
+                    f"__status__:error:loop de voz murió: {exc} — detalle en /tmp/jarvis-tui.log"
+                )
