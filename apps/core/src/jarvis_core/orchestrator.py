@@ -149,6 +149,8 @@ class Orchestrator:
         owner_email: str | None = None,
         max_context_turns: int = 20,
         max_tool_rounds: int = 5,
+        prefetch_providers: bool = True,
+        prefetch_timeout: float = 10.0,
     ) -> None:
         self._memory = memory
         self._router = router
@@ -157,6 +159,11 @@ class Orchestrator:
         self._owner_email = owner_email
         self._max_context_turns = max_context_turns
         self._max_tool_rounds = max_tool_rounds
+        # Fase D #1: prefetch warms the LLM gateway connection at startup so the
+        # first user turn doesn't pay the TCP/TLS handshake + gateway cold-start.
+        # Best-effort; the kill switch lets a user skip the startup probe.
+        self._prefetch_providers_enabled = prefetch_providers
+        self._prefetch_timeout = prefetch_timeout
         # Built in the background (``prewarm``, or kicked off by the first turn).
         # Loading the embedder + seed costs a few seconds, so a turn NEVER blocks
         # on it: until it is ready, browser intent falls back to substring cues.
@@ -192,17 +199,59 @@ class Orchestrator:
         self._browser_intent_build = asyncio.create_task(_build())
 
     async def prewarm(self) -> None:
-        """Build the browser-intent detector ahead of the first user turn (KI-31).
+        """Build the browser-intent detector (KI-31) and prefetch the LLM
+        gateway connections (Fase D #1) ahead of the first user turn.
 
-        Loading the embedding model + embedding the seed costs a few seconds. Done
-        lazily it would land on whatever turn happens first — even "hola". Callers
-        (TUI, host) fire this in the background at startup so the model is ready
-        before the owner speaks. Awaits the build so a caller can know when it is
-        done; the per-turn path never awaits it (see ``_detect_browser_intent``).
+        Both are best-effort: a missing embedding model or an unreachable
+        gateway must not crash startup. Callers (TUI, host) fire this in the
+        background at startup so the work is done before the owner speaks.
+        Awaits both so a caller can know when ready; the per-turn path never
+        awaits the detector (see ``_detect_browser_intent``).
         """
         self._start_browser_intent_build()
+        # Fase D #1: prefetch runs in parallel with the (heavier) browser-intent
+        # build so total prewarm time is the max, not the sum. Best-effort:
+        # _prefetch_providers never raises, so a down gateway can't block this.
+        prefetch_task = asyncio.create_task(self._prefetch_providers())
         if self._browser_intent_build is not None:
             await self._browser_intent_build
+        await prefetch_task
+
+    async def _prefetch_providers(self) -> None:
+        """Warm the gateway connection for the most-used providers (Fase D #1).
+
+        Calls ``health()`` on each prefetch target so the provider's HTTP
+        client opens (and pools) the TCP/TLS connection + auth before the
+        first user turn. Best-effort: a provider that's down at startup is
+        logged and skipped — its first real call will just pay the handshake
+        then. Never raises.
+        """
+        import time as _time
+
+        if not self._prefetch_providers_enabled:
+            _log.info("prefetch disabled (prefetch_providers=False)")
+            return
+        names = self._router.prefetch_targets()
+        if not names:
+            return
+        t0 = _time.monotonic()
+        for name in names:
+            provider = self._router.get_provider_by_name(name)
+            if provider is None:
+                continue
+            try:
+                await asyncio.wait_for(provider.health(), timeout=self._prefetch_timeout)
+            except TimeoutError:
+                _log.warning(
+                    "prefetch %s timed out (%.1fs) — first turn pays handshake",
+                    name,
+                    self._prefetch_timeout,
+                )
+                continue
+            except Exception as exc:  # best-effort: never crash prewarm
+                _log.warning("prefetch %s failed (%s) — first turn pays handshake", name, exc)
+                continue
+            _log.info("TIMING prefetch %s ok %.2fs", name, _time.monotonic() - t0)
 
     async def _detect_browser_intent(self, text: str) -> bool:
         """Semantic browser-intent signal for ``select_modality`` (KI-28).
@@ -513,10 +562,14 @@ class Orchestrator:
         Call `persist_stream(handle)` after iteration completes to write the
         assistant turn to memory.
         """
+        import time as _time
+
         override = extract_override(text)
 
+        _t_setup = _time.monotonic()
         sid = await self.ensure_session(session_id)
         prior = await self._memory.get_context_slice(sid, max_turns=self._max_context_turns)
+        _t_context = _time.monotonic()
 
         tool_list = self._dispatcher.list_tools()
         persona_ctx = PersonaContext(
@@ -539,6 +592,14 @@ class Orchestrator:
         decision, choice = await self._router.classify_and_route(
             messages,
             consent_granted=consent_granted,
+        )
+        _t_classify = _time.monotonic()
+        # Fase D lever #0: how much of transcript→first_token is OUR overhead
+        # (context load + classifier LLM) vs the provider's TTFT.
+        _log.info(
+            "TIMING stream setup: context=%.2fs classify_route=%.2fs",
+            _t_context - _t_setup,
+            _t_classify - _t_context,
         )
         await self._memory.add_turn(session_id=sid, role="user", content=text)
         provider = self._router.get_provider_for_choice(choice)
@@ -619,6 +680,7 @@ class Orchestrator:
                 max_tokens=max_tokens,
                 temperature=temperature,
                 usage_sink=usage_sink,
+                ack=_action_ack(override.cleaned_text),
             )
         else:
             # Pure chat / static knowledge / model override: native streaming,
@@ -654,12 +716,17 @@ class Orchestrator:
         max_tokens: int | None,
         temperature: float | None,
         usage_sink: list[Usage],
+        ack: str | None = None,
     ) -> AsyncGenerator[str, None]:
         """Run tool loop (0..N rounds) then yield the final response text.
 
         Trades token-by-token streaming for correct tool execution. The caller
-        sees a single large chunk once all tool rounds complete.
+        sees a single large chunk once all tool rounds complete. `ack` (Fase D
+        UX) is yielded immediately so the user hears something while the tool
+        rounds run (~2 LLM calls, seconds of silence otherwise).
         """
+        if ack:
+            yield ack + " "
         response = await self._run_tool_loop(
             messages=messages,
             provider=provider,
@@ -710,25 +777,32 @@ class Orchestrator:
         t_lookup = _time.monotonic() - t0
         enriched_messages = _inject_realtime_data(messages, tool_result)
 
-        response = await provider.chat(
+        # Fase D: stream the persona reformat token-by-token instead of one
+        # blocking chat() — the TTS starts speaking as the first sentence lands.
+        got_content = False
+        async for chunk in provider.chat_stream(
             enriched_messages,
             model=model,
             max_tokens=max_tokens,
             temperature=temperature,
-        )
-        # KI-30: split the turn cost — is the wait the opencode lookup or the
-        # persona reformat? (observed 8s→59s variance on the same query).
+            usage_sink=usage_sink,
+        ):
+            if chunk:
+                got_content = True
+                yield chunk
+        # KI-30: split the turn cost — is the wait the lookup or the persona
+        # reformat? (agent floor ~7 s; fastpath ~0.2-2 s).
         _log.info(
             "TIMING realtime turn: lookup=%.1fs reformat=%.1fs",
             t_lookup,
             _time.monotonic() - t0 - t_lookup,
         )
-        usage_sink.append(response.usage)
-        yield response.content or (
-            "No pude verificar ese dato ahora mismo, señor."
-            if tool_result == NO_DATA
-            else tool_result
-        )
+        if not got_content:
+            yield (
+                "No pude verificar ese dato ahora mismo, señor."
+                if tool_result == NO_DATA
+                else tool_result
+            )
 
     async def persist_stream(self, handle: StreamHandle) -> None:
         """Persist a completed streaming turn to memory.
@@ -1117,18 +1191,32 @@ _ES_MARKERS = frozenset(
 )
 
 
+def _query_lang(query: str) -> str:
+    """'en' or 'es' from tiny marker-word counts; Spanish (D9) when ambiguous."""
+    words = {w.strip(".,;:¿?¡!\"'()").lower() for w in query.split()}
+    return "en" if len(words & _EN_MARKERS) > len(words & _ES_MARKERS) else "es"
+
+
 def _lookup_ack(query: str) -> str:
     """One-sentence 'checking…' acknowledgment in the language of the query.
 
     Spoken/shown immediately while the realtime lookup runs (KI-30 UX).
     Defaults to Spanish (D9 persona) when the query gives no signal.
     """
-    words = {w.strip(".,;:¿?¡!\"'()").lower() for w in query.split()}
-    en_hits = len(words & _EN_MARKERS)
-    es_hits = len(words & _ES_MARKERS)
-    if en_hits > es_hits:
+    if _query_lang(query) == "en":
         return "Let me check, sir."
     return "Déjame verificarlo, señor."
+
+
+def _action_ack(query: str) -> str:
+    """Immediate acknowledgment for tool-loop (action) turns — Fase D UX.
+
+    The tool loop is 2+ sequential non-streaming LLM calls; without this the
+    user sits in silence for seconds after speaking.
+    """
+    if _query_lang(query) == "en":
+        return "Right away, sir."
+    return "Enseguida, señor."
 
 
 # Anti-mix injection used by both realtime paths. Empirically (2026-05-23) a

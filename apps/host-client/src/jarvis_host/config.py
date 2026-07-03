@@ -140,6 +140,17 @@ class HostConfig(BaseSettings):
             "endpointing."
         ),
     )
+    turn_min_audio: float = Field(
+        default=1.5,
+        validation_alias="JARVIS_TURN_MIN_AUDIO",
+        description=(
+            "Minimum captured-audio seconds before Smart Turn may close the turn "
+            "early. The prosody model is noisy on short audio (gives P=0.9+ on "
+            "0.5-1.0s utterances where the speaker hasn't finished) — this guard "
+            "forces short utterances to wait the full silence_seconds fallback "
+            "instead of being clipped. Set to 0 to disable the guard."
+        ),
+    )
     turn_model_path: Path = Field(
         default=_REPO_ROOT / "data" / "turn_models" / "smart-turn" / "smart-turn-v3.2-cpu.onnx",
         validation_alias="JARVIS_TURN_MODEL_PATH",

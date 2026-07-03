@@ -1,1 +1,1 @@
-2026-07-03-ki39-audio-devices-ki30.md
+2026-07-03-voice-fase-d-prefetch-smartturn-guard.md

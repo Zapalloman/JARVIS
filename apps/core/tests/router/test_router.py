@@ -15,7 +15,7 @@ from jarvis_core.llm.base import (
     Usage,
 )
 from jarvis_core.router.classifier import Classification, Classifier
-from jarvis_core.router.policy import Budget, ProviderMeta, RoutingMatrix
+from jarvis_core.router.policy import Budget, MatrixKey, ProviderMeta, RoutingMatrix
 from jarvis_core.router.router import (
     ConsentRequiredError,
     Router,
@@ -307,3 +307,69 @@ async def test_classifier_is_called_with_last_user_message() -> None:
         ]
     )
     assert seen == ["cuéntame un chiste"]
+
+
+# ── Fase D #1: prefetch targets ──────────────────────────────────────────────
+
+
+def _prefetch_matrix(
+    *,
+    classifier: str = "classifier",
+    trivial_head: str | None = "chat",
+    hard_head: str | None = "heavy",
+    tools_head: str | None = "tools",
+) -> RoutingMatrix:
+    """Matrix with distinct providers per role so prefetch_targets is unambiguous.
+
+    All non-role rows fall back to a local provider so the matrix stays valid.
+    """
+    names = {n for n in (classifier, trivial_head, hard_head, tools_head) if n}
+    names.add("local")
+    providers = {n: ProviderMeta(name=n, is_local=(n == "local")) for n in names}
+    rules: dict[MatrixKey, tuple[str, ...]] = {
+        ("trivial", "personal-sensitive"): ("local",),
+        ("trivial", "biometric"): ("local",),
+        ("standard", "technical-public"): ("local",),
+        ("standard", "personal-sensitive"): ("local",),
+        ("standard", "biometric"): ("local",),
+        ("hard", "personal-sensitive"): ("local",),
+        ("hard", "biometric"): ("local",),
+    }
+    if trivial_head is not None:
+        rules[("trivial", "technical-public")] = (trivial_head,)
+    if hard_head is not None:
+        rules[("hard", "technical-public")] = (hard_head,)
+    return RoutingMatrix(
+        rules=rules,
+        providers=providers,
+        classifier_provider=classifier,
+        tools_chain=(tools_head,) if tools_head is not None else (),
+        default_budget=Budget(daily_token_cap=None),
+    )
+
+
+def _prefetch_router(matrix: RoutingMatrix) -> Router:
+    providers: dict[str, _FakeProvider] = {}
+    return Router(
+        get_provider=providers.__getitem__,
+        classifier=_FakeClassifier(_classification()),
+        matrix=matrix,
+    )
+
+
+def test_prefetch_targets_collects_frequent_providers() -> None:
+    """Targets = classifier + chat head + hard head + tools head, in order."""
+    router = _prefetch_router(_prefetch_matrix())
+    assert router.prefetch_targets() == ["classifier", "chat", "heavy", "tools"]
+
+
+def test_prefetch_targets_dedupes_overlapping_roles() -> None:
+    """When the classifier is also the chat head, it appears only once."""
+    router = _prefetch_router(_prefetch_matrix(classifier="chat", trivial_head="chat"))
+    assert router.prefetch_targets() == ["chat", "heavy", "tools"]
+
+
+def test_prefetch_targets_without_tools_chain_or_hard() -> None:
+    """Missing hard row / tools_chain just yield fewer targets."""
+    router = _prefetch_router(_prefetch_matrix(hard_head=None, tools_head=None))
+    assert router.prefetch_targets() == ["classifier", "chat"]

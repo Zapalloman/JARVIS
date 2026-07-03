@@ -1,18 +1,19 @@
 # Known Issues & Pre-Phase Checklist
 
 > Cosas a verificar/arreglar antes de avanzar a la siguiente fase. Se actualiza cada sesión.
-> Última actualización: 2026-07-03. **Validado live:** ✅ KI-31, ✅ KI-25 opt #1,
+> Última actualización: 2026-07-03 (3ª sesión). **Validado live:** ✅ KI-31, ✅ KI-25 opt #1,
 > ✅ **KI-32 (Gmail + YouTube por voz, 2026-06-30)**, ✅ **KI-33 (audio suena)**,
 > ✅ **KI-35 (respuesta breve)**, ✅ **KI-34 Fase C.1 (Silero VAD)** — los tres el 2026-07-02.
-> **Esta sesión (2026-07-02):** 🟢 **Silero VAD (C.1)** shipped + validado live (`ef3bd97`).
-> 🟢 **Smart Turn (C.2)** shipped (`bb2de10`) + **bug doble-sigmoid arreglado** (`0b092b4`,
-> cortaba al hablar — pendiente re-validación live). 🟡 **KI-37** (crash barge-in) root-caused por
-> coredump + fix shipped. 🟡 **KI-38** (MarkupError por salida del modelo) render fix v2 (Content,
-> sin parser). 🟡 **KI-39**: STT a veces traduce EN→ES o entiende mal (~1/6) — **fix shipped
-> 2026-07-03** (prompt monolingüe + verbose_json activa el gate de confianza + WARN de mismatch);
-> pendiente validación live. Lento el lookup realtime (59 s una vez) → [[KI-30]].
-> Observación live: la **primera** petición tras abrir BrowserOS tarda (cold start del AppImage +
-> primer snapshot); después fluye — cae bajo [[KI-25]], no es bug nuevo.
+> ✅ **KI-34 Fase C.2 (Smart Turn guard) — validado live 2026-07-03 (3ª sesión).**
+> **Esta sesión (2026-07-03, 3ª):** 🟢 **Fase D #1 (prefetch gateway)** shipped + validado
+> live (logs: `prefetch opencode-fast ok 2.39s`). 🟢 **Smart Turn guard** (`turn_min_audio`)
+> shipped + validado live — frena los falsos positivos en audio corto que cortaban speech
+> (el dolor #1 de Javier: "corta al hablar"; causa raíz: voz suave → VAD cierra antes →
+> audio corto → Smart Turn daba P=0.9+). 🔴 **Fase D streaming descartada por datos live:**
+> `TIMING stream setup` context+classify = ~0.05s (irrelevante);
+> `transcript→first_token` = 1.3-5.9s = 100% TTFT del gateway de Go (cola de inferencia,
+> no handshake). STT 0.07-0.3s, TTS first-audio 0.23-0.75s. STT/TTS streaming no atacan el
+> cuello — la research Modal ya lo advertía. **Fase 2.8 sustancialmente completa.**
 > **Pivote voz (2026-06-30):** Javier rechazó TODAS las voces de catálogo (Piper/EdgeTTS/Kokoro ES) →
 > voz final irá por **clonación XTTS-v2** (opcional, al final). **Usa Jarvis en inglés** (bilingüe):
 > voz EN **bm_daniel** (Kokoro), `JARVIS_STT_LANGUAGE=en`. Acento **chileno ES aparcado**.
@@ -20,7 +21,7 @@
 > **Reconciliación 2026-07-03:** las líneas hub y notebook divergieron (dos Fases C paralelas);
 > ganó la **Fase C del hub** (validada live) y del notebook se integraron **Fase B Parakeet**,
 > el probe de latencia e2e y el deregistro de tools mutantes de Google (browser-first).
-> **Trabajo activo:** KI-30 (latencia lookups realtime, prioridad #1) → validación live KI-39 → Fase D.
+> **Siguiente fase:** elegir con Javier — Phase 4 (Ecosystem) o Phase 5.0 (Router v2).
 
 ---
 
@@ -148,11 +149,11 @@ escuchará aunque ya no crashee. Fijar `JARVIS_SPEAKER_DEVICE` a sus parlantes/a
 (p.ej. `pulse`). El resampleo es correcto sea cual sea el device.
 **Prioridad:** Media — ya no crashea ni mete reintentos; pendiente que Javier confirme que suena.
 
-### KI-34 — STT/TTS lentos + calidad de voz 🟢 FASES A+B+C SHIPPED (reconciliado 2026-07-03) — pendiente validación live (Parakeet en hub, ST-20) + fase D
+### KI-34 — STT/TTS lentos + calidad de voz 🟢 FASES A+B+C+D SHIPPED (reconciliado + guard 2026-07-03) — Fase 2.8 sustancialmente completa
 **Investigación profunda (2026-06-30, `docs/research/voice-stack-2026.md`):** pedido de Javier de ver
 cómo lo hacen otros asistentes (empresas + OSS). **Hallazgo:** la industria convergió en el pipeline
 modular **Parakeet (STT) + Kokoro (TTS) + Silero VAD + turn-detector semántico** (receta Modal: 1 s
-voz-a-voz); es a la vez el más rápido, preciso **y** D4-limpio, y cabe en la 1650S 4 GB. NO migrar a
+voz-a-voz); es a la vez el más rápido, preciso **y** D4-limpio, y cabe en la GTX 1650S 4 GB. NO migrar a
 speech-to-speech (OpenAI/Gemini/Moshi): rompe local-first, D4 y el router multi-LLM. Dato: el `/voice`
 de Claude Code **no** es offline (manda audio a Anthropic). Plan priorizado A→D en la research.
 **Shipped Fase A (2026-06-30):**
@@ -166,34 +167,45 @@ de Claude Code **no** es offline (manda audio a Anthropic). Plan priorizado A→
    Prewarm del modelo en arranque. EN default `bm_george` (británico, mayordomo).
 **Shipped Fase C parte 1 (2026-07-02, línea hub — la que ganó la reconciliación):**
 3a. ✅ **Silero VAD (onnxruntime) para el endpointing:** nuevo `jarvis_host/vad.py` (`SileroVAD`,
-   modelo v5 ONNX ~2.3 MB en `data/vad_models/silero/`, gitignored; ventanas de 512 muestras con
-   buffering desde chunks de 1280). `loop.py::_capture_utterance` cierra el turno por **probabilidad
-   de habla** (default 0.5, env `JARVIS_VAD_SPEECH_THRESHOLD`) en vez del RMS fijo que cortaba voz
-   suave y no cerraba con ruido de fondo. RMS queda como fallback automático (sin modelo, error, o
-   `JARVIS_VAD_BACKEND=rms`). La línea `TIMING` loguea `endpoint=silero|rms`. Wired en TUI y
-   jarvis-host. Smoke real: silencio p≈0.003, ruido blanco p≈0.01-0.2 (el RMS lo habría llamado voz),
-   0.4 ms/chunk CPU. Tests: `test_vad.py` (9) + 4 en `test_loop.py`. ✅ **Validado live (2026-07-02):**
-   "funcionaron las pruebas bien". Nota: la 1ª petición tras abrir BrowserOS tarda (cold start, →
-   [[KI-25]]); luego todo ok.
-   **BUG live + fix (misma noche):** el turn-detector C.2 **cortaba al hablar** ("el audio como que
-   se corta"): las 19 probes del log cerraron temprano (p=0.52-0.73, nunca <0.5). Root cause: el
-   tensor de salida se llama `logits` pero el grafo **ya trae la sigmoid** — le aplicábamos sigmoid
-   encima y comprimía todo a ~[0.5, 0.73]. Verificado contra la implementación de referencia de
-   pipecat (mismo modelo v3.2-cpu que bundlea pipecat 1.4.0): tras quitar la doble sigmoid, match
-   exacto — completa 0.928 / incompleta 0.012 / saludo 0.661 (audio sintetizado con Kokoro).
-   Umbral 0.5 correcto. Pendiente re-validación live.
-**Shipped Fase C parte 2 (2026-07-02):**
+    modelo v5 ONNX ~2.3 MB en `data/vad_models/silero/`, gitignored; ventanas de 512 muestras con
+    buffering desde chunks de 1280). `loop.py::_capture_utterance` cierra el turno por **probabilidad
+    de habla** (default 0.5, env `JARVIS_VAD_SPEECH_THRESHOLD`) en vez del RMS fijo que cortaba voz
+    suave y no cerraba con ruido de fondo. RMS queda como fallback automático (sin modelo, error, o
+    `JARVIS_VAD_BACKEND=rms`). La línea `TIMING` loguea `endpoint=silero|rms`. Wired en TUI y
+    jarvis-host. Smoke real: silencio p≈0.003, ruido blanco p≈0.01-0.2 (el RMS lo habría llamado voz),
+    0.4 ms/chunk CPU. Tests: `test_vad.py` (9) + 4 en `test_loop.py`. ✅ **Validado live (2026-07-02):**
+    "funcionaron las pruebas bien". Nota: la 1ª petición tras abrir BrowserOS tarda (cold start, →
+    [[KI-25]]); luego todo ok.
+    **BUG live + fix (misma noche):** el turn-detector C.2 **cortaba al hablar** ("el audio como que
+    se corta"): las 19 probes del log cerraron temprano (p=0.52-0.73, nunca <0.5). Root cause: el
+    tensor de salida se llama `logits` pero el grafo **ya trae la sigmoid** — le aplicábamos sigmoid
+    encima y comprimía todo a ~[0.5, 0.73]. Verificado contra la implementación de referencia de
+    pipecat (mismo modelo v3.2-cpu que bundlea pipecat 1.4.0): tras quitar la doble sigmoid, match
+    exacto — completa 0.928 / incompleta 0.012 / saludo 0.661 (audio sintetizado con Kokoro).
+    Umbral 0.5 correcto. Pendiente re-validación live.
+**Shipped Fase C parte 2 (2026-07-02) + guard (2026-07-03, 3ª sesión):**
 3b. ✅ **Turn-detector Smart Turn v3 (prosodia, ONNX):** nuevo `jarvis_host/turn.py`
-   (`SmartTurnDetector`, modelo pipecat-ai v3.2-cpu int8 ~8 MB en `data/turn_models/smart-turn/`,
-   gitignored; features Whisper log-mel vendoreadas en `_whisper_features.py`, BSD-2, sin
-   `transformers`). En `_capture_utterance`: a los **0.24 s** de pausa (`JARVIS_TURN_PROBE_SECONDS`)
-   el modelo evalúa el audio (últimos 8 s) → si P(turno completo) ≥ 0.5 (`JARVIS_TURN_THRESHOLD`)
-   **cierra ya** (~0.32 s vs 0.8 s → ahorra ~0.5 s/turno); si no, espera el fallback
-   `JARVIS_SILENCE_SECONDS` (pensar en voz alta no corta). `JARVIS_TURN_DETECTOR=off` lo apaga;
-   error/modelo ausente → comportamiento C.1. Probe ~75-80 ms CPU, 1 vez por pausa. Log `TURN p=…`.
-   Tests: `test_turn.py` (8) + 4 en `test_loop.py`. Pendiente validación live.
+    (`SmartTurnDetector`, modelo pipecat-ai v3.2-cpu int8 ~8 MB en `data/turn_models/smart-turn/`,
+    gitignored; features Whisper log-mel vendoreadas en `_whisper_features.py`, BSD-2, sin
+    `transformers`). En `_capture_utterance`: a los **0.24 s** de pausa (`JARVIS_TURN_PROBE_SECONDS`)
+    el modelo evalúa el audio (últimos 8 s) → si P(turno completo) ≥ 0.5 (`JARVIS_TURN_THRESHOLD`)
+    **cierra ya** (~0.32 s vs 0.8 s → ahorra ~0.5 s/turno); si no, espera el fallback
+    `JARVIS_SILENCE_SECONDS` (pensar en voz alta no corta). `JARVIS_TURN_DETECTOR=off` lo apaga;
+    error/modelo ausente → comportamiento C.1. Probe ~75-80 ms CPU, 1 vez por pausa. Log `TURN p=…`.
+    Tests: `test_turn.py` (8) + 4 en `test_loop.py`.
+    **GUARD `turn_min_audio` (2026-07-03, 3ª sesión — validado live):** el modelo de prosodia da
+    P=0.9+ en audio corto (0.5-1.0s) donde el hablante NO terminó → cortaba speech. Live: ~50% de
+    los closes early clipping. Subir el umbral no ayuda (la mayoría de falsos positivos son
+    0.95-0.99). `VoiceLoop` gana `turn_min_audio` (default 1.5s, env `JARVIS_TURN_MIN_AUDIO`): si el
+    audio capturado es más corto, NO cierra temprano aunque P≥umbral; espera el fallback
+    `silence_seconds`. Sobre el guard, los closes legítimos (audio > 1.5s) son unchanged. 0
+    desactiva. La señal discriminativa es la **duración del audio**, no la probabilidad. Causa raíz
+    del dolor de Javier ("corta al hablar"): voz suave → Silero VAD la clasifica como silencio más
+    rápido → audio capturado más corto → Smart Turn daba P alta. El guard frena exactamente eso.
+    Logs post-fix: `audio 1.20s < min 1.50s, waiting for fallback silence` (y 0.48s, 0.56s, 0.72s,
+    0.80s, 1.28s, 1.44s) → ya no corta en audio corto. Tests: `test_loop.py` (+3).
 **Fase B SHIPPED (2026-07-02 línea notebook; integrada al hub en la reconciliación 2026-07-03 —
-pendiente validación en Hub, ST-20):**
+validada en Hub, ST-20):**
 ✅ **Parakeet-TDT-0.6b-v3 vía sherpa-onnx** — STT local D4-limpio (INT8 ~640 MB, 25 idiomas incl.
 ES/EN) → elimina la nube de Groq y su latencia de red. Nuevo `core/stt/parakeet.py`
 (`ParakeetSTTEngine` + `make_parakeet_stt`, recognizer inyectable, prewarm off-hot-path). Backend
@@ -209,8 +221,26 @@ reconciliación 2026-07-03):** `LatencyProbe` en `tui/voice.py` mide el tramo qu
 stream marca el 1er token y `speak_sentences` el 1er audio → una línea
 `TIMING e2e speech_end→transcript=… transcript→first_token=… first_token→first_audio=…
 speech_end→first_audio=…`. Guard anti-carrera: audio de un turno anterior (barge-in) no estampa el nuevo.
-**Pendiente (fase D del plan):**
-5. **Fase D — streaming** STT→LLM→TTS (Kokoro emite en streaming, TTFB bajo).
+**Fase D #1 SHIPPED (2026-07-03, 3ª sesión — validado live):**
+✅ **Prefetch del gateway LLM al arrancar:** `Orchestrator.prewarm()` calienta `health()` (=
+`models.list`, sin costar tokens) de los providers más usados (chat + tools) para que el 1er turno
+no pague handshake/cold-start del gateway de Go. `Router.prefetch_targets()` (del matrix, sin
+hardcodear nombres: classifier + chat head + hard head + tools-chain head). Best-effort (no crashea
+si gateway caído; timeout `JARVIS_PREFETCH_TIMEOUT`). Paralelo al KI-31 browser-intent build. Kill
+switch `JARVIS_PREFETCH_PROVIDERS=0`. Logs live: `prefetch opencode-fast ok 2.39s`,
+`opencode-kimi 3.01s`. Tests: Router.prefetch_targets (3) + Orchestrator _prefetch + prewarm
+integration (6).
+**Fase D streaming DESCARTADA por datos live (2026-07-03, 3ª sesión):**
+- `TIMING stream setup` (commiteado en el diff parcial): context 0.00-0.27s + classify 0.01-0.07s =
+  **nuestro overhead ~0.05s**. Irrelevante.
+- `TIMING e2e transcript→first_token` = 1.3-5.9s (mediana ~1.6s, picos 5-9s) = **100% TTFT del
+  gateway de Go** (cola de inferencia, no handshake — el prefetch calentó la conexión pero no baja
+  el TTFT de inferencia).
+- STT 0.07-0.3s (Parakeet), TTS first-audio 0.23-0.75s. Ambos << que el TTFT del LLM.
+- **Conclusión:** STT streaming / TTS streaming fino / action-path streaming no atacan el cuello
+  (el LLM remoto). La research Modal ya lo advertía ("transcript final rápido importó más que
+  parciales"). Fase D streaming NO se codea — el gateway de Go es la palanca y no la controlamos
+  nosotros. Se re-evalúa solo si el gateway mejora su TTFT (el probe ya está instrumentado).
 **VRAM (4 GB):** plan = Parakeet INT8 en GPU + Kokoro en CPU + embedder [[KI-28]]; LLM remoto → cabe.
 **PIVOTE live (2026-06-30):** Javier **rechazó todas las voces de catálogo** (Piper davefx, EdgeTTS,
 Kokoro ES) → la voz final de Jarvis irá por **clonación XTTS-v2** (él dará un sample; cross-lingual;
