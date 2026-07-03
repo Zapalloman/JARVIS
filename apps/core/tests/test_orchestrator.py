@@ -587,7 +587,11 @@ async def test_begin_stream_tool_call_is_executed_and_result_used(
     chunks = [c async for c in handle]
     full = "".join(chunks)
 
-    assert full == "Son las 12:00, señor"
+    # Fase D UX: the tool loop yields an immediate spoken ack ("Enseguida,
+    # señor.") before the tool result so the user hears something while the
+    # ~2 LLM rounds run. The ack adds no provider call.
+    assert full.startswith("Enseguida, señor.")
+    assert full.endswith("Son las 12:00, señor")
     # Provider was called twice: first for tool detection, second for final response
     assert len(fake.calls) == 2
     # Second call must contain the tool result message
@@ -945,6 +949,32 @@ class TestLookupAck:
 
         for q in ("precio del bitcoin", "price of bitcoin in usd"):
             assert _lookup_ack(q)[-1] in ".!?"
+
+
+# ── Fase D UX: immediate acknowledgment on action (tool-loop) turns ───────────
+
+
+class TestActionAck:
+    def test_spanish_query(self) -> None:
+        from jarvis_core.orchestrator import _action_ack
+
+        assert _action_ack("crea un evento hoy") == "Enseguida, señor."
+
+    def test_english_query(self) -> None:
+        from jarvis_core.orchestrator import _action_ack
+
+        assert _action_ack("check the mail") == "Right away, sir."
+
+    def test_ambiguous_query_defaults_to_spanish(self) -> None:
+        from jarvis_core.orchestrator import _action_ack
+
+        assert _action_ack("get_time") == "Enseguida, señor."
+
+    def test_ack_ends_with_sentence_terminator(self) -> None:
+        from jarvis_core.orchestrator import _action_ack
+
+        for q in ("crea un evento", "check the mail"):
+            assert _action_ack(q)[-1] in ".!?"
 
 
 async def test_cli_agent_stream_acks_before_lookup(

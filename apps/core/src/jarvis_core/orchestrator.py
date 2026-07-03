@@ -513,10 +513,14 @@ class Orchestrator:
         Call `persist_stream(handle)` after iteration completes to write the
         assistant turn to memory.
         """
+        import time as _time
+
         override = extract_override(text)
 
+        _t_setup = _time.monotonic()
         sid = await self.ensure_session(session_id)
         prior = await self._memory.get_context_slice(sid, max_turns=self._max_context_turns)
+        _t_context = _time.monotonic()
 
         tool_list = self._dispatcher.list_tools()
         persona_ctx = PersonaContext(
@@ -539,6 +543,14 @@ class Orchestrator:
         decision, choice = await self._router.classify_and_route(
             messages,
             consent_granted=consent_granted,
+        )
+        _t_classify = _time.monotonic()
+        # Fase D lever #0: how much of transcript→first_token is OUR overhead
+        # (context load + classifier LLM) vs the provider's TTFT.
+        _log.info(
+            "TIMING stream setup: context=%.2fs classify_route=%.2fs",
+            _t_context - _t_setup,
+            _t_classify - _t_context,
         )
         await self._memory.add_turn(session_id=sid, role="user", content=text)
         provider = self._router.get_provider_for_choice(choice)
@@ -619,6 +631,7 @@ class Orchestrator:
                 max_tokens=max_tokens,
                 temperature=temperature,
                 usage_sink=usage_sink,
+                ack=_action_ack(override.cleaned_text),
             )
         else:
             # Pure chat / static knowledge / model override: native streaming,
@@ -654,12 +667,17 @@ class Orchestrator:
         max_tokens: int | None,
         temperature: float | None,
         usage_sink: list[Usage],
+        ack: str | None = None,
     ) -> AsyncGenerator[str, None]:
         """Run tool loop (0..N rounds) then yield the final response text.
 
         Trades token-by-token streaming for correct tool execution. The caller
-        sees a single large chunk once all tool rounds complete.
+        sees a single large chunk once all tool rounds complete. `ack` (Fase D
+        UX) is yielded immediately so the user hears something while the tool
+        rounds run (~2 LLM calls, seconds of silence otherwise).
         """
+        if ack:
+            yield ack + " "
         response = await self._run_tool_loop(
             messages=messages,
             provider=provider,
@@ -710,25 +728,32 @@ class Orchestrator:
         t_lookup = _time.monotonic() - t0
         enriched_messages = _inject_realtime_data(messages, tool_result)
 
-        response = await provider.chat(
+        # Fase D: stream the persona reformat token-by-token instead of one
+        # blocking chat() — the TTS starts speaking as the first sentence lands.
+        got_content = False
+        async for chunk in provider.chat_stream(
             enriched_messages,
             model=model,
             max_tokens=max_tokens,
             temperature=temperature,
-        )
-        # KI-30: split the turn cost — is the wait the opencode lookup or the
-        # persona reformat? (observed 8s→59s variance on the same query).
+            usage_sink=usage_sink,
+        ):
+            if chunk:
+                got_content = True
+                yield chunk
+        # KI-30: split the turn cost — is the wait the lookup or the persona
+        # reformat? (agent floor ~7 s; fastpath ~0.2-2 s).
         _log.info(
             "TIMING realtime turn: lookup=%.1fs reformat=%.1fs",
             t_lookup,
             _time.monotonic() - t0 - t_lookup,
         )
-        usage_sink.append(response.usage)
-        yield response.content or (
-            "No pude verificar ese dato ahora mismo, señor."
-            if tool_result == NO_DATA
-            else tool_result
-        )
+        if not got_content:
+            yield (
+                "No pude verificar ese dato ahora mismo, señor."
+                if tool_result == NO_DATA
+                else tool_result
+            )
 
     async def persist_stream(self, handle: StreamHandle) -> None:
         """Persist a completed streaming turn to memory.
@@ -1117,18 +1142,32 @@ _ES_MARKERS = frozenset(
 )
 
 
+def _query_lang(query: str) -> str:
+    """'en' or 'es' from tiny marker-word counts; Spanish (D9) when ambiguous."""
+    words = {w.strip(".,;:¿?¡!\"'()").lower() for w in query.split()}
+    return "en" if len(words & _EN_MARKERS) > len(words & _ES_MARKERS) else "es"
+
+
 def _lookup_ack(query: str) -> str:
     """One-sentence 'checking…' acknowledgment in the language of the query.
 
     Spoken/shown immediately while the realtime lookup runs (KI-30 UX).
     Defaults to Spanish (D9 persona) when the query gives no signal.
     """
-    words = {w.strip(".,;:¿?¡!\"'()").lower() for w in query.split()}
-    en_hits = len(words & _EN_MARKERS)
-    es_hits = len(words & _ES_MARKERS)
-    if en_hits > es_hits:
+    if _query_lang(query) == "en":
         return "Let me check, sir."
     return "Déjame verificarlo, señor."
+
+
+def _action_ack(query: str) -> str:
+    """Immediate acknowledgment for tool-loop (action) turns — Fase D UX.
+
+    The tool loop is 2+ sequential non-streaming LLM calls; without this the
+    user sits in silence for seconds after speaking.
+    """
+    if _query_lang(query) == "en":
+        return "Right away, sir."
+    return "Enseguida, señor."
 
 
 # Anti-mix injection used by both realtime paths. Empirically (2026-05-23) a
