@@ -374,6 +374,7 @@ async def _run_host(
         turn_detector=turn_detector,
         turn_probe_seconds=host_cfg.turn_probe_seconds,
         turn_threshold=host_cfg.turn_threshold,
+        turn_min_audio=host_cfg.turn_min_audio,
     )
 
     # ── ambient mode setup ─────────────────────────────────────────────────────

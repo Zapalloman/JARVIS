@@ -322,6 +322,7 @@ class VoiceController:
             turn_backend = host_cfg.turn_detector
             turn_probe_seconds = host_cfg.turn_probe_seconds
             turn_threshold = host_cfg.turn_threshold
+            turn_min_audio = host_cfg.turn_min_audio
             turn_model_path: Any = host_cfg.turn_model_path
         except Exception:
             mic_device = None
@@ -337,6 +338,7 @@ class VoiceController:
             turn_backend = "off"
             turn_probe_seconds = 0.24
             turn_threshold = 0.5
+            turn_min_audio = 1.5
             turn_model_path = None
 
         # Endpointing: Silero VAD (speech probability) closes the turn instead
@@ -418,6 +420,7 @@ class VoiceController:
             turn_detector=turn_detector,
             turn_probe_seconds=turn_probe_seconds,
             turn_threshold=turn_threshold,
+            turn_min_audio=turn_min_audio,
         )
 
         # Pre-warm: load Whisper model in background (not needed for Groq).

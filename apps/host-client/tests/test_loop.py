@@ -837,6 +837,7 @@ class TestSmartTurnEndpointing:
         loop._turn = turn
         loop._turn_probe_seconds = 0.16  # 2 chunks of 80 ms
         loop._turn_threshold = 0.5
+        loop._turn_min_audio = 0.0  # guard off — tests below enable it explicitly
         loop._silence_seconds = 0.4  # fallback: 5 chunks
         return turn
 
@@ -889,6 +890,48 @@ class TestSmartTurnEndpointing:
         assert loop._turn is None
         # Capture still ends via the fallback silence window.
         assert len(audio) == 44 + 8 * 1_280 * 2
+
+    async def test_short_audio_does_not_close_early_even_if_p_high(self) -> None:
+        """Guard: the prosody model gives P=0.9+ on 0.5-1.0s utterances where
+        the speaker hasn't finished (live: half of early closes clipped speech).
+        Audio shorter than turn_min_audio must wait the fallback silence,
+        not close early — even when the model is "confident"."""
+        # 3 loud chunks = 0.24s of speech — well under the 1.5s guard.
+        loop = _make_loop([_loud_chunk()] * 3 + [_silence_chunk()] * 30)
+        turn = self._configure(loop, probs=[0.98])
+        loop._turn_min_audio = 1.5
+
+        audio = await loop._capture_utterance()
+
+        turn.probability.assert_called_once()  # probe fired
+        # Did NOT close early — waited the full fallback: 3 speech + 5 silent.
+        assert len(audio) == 44 + 8 * 1_280 * 2
+
+    async def test_long_audio_closes_early_when_p_high(self) -> None:
+        """Above the turn_min_audio guard, a confident P still closes early —
+        the guard only protects short utterances, not all early closes."""
+        # 20 loud chunks = 1.6s of speech — above the 1.5s guard.
+        loop = _make_loop([_loud_chunk()] * 20 + [_silence_chunk()] * 30)
+        turn = self._configure(loop, probs=[0.95])
+        loop._turn_min_audio = 1.5
+
+        audio = await loop._capture_utterance()
+
+        turn.probability.assert_called_once()
+        # Closed early: 20 speech + 2 silent (probe point), not 20 + 5.
+        assert len(audio) == 44 + 22 * 1_280 * 2
+
+    async def test_min_audio_zero_disables_guard(self) -> None:
+        """turn_min_audio=0 turns the guard off — short audio closes early
+        again (back to the pre-guard behaviour)."""
+        loop = _make_loop([_loud_chunk()] * 3 + [_silence_chunk()] * 30)
+        self._configure(loop, probs=[0.9])
+        loop._turn_min_audio = 0.0
+
+        audio = await loop._capture_utterance()
+
+        # Guard off → closed early: 3 speech + 2 silent (probe point).
+        assert len(audio) == 44 + 5 * 1_280 * 2
 
 
 async def test_last_speech_end_recorded_for_e2e_probe() -> None:

@@ -74,6 +74,11 @@ class VoiceLoop:
                            the fallback for "still thinking" pauses.
         turn_probe_seconds: Pause length that triggers the Smart Turn probe.
         turn_threshold:    P(turn complete) needed to close the turn early.
+        turn_min_audio:    Minimum captured-audio seconds before Smart Turn may
+                           close early. The prosody model is noisy on short
+                           audio (P=0.9+ on 0.5-1.0s where the speaker hasn't
+                           finished); this guard forces short utterances to
+                           wait the full silence_seconds fallback. 0 disables.
         max_capture_seconds: Hard cap on utterance length.
         ptt_events:        Queue[str] carrying "press"/"release" tokens for PTT.
         session_id:        Resume a prior memory session; None = create new.
@@ -104,6 +109,7 @@ class VoiceLoop:
         turn_detector: SmartTurnDetector | None = None,
         turn_probe_seconds: float = 0.24,
         turn_threshold: float = 0.5,
+        turn_min_audio: float = 1.5,
     ) -> None:
         self._wakeword = wakeword
         self._stt = stt
@@ -127,6 +133,7 @@ class VoiceLoop:
         self._turn = turn_detector
         self._turn_probe_seconds = turn_probe_seconds
         self._turn_threshold = turn_threshold
+        self._turn_min_audio = turn_min_audio
         self.state = LoopState.LISTENING
         self._wakeword_broken = False
         # Monotonic timestamp of the end of user speech for the last captured
@@ -357,14 +364,36 @@ class VoiceLoop:
                         t_probe = time.monotonic()
                         prob = self._turn.probability(b"".join(chunks))
                         complete = prob >= self._turn_threshold
-                        log.info(
-                            "TURN p=%.2f at %.2fs pause (probe %.0f ms) — %s",
-                            prob,
-                            self._turn_probe_seconds,
-                            (time.monotonic() - t_probe) * 1000,
-                            "closing early" if complete else "waiting for fallback silence",
+                        # Guard: the prosody model is noisy on short audio — it
+                        # gives P=0.9+ on 0.5-1.0s utterances where the speaker
+                        # hasn't finished (live: half of early closes clipped
+                        # speech). Force short utterances to wait the full
+                        # silence_seconds fallback instead of being clipped.
+                        audio_dur = len(chunks) * chunk_dur
+                        clipped_by_guard = (
+                            complete
+                            and self._turn_min_audio > 0
+                            and audio_dur < self._turn_min_audio
                         )
-                        if complete:
+                        if clipped_by_guard:
+                            log.info(
+                                "TURN p=%.2f at %.2fs pause (probe %.0f ms) — "
+                                "audio %.2fs < min %.2fs, waiting for fallback silence",
+                                prob,
+                                self._turn_probe_seconds,
+                                (time.monotonic() - t_probe) * 1000,
+                                audio_dur,
+                                self._turn_min_audio,
+                            )
+                        else:
+                            log.info(
+                                "TURN p=%.2f at %.2fs pause (probe %.0f ms) — %s",
+                                prob,
+                                self._turn_probe_seconds,
+                                (time.monotonic() - t_probe) * 1000,
+                                "closing early" if complete else "waiting for fallback silence",
+                            )
+                        if complete and not clipped_by_guard:
                             break
                     except Exception:
                         log.exception("Smart Turn failed — disabling for this session")
