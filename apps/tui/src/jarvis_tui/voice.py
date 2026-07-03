@@ -238,6 +238,10 @@ class VoiceController:
             vad_backend = host_cfg.vad_backend
             vad_speech_threshold = host_cfg.vad_speech_threshold
             vad_model_path: Any = host_cfg.vad_model_path
+            turn_backend = host_cfg.turn_detector
+            turn_probe_seconds = host_cfg.turn_probe_seconds
+            turn_threshold = host_cfg.turn_threshold
+            turn_model_path: Any = host_cfg.turn_model_path
         except Exception:
             mic_device = None
             speaker_device = None
@@ -247,6 +251,10 @@ class VoiceController:
             vad_backend = "rms"
             vad_speech_threshold = 0.5
             vad_model_path = None
+            turn_backend = "off"
+            turn_probe_seconds = 0.24
+            turn_threshold = 0.5
+            turn_model_path = None
 
         # Endpointing: Silero VAD (speech probability) closes the turn instead
         # of the fixed RMS threshold that cuts soft speech (KI-34 Fase C).
@@ -264,6 +272,27 @@ class VoiceController:
                     log.info("Endpointing: Silero model not found — using RMS")
             except Exception as exc:
                 log.warning("Endpointing: Silero VAD unavailable (%s) — using RMS", exc)
+
+        # Smart Turn v3 (KI-34 Fase C.2): prosody model that closes the turn on
+        # a short pause when the speaker sounds done — silence_seconds stays as
+        # the fallback. Missing model → previous behaviour.
+        turn_detector = None
+        if turn_backend == "smart" and turn_model_path is not None:
+            try:
+                from jarvis_host.turn import SmartTurnDetector
+
+                turn_candidate = SmartTurnDetector(turn_model_path)
+                if turn_candidate.is_available:
+                    turn_detector = turn_candidate
+                    log.info(
+                        "Turn detector: Smart Turn v3 (probe %.2fs, threshold %.2f)",
+                        turn_probe_seconds,
+                        turn_threshold,
+                    )
+                else:
+                    log.info("Turn detector: model not found — fixed-silence endpointing")
+            except Exception as exc:
+                log.warning("Turn detector unavailable (%s) — fixed-silence endpointing", exc)
 
         # Speak in the language we listen in. When STT is forced (e.g. 'en'),
         # the reply mirrors it, so the TTS voice must match — otherwise the
@@ -299,6 +328,9 @@ class VoiceController:
             silence_threshold=silence_threshold,
             vad=vad,
             vad_speech_threshold=vad_speech_threshold,
+            turn_detector=turn_detector,
+            turn_probe_seconds=turn_probe_seconds,
+            turn_threshold=turn_threshold,
         )
 
         # Pre-warm: load Whisper model in background (not needed for Groq).

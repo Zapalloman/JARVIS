@@ -294,8 +294,9 @@ The host PC's mic/speaker tied to the orchestrator. `apps/host-client/` (Python 
 - **Fase C.1 — Silero VAD endpointing ✅ (2026-07-02, validated live):** speech-probability
   end-of-turn replaces fixed RMS (`ef3bd97`); `TIMING` instrumentation per turn (`b57db70`).
   Side-quest: KI-37 barge-in heap-corruption crash root-caused + fixed (`8a92aae`).
-- **Fase C.2 — turn-detector (smart-turn v3, ONNX) — NEXT:** short pause (~0.25s) + model decides
-  "complete vs thinking" → close early (saves ~0.5s/turn) or keep waiting; full fallback to C.1.
+- **Fase C.2 — turn-detector (smart-turn v3, ONNX) ✅ (2026-07-02, pending live validation):**
+  0.24s pause + prosody model decides "complete vs thinking" → close early (~0.32s vs 0.8s,
+  saves ~0.5s/turn) or wait the full fallback; `jarvis_host/turn.py`, env `JARVIS_TURN_*`.
 - **Fase B — local STT (Parakeet-TDT-0.6b-v3 via sherpa-onnx, INT8, ES+EN):** removes Groq cloud
   + network latency; D4-clean; re-opens Spanish (Chilean) support.
 - **Fase D — streaming STT→LLM→TTS:** lowest TTFB; Kokoro already streams.

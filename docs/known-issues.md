@@ -167,10 +167,18 @@ de Claude Code **no** es offline (manda audio a Anthropic). Plan priorizado A→
    0.4 ms/chunk CPU. Tests: `test_vad.py` (9) + 4 en `test_loop.py`. ✅ **Validado live (2026-07-02):**
    "funcionaron las pruebas bien". Nota: la 1ª petición tras abrir BrowserOS tarda (cold start, →
    [[KI-25]]); luego todo ok.
+**Shipped Fase C parte 2 (2026-07-02):**
+3b. ✅ **Turn-detector Smart Turn v3 (prosodia, ONNX):** nuevo `jarvis_host/turn.py`
+   (`SmartTurnDetector`, modelo pipecat-ai v3.2-cpu int8 ~8 MB en `data/turn_models/smart-turn/`,
+   gitignored; features Whisper log-mel vendoreadas en `_whisper_features.py`, BSD-2, sin
+   `transformers`). En `_capture_utterance`: a los **0.24 s** de pausa (`JARVIS_TURN_PROBE_SECONDS`)
+   el modelo evalúa el audio (últimos 8 s) → si P(turno completo) ≥ 0.5 (`JARVIS_TURN_THRESHOLD`)
+   **cierra ya** (~0.32 s vs 0.8 s → ahorra ~0.5 s/turno); si no, espera el fallback
+   `JARVIS_SILENCE_SECONDS` (pensar en voz alta no corta). `JARVIS_TURN_DETECTOR=off` lo apaga;
+   error/modelo ausente → comportamiento C.1. Probe ~75-80 ms CPU, 1 vez por pausa. Log `TURN p=…`.
+   Tests: `test_turn.py` (8) + 4 en `test_loop.py`. Pendiente validación live.
 **Pendiente (fases B-D del plan):**
 0. **Instrumentar** (timestamps fin-de-habla→STT→1er-token→1er-audio) para medir el efecto real.
-3b. **Fase C parte 2 — turn-detector semántico (SmartTurn)** sobre el transcript parcial → no cortar
-   a quien piensa en voz alta y poder bajar `JARVIS_SILENCE_SECONDS` con seguridad.
 4. **Fase B — STT local D4-limpio:** **Parakeet-TDT-0.6b-v3 vía sherpa-onnx** (INT8 ~680 MB, ES+EN,
    cabe en 4 GB) → elimina la nube de Groq y la latencia de red.
 5. **Fase D — streaming** STT→LLM→TTS (Kokoro emite en streaming, TTFB bajo).

@@ -820,3 +820,71 @@ class TestSileroEndpointing:
         # First probability() call was the prefix chunk (priming), before any
         # in-loop read.
         assert vad.probability.call_count >= 2
+
+
+# ── Smart Turn early endpointing (KI-34 Fase C.2) ─────────────────────────────
+
+
+class TestSmartTurnEndpointing:
+    """probe fires after turn_probe_seconds of silence; silence_seconds stays
+    as fallback when the model says the speaker is still mid-thought."""
+
+    def _configure(self, loop: VoiceLoop, probs: list[float]) -> MagicMock:
+        turn = MagicMock()
+        it = iter(probs)
+        turn.probability = MagicMock(side_effect=lambda _pcm: next(it, 0.0))
+        loop._turn = turn
+        loop._turn_probe_seconds = 0.16  # 2 chunks of 80 ms
+        loop._turn_threshold = 0.5
+        loop._silence_seconds = 0.4  # fallback: 5 chunks
+        return turn
+
+    async def test_turn_complete_closes_early(self) -> None:
+        loop = _make_loop([_loud_chunk()] * 3 + [_silence_chunk()] * 30)
+        turn = self._configure(loop, probs=[0.9])
+
+        audio = await loop._capture_utterance()
+
+        turn.probability.assert_called_once()
+        # 3 speech + 2 silent chunks (probe point) — not 3 + 5 (fallback).
+        assert len(audio) == 44 + 5 * 1_280 * 2
+
+    async def test_turn_incomplete_waits_for_fallback(self) -> None:
+        loop = _make_loop([_loud_chunk()] * 3 + [_silence_chunk()] * 30)
+        turn = self._configure(loop, probs=[0.1])
+
+        audio = await loop._capture_utterance()
+
+        turn.probability.assert_called_once()  # probe fires once per pause
+        # Fallback: 3 speech + 5 silent chunks.
+        assert len(audio) == 44 + 8 * 1_280 * 2
+
+    async def test_probe_refires_after_speech_resumes(self) -> None:
+        # speech, pause (incomplete), speech again, pause (complete).
+        chunks = (
+            [_loud_chunk()] * 3
+            + [_silence_chunk()] * 3
+            + [_loud_chunk()] * 2
+            + [_silence_chunk()] * 30
+        )
+        loop = _make_loop(chunks)
+        turn = self._configure(loop, probs=[0.1, 0.9])
+        loop._silence_seconds = 0.4
+
+        await loop._capture_utterance()
+
+        assert turn.probability.call_count == 2
+
+    async def test_turn_error_disables_detector_and_falls_back(self) -> None:
+        loop = _make_loop([_loud_chunk()] * 3 + [_silence_chunk()] * 30)
+        turn = MagicMock()
+        turn.probability = MagicMock(side_effect=RuntimeError("onnx exploded"))
+        loop._turn = turn
+        loop._turn_probe_seconds = 0.16
+        loop._silence_seconds = 0.4
+
+        audio = await loop._capture_utterance()
+
+        assert loop._turn is None
+        # Capture still ends via the fallback silence window.
+        assert len(audio) == 44 + 8 * 1_280 * 2

@@ -313,6 +313,18 @@ async def _run_host(
         else:
             log.info("Silero VAD model not found — using RMS endpointing")
 
+    # Smart Turn v3 (KI-34 Fase C.2): early turn close on a short pause when
+    # the prosody model says the speaker is done; silence_seconds is fallback.
+    turn_detector = None
+    if host_cfg.turn_detector == "smart":
+        from .turn import SmartTurnDetector
+
+        turn_candidate = SmartTurnDetector(host_cfg.turn_model_path)
+        if turn_candidate.is_available:
+            turn_detector = turn_candidate
+        else:
+            log.info("Smart Turn model not found — fixed-silence endpointing")
+
     voice_loop = VoiceLoop(
         wakeword=wakeword,
         stt=stt,
@@ -328,6 +340,9 @@ async def _run_host(
         session_id=host_cfg.session_id,
         vad=vad,
         vad_speech_threshold=host_cfg.vad_speech_threshold,
+        turn_detector=turn_detector,
+        turn_probe_seconds=host_cfg.turn_probe_seconds,
+        turn_threshold=host_cfg.turn_threshold,
     )
 
     # ── ambient mode setup ─────────────────────────────────────────────────────

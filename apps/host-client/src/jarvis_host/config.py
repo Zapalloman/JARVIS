@@ -90,6 +90,38 @@ class HostConfig(BaseSettings):
         validation_alias="JARVIS_VAD_MODEL_PATH",
         description="Path to the Silero VAD ONNX model (~2.3 MB, gitignored).",
     )
+    turn_detector: str = Field(
+        default="smart",
+        validation_alias="JARVIS_TURN_DETECTOR",
+        description=(
+            "End-of-turn detector: 'smart' (Smart Turn v3 prosody model closes the "
+            "turn after turn_probe_seconds of silence when it predicts the speaker "
+            "is done) or 'off' (always wait the full silence_seconds)."
+        ),
+    )
+    turn_probe_seconds: float = Field(
+        default=0.24,
+        validation_alias="JARVIS_TURN_PROBE_SECONDS",
+        description=(
+            "Silence duration that triggers the Smart Turn probe. Turns judged "
+            "complete close here (fast path); otherwise capture continues until "
+            "silence_seconds (fallback)."
+        ),
+    )
+    turn_threshold: float = Field(
+        default=0.5,
+        validation_alias="JARVIS_TURN_THRESHOLD",
+        description=(
+            "Smart Turn probability above which the turn is considered complete "
+            "(0.0-1.0). Raise if it cuts you off mid-thought; lower for snappier "
+            "endpointing."
+        ),
+    )
+    turn_model_path: Path = Field(
+        default=_REPO_ROOT / "data" / "turn_models" / "smart-turn" / "smart-turn-v3.2-cpu.onnx",
+        validation_alias="JARVIS_TURN_MODEL_PATH",
+        description="Path to the Smart Turn v3 ONNX model (~8 MB, gitignored).",
+    )
 
     # ── PTT ───────────────────────────────────────────────────────────
     ptt_key: str = Field(

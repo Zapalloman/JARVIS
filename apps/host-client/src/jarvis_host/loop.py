@@ -27,6 +27,7 @@ from jarvis_core.wakeword.base import WakeWordDetector
 
 from .capture import MicCapture, pcm_to_wav
 from .player import AudioPlayer
+from .turn import SmartTurnDetector
 from .vad import SileroVAD
 
 log = logging.getLogger(__name__)
@@ -67,6 +68,12 @@ class VoiceLoop:
                            cuts soft speech and never closes on noisy rooms).
                            On any VAD error the loop falls back to RMS.
         vad_speech_threshold: Silero probability below which a chunk is silent.
+        turn_detector:     Optional Smart Turn v3; when set, a short pause
+                           (turn_probe_seconds) triggers a prosody check that
+                           can close the turn early — silence_seconds remains
+                           the fallback for "still thinking" pauses.
+        turn_probe_seconds: Pause length that triggers the Smart Turn probe.
+        turn_threshold:    P(turn complete) needed to close the turn early.
         max_capture_seconds: Hard cap on utterance length.
         ptt_events:        Queue[str] carrying "press"/"release" tokens for PTT.
         session_id:        Resume a prior memory session; None = create new.
@@ -94,6 +101,9 @@ class VoiceLoop:
         stt_language: str | None = "es",
         vad: SileroVAD | None = None,
         vad_speech_threshold: float = 0.5,
+        turn_detector: SmartTurnDetector | None = None,
+        turn_probe_seconds: float = 0.24,
+        turn_threshold: float = 0.5,
     ) -> None:
         self._wakeword = wakeword
         self._stt = stt
@@ -114,6 +124,9 @@ class VoiceLoop:
         self._stt_language = stt_language or None
         self._vad = vad
         self._vad_speech_threshold = vad_speech_threshold
+        self._turn = turn_detector
+        self._turn_probe_seconds = turn_probe_seconds
+        self._turn_threshold = turn_threshold
         self.state = LoopState.LISTENING
         self._wakeword_broken = False
 
@@ -276,6 +289,9 @@ class VoiceLoop:
         chunk_dur = self._capture.chunk_samples / self._capture.sample_rate
         silence_needed = int(self._silence_seconds / chunk_dur)
         max_chunks = int(self._max_capture_seconds / chunk_dur)
+        # Smart Turn probe point: a short pause where the prosody model gets to
+        # close the turn early; the full silence_seconds stays as fallback.
+        probe_needed = max(1, int(self._turn_probe_seconds / chunk_dur))
         silent_streak = 0
 
         # Fresh utterance: drop VAD state from the previous turn, then prime
@@ -327,6 +343,27 @@ class VoiceLoop:
 
             if self._chunk_is_silent(chunk):
                 silent_streak += 1
+                if (
+                    self._turn is not None
+                    and silent_streak == probe_needed
+                    and probe_needed < silence_needed
+                ):
+                    try:
+                        t_probe = time.monotonic()
+                        prob = self._turn.probability(b"".join(chunks))
+                        complete = prob >= self._turn_threshold
+                        log.info(
+                            "TURN p=%.2f at %.2fs pause (probe %.0f ms) — %s",
+                            prob,
+                            self._turn_probe_seconds,
+                            (time.monotonic() - t_probe) * 1000,
+                            "closing early" if complete else "waiting for fallback silence",
+                        )
+                        if complete:
+                            break
+                    except Exception:
+                        log.exception("Smart Turn failed — disabling for this session")
+                        self._turn = None
                 if silent_streak >= silence_needed:
                     log.debug("VAD silence — ending capture")
                     break
