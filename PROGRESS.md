@@ -22,6 +22,11 @@ Handoff completo: `docs/sessions/2026-07-03-ki39-audio-devices-ki30.md` (= `late
   `JARVIS_OPENCODE_MODEL`/`JARVIS_OPENCODE_DEADLINE`. 1er dato: lookup=20.8 s, reformat=2.4 s.
 
 ## Next (por orden)
+0. **⚠️ RECONCILIAR RAMAS (bloqueante, antes de todo):** el `main` remoto tiene una línea
+   paralela (2026-07-01/02, ¿notebook?) con su propia Fase C + **Fase B Parakeet ya hecha** +
+   probe e2e + deregistro de Google tools. La línea del hub (esta, validada live) está en la
+   rama remota **`hub-2026-07-03`**. Decidir con Javier qué implementación gana por archivo y
+   fusionar. Detalle en el banner del handoff `2026-07-03-ki39-audio-devices-ki30.md`.
 1. **KI-30 — LATENCIA DE LOOKUPS REALTIME (prioridad #1, pedido explícito de Javier
    2026-07-03)**: "buscar información (ej. Bitcoin) se demora demasiado; no es cómodo estar
    esperando tanto por algo tan simple". Dato de hoy: 23 s total (lookup opencode=20.8 s +

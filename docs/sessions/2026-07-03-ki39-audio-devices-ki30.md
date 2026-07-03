@@ -1,5 +1,17 @@
 # Session handoff — KI-39 (idioma, 2 causas) + audio devices por nombre + KI-30 instrumentado
 
+> ⚠️ **DIVERGENCIA DE RAMAS descubierta al pushear (2026-07-03, 3:30 AM).** Esta línea del hub
+> vive en la rama remota **`hub-2026-07-03`**; el `main` remoto tiene una línea PARALELA
+> (2026-07-01/02, ¿notebook?) que implementó su propia Fase C (Silero VAD `5e38cdb` + Smart Turn
+> `d87f3db`) **y además Fase B Parakeet (`e0216bc`), probe de latencia e2e (`1489beb`) y
+> deregistro de tools mutantes de Google (`4d52051`)** — con sus propios handoffs
+> (2026-07-01-*, 2026-07-02-voice-phase-b-parakeet-stt.md). La sesión del hub del 2026-07-02
+> no hizo pull y re-implementó Fase C en paralelo. **Primera tarea de la próxima sesión:
+> reconciliar con Javier.** Datos para decidir: la Fase C del HUB es la validada live por
+> Javier (y la de hoy arregló KI-37/38/39/30 encima); la del notebook trae Parakeet (Fase B)
+> que el hub no tiene. Ambas tocan los mismos archivos (vad/turn/voice/loop/app). Nada se
+> perdió: hub = `hub-2026-07-03`, notebook = `origin/main`.
+
 ## Date
 2026-07-03
 
