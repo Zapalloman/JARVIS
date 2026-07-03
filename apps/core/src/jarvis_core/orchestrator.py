@@ -420,9 +420,12 @@ class Orchestrator:
             # Realtime turn: delegate to opencode CLI agent for live data.
             if tool_schemas and decision.classification.needs_realtime and not override.has_model:
                 from jarvis_core.tools.cli_agent import run_opencode
+                from jarvis_core.tools.realtime_fast import try_fast_lookup
 
                 _log.info("process_text realtime turn: delegating to cli-agent")
-                tool_result = await run_opencode(override.cleaned_text, timezone=self._timezone)
+                tool_result = await try_fast_lookup(override.cleaned_text, timezone=self._timezone)
+                if tool_result is None:
+                    tool_result = await run_opencode(override.cleaned_text, timezone=self._timezone)
                 enriched = _inject_realtime_data(messages, tool_result)
                 immediate_response = await provider.chat(
                     enriched,
@@ -690,14 +693,20 @@ class Orchestrator:
         import time as _time
 
         from jarvis_core.tools.cli_agent import NO_DATA, run_opencode
+        from jarvis_core.tools.realtime_fast import try_fast_lookup
 
         # KI-30 (UX): the lookup takes seconds — acknowledge immediately so the
         # user isn't left in silence. Streamed as the first sentence, so the
         # conversation pane shows it and the TTS speaks it while opencode runs.
         yield _lookup_ack(query) + " "
 
+        # KI-30 fast path: common query families (crypto price, weather) hit a
+        # public API in <1 s; anything else — or any fastpath failure — falls
+        # back to the opencode agent (measured floor ~7 s, spikes to 59 s).
         t0 = _time.monotonic()
-        tool_result = await run_opencode(query, timezone=self._timezone)
+        tool_result = await try_fast_lookup(query, timezone=self._timezone)
+        if tool_result is None:
+            tool_result = await run_opencode(query, timezone=self._timezone)
         t_lookup = _time.monotonic() - t0
         enriched_messages = _inject_realtime_data(messages, tool_result)
 

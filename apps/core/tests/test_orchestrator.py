@@ -962,6 +962,9 @@ async def test_cli_agent_stream_acks_before_lookup(
         return "BTC = $61,642 USD"
 
     monkeypatch.setattr(cli_agent_mod, "run_opencode", fake_run_opencode)
+    # Keep this test about the ack/agent ordering — the fast path (KI-30) would
+    # otherwise answer the bitcoin query itself and skip opencode.
+    monkeypatch.setenv("JARVIS_REALTIME_FASTPATH", "0")
 
     provider = _FakeProvider("local")
     orch = object.__new__(Orchestrator)
@@ -984,3 +987,37 @@ async def test_cli_agent_stream_acks_before_lookup(
     rest = [chunk async for chunk in gen]
     assert calls == ["lookup"]
     assert rest  # the reformatted answer still arrives after the ack
+
+
+async def test_cli_agent_stream_prefers_fastpath_over_agent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When the fast path answers (KI-30), opencode must not run at all."""
+    import jarvis_core.tools.cli_agent as cli_agent_mod
+    import jarvis_core.tools.realtime_fast as fast_mod
+    from jarvis_core.orchestrator import Orchestrator
+
+    async def fake_fast(query: str, *, timezone: str | None = None) -> str:
+        return "Bitcoin: $62,000.00 USD (fuente: CoinGecko, ahora)"
+
+    async def fail_opencode(query: str, *, timezone: str | None = None) -> str:
+        raise AssertionError("opencode must not run when the fast path hits")
+
+    monkeypatch.setattr(fast_mod, "try_fast_lookup", fake_fast)
+    monkeypatch.setattr(cli_agent_mod, "run_opencode", fail_opencode)
+
+    orch = object.__new__(Orchestrator)
+    orch._timezone = "America/Santiago"
+
+    gen = orch._cli_agent_stream(
+        query="precio del bitcoin",
+        messages=[ChatMessage(role="user", content="precio del bitcoin")],
+        provider=_FakeProvider("local"),
+        model=None,
+        max_tokens=None,
+        temperature=None,
+        usage_sink=[],
+    )
+    chunks = [c async for c in gen]
+    assert chunks[0].startswith("Déjame verificarlo, señor.")
+    assert len(chunks) == 2  # ack + reformatted answer, no agent involved
