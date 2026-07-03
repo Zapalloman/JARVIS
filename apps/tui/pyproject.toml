@@ -20,6 +20,10 @@ dependencies = [
     "edge-tts>=7.2.8",
     "piper-tts>=1.4",
     "kokoro-onnx>=0.4",
+    "sherpa-onnx>=1.10",  # Parakeet-TDT local STT (KI-34 Fase B)
+    # Explicit because uv locks sherpa-onnx's sdist metadata, which omits this
+    # runtime dep of the wheel (ships libonnxruntime.so) — import fails without it.
+    "sherpa-onnx-core>=1.10",
 ]
 
 [tool.uv.sources]
