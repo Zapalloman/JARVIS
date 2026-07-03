@@ -443,7 +443,11 @@ que arranca un agente entero. Un marcador temporal suelto no es una consulta de 
 Quirúrgico: "Wordle de hoy"/"dólar ahora" siguen clasificando realtime. 4 tests de regresión.
 **Nota:** Router v2 (5.0) elimina esta clase de parche con clasificación semántica.
 
-### KI-30 — Latencia del gateway de OpenCode Go (~2s TTFT chat; lookup realtime 8s→59s) 🟡 INSTRUMENTADO 2026-07-03 (Media — subió por reporte de Javier)
+### KI-30 — Latencia del gateway de OpenCode Go (~2s TTFT chat; lookup realtime 8s→59s) 🔴 INSTRUMENTADO 2026-07-03 (ALTA — prioridad #1 próxima sesión, pedido explícito de Javier)
+**Pedido de Javier (2026-07-03, cierre):** "buscar información (ej. Bitcoin) se demora demasiado;
+no es cómodo para el usuario estar esperando tanto por algo tan simple". Dato del día: 23 s total
+para un precio (lookup=20.8 s + reformat=2.4 s). Atacar en la próxima sesión (candidatos abajo +
+fast-path sin agente para queries comunes, ver handoff 2026-07-03).
 **Síntoma nuevo (Javier, 2026-07-02):** el lookup realtime (Bitcoin) tarda mucho a veces — **8 s a
 59 s el MISMO query**. Sin streaming del cli-agent, el usuario espera a ciegas.
 **Instrumentación shipped (2026-07-03, `4ef6c74`):** antes no había NINGÚN dato (ni duración, ni

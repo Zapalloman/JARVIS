@@ -82,11 +82,18 @@ se arregló un tercer bug: la voz del TUI muerta por índices de audio corridos.
   sherpa-onnx INT8 ES+EN, convivencia con Groq como fallback).
 
 ## How to retake
-1. Lee este handoff + `docs/known-issues.md` (KI-39 dos causas, KI-30 instrumentado).
-2. Pregunta a Javier cómo se comportó el idioma (KI-39) y si hubo frases descartadas por el
+1. **PRIORIDAD #1 (pedido explícito de Javier al cerrar, 2026-07-03): la latencia de los
+   lookups realtime.** "Buscar información (ej. Bitcoin) se demora demasiado; no es cómodo
+   para el usuario estar esperando tanto por algo tan simple." Hoy: 23 s para un precio
+   (lookup=20.8 s + reformat=2.4 s). Candidatos, a decidir con los TIMING del log:
+   (a) pinear modelo rápido con `JARVIS_OPENCODE_MODEL`; (b) timeout corto + reintento;
+   (c) feedback inmediato al usuario ("déjame verificarlo…" hablado/mostrado mientras busca);
+   (d) fast-path sin agente para queries comunes (curl directo a CoinGecko/wttr/etc. —
+   conecta con la feature futura API-first → browser fallback).
+2. Lee este handoff + `docs/known-issues.md` (KI-39 dos causas, KI-30 instrumentado).
+3. Pregunta a Javier cómo se comportó el idioma (KI-39) y si hubo frases descartadas por el
    gate nuevo. Revisa `/tmp/jarvis-tui.log`: `grep -E "mismatch|TIMING (opencode|realtime)|descartada"`.
-3. Con los TIMING de KI-30 acumulados: decidir el fix real (ver candidatos arriba).
-4. Si KI-39 sigue limpio y KI-30 aceptable → **Fase B (Parakeet)**: presentar diseño con
+4. Si KI-39 sigue limpio y KI-30 queda aceptable → **Fase B (Parakeet)**: presentar diseño con
    tradeoffs ANTES de codear.
 5. Memorias: [[reference_tui_logs]], [[feedback_root_cause_first]], [[project_voice_stack_target]],
    [[feedback_no_claude_in_commits]], [[feedback_testing_protocol]].

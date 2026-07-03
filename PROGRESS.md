@@ -22,12 +22,18 @@ Handoff completo: `docs/sessions/2026-07-03-ki39-audio-devices-ki30.md` (= `late
   `JARVIS_OPENCODE_MODEL`/`JARVIS_OPENCODE_DEADLINE`. 1er dato: lookup=20.8 s, reformat=2.4 s.
 
 ## Next (por orden)
-1. **Validación live KI-39** (Javier, en inglés): Bitcoin en inglés → respuesta en inglés;
+1. **KI-30 — LATENCIA DE LOOKUPS REALTIME (prioridad #1, pedido explícito de Javier
+   2026-07-03)**: "buscar información (ej. Bitcoin) se demora demasiado; no es cómodo estar
+   esperando tanto por algo tan simple". Dato de hoy: 23 s total (lookup opencode=20.8 s +
+   reformat=2.4 s) para un precio. Atacar en la próxima sesión con los TIMING acumulados:
+   pinear modelo rápido (`JARVIS_OPENCODE_MODEL`), timeout corto + reintento, feedback de
+   progreso al TUI/voz ("déjame verificarlo…"), o rutas directas API (curl a CoinGecko/wttr
+   sin agente) para los queries comunes.
+2. **Validación live KI-39** (Javier, en inglés): Bitcoin en inglés → respuesta en inglés;
    varias sesiones sin traducción. Vigilar WARN `mismatch` y descartes falsos del gate
    ("transcripción descartada" en frases legítimas → recalibrar `transcript_filter.py`).
-2. **KI-30 con datos**: tras unos días, `grep "TIMING opencode" /tmp/jarvis-tui.log` y decidir:
-   pinear modelo / timeout+retry / progreso al TUI.
 3. **Re-validar C.2** (pausas pensando en voz alta; `TURN p=… waiting for fallback silence`).
+   (El orden 3-4 puede ceder ante el punto 1 si la latencia requiere la sesión entera.)
 4. **Fase B — STT local Parakeet** (sherpa-onnx INT8 ES+EN; mata KI-39-B y la nube de Groq):
    presentar diseño con tradeoffs antes de codear. Después Fase D (streaming).
    Backlog: Router v2 (5.0), KI-36 (eco), KI-38 capa-modelo (observar).
