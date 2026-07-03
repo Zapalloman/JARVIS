@@ -481,6 +481,11 @@ stderr, ni qué modelo usa opencode — su default no está pineado en `opencode
 - El orchestrator loguea el split `TIMING realtime turn: lookup=…s reformat=…s`.
 - `JARVIS_OPENCODE_MODEL` pinea el modelo (`opencode run -m provider/model`) para A/B;
   `JARVIS_OPENCODE_DEADLINE` controla el kill (default 90 s).
+**UX ack shipped (2026-07-03, 2ª sesión):** `_cli_agent_stream` emite de inmediato
+"Déjame verificarlo, señor." / "Let me check, sir." (idioma de la pregunta, heurística de
+marcadores — el idioma de la RESPUESTA sigue anclado por las injections, KI-39) como primer
+chunk del stream → el pane lo muestra y el TTS lo habla mientras opencode corre. El usuario
+ya no espera 20 s en silencio. La latencia real del lookup sigue abierta (candidatos abajo).
 **Próximo paso:** usar unos días, recolectar `TIMING` del log y decidir con datos: (a) pinear el
 modelo más rápido, (b) timeout corto + reintento, (c) feedback de progreso al TUI.
 **Síntoma original (2026-06-17):** TTFT de **~2s** (minimax-m3) en chat por voz vs **sub-200ms**

@@ -914,3 +914,73 @@ async def test_prewarm_caches_none_when_detector_unavailable(
 
     assert orch._browser_intent_detector is None
     assert await orch._detect_browser_intent("léeme el correo") is False
+
+
+# ── KI-30 UX: immediate acknowledgment on realtime lookups ────────────────────
+
+
+class TestLookupAck:
+    def test_spanish_query(self) -> None:
+        from jarvis_core.orchestrator import _lookup_ack
+
+        assert _lookup_ack("¿cuánto está el precio del bitcoin hoy?") == (
+            "Déjame verificarlo, señor."
+        )
+
+    def test_english_query(self) -> None:
+        from jarvis_core.orchestrator import _lookup_ack
+
+        assert _lookup_ack("what is the price of bitcoin today?") == "Let me check, sir."
+
+    def test_ambiguous_query_defaults_to_spanish(self) -> None:
+        from jarvis_core.orchestrator import _lookup_ack
+
+        assert _lookup_ack("bitcoin?") == "Déjame verificarlo, señor."
+
+    def test_ack_ends_with_sentence_terminator(self) -> None:
+        """The TUI's extract_sentences only flushes on .!?\\n — an ack that does
+        not terminate a sentence would sit in the TTS buffer for the whole
+        lookup, defeating its purpose."""
+        from jarvis_core.orchestrator import _lookup_ack
+
+        for q in ("precio del bitcoin", "price of bitcoin in usd"):
+            assert _lookup_ack(q)[-1] in ".!?"
+
+
+async def test_cli_agent_stream_acks_before_lookup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The first streamed chunk is the acknowledgment, yielded BEFORE opencode
+    runs — the user hears/sees it during the multi-second lookup (KI-30 UX)."""
+    import jarvis_core.tools.cli_agent as cli_agent_mod
+    from jarvis_core.orchestrator import Orchestrator
+
+    calls: list[str] = []
+
+    async def fake_run_opencode(query: str, *, timezone: str | None = None) -> str:
+        calls.append("lookup")
+        return "BTC = $61,642 USD"
+
+    monkeypatch.setattr(cli_agent_mod, "run_opencode", fake_run_opencode)
+
+    provider = _FakeProvider("local")
+    orch = object.__new__(Orchestrator)
+    orch._timezone = None
+
+    usage_sink: list[Usage] = []
+    gen = orch._cli_agent_stream(
+        query="precio del bitcoin",
+        messages=[ChatMessage(role="user", content="precio del bitcoin")],
+        provider=provider,
+        model=None,
+        max_tokens=None,
+        temperature=None,
+        usage_sink=usage_sink,
+    )
+    first = await gen.__anext__()
+    assert first.startswith("Déjame verificarlo, señor.")
+    assert calls == []  # ack yielded before the lookup even started
+
+    rest = [chunk async for chunk in gen]
+    assert calls == ["lookup"]
+    assert rest  # the reformatted answer still arrives after the ack

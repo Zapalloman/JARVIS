@@ -691,6 +691,11 @@ class Orchestrator:
 
         from jarvis_core.tools.cli_agent import NO_DATA, run_opencode
 
+        # KI-30 (UX): the lookup takes seconds — acknowledge immediately so the
+        # user isn't left in silence. Streamed as the first sentence, so the
+        # conversation pane shows it and the TTS speaks it while opencode runs.
+        yield _lookup_ack(query) + " "
+
         t0 = _time.monotonic()
         tool_result = await run_opencode(query, timezone=self._timezone)
         t_lookup = _time.monotonic() - t0
@@ -1052,6 +1057,69 @@ def _compact_detail(data: dict[str, Any]) -> str | None:
         return json.dumps(data, default=str, ensure_ascii=False)[:500]
     except Exception:
         return None
+
+
+# Words that mark the query language for the lookup acknowledgment. Deliberately
+# tiny: the ack is one canned sentence, and the real reply's language is anchored
+# by the injections below (KI-39) — a wrong guess here costs one short phrase.
+_EN_MARKERS = frozenset(
+    [
+        "the",
+        "what",
+        "how",
+        "much",
+        "many",
+        "is",
+        "are",
+        "price",
+        "of",
+        "in",
+        "for",
+        "today",
+        "now",
+        "tell",
+        "me",
+        "check",
+    ]
+)
+_ES_MARKERS = frozenset(
+    [
+        "el",
+        "la",
+        "los",
+        "las",
+        "qué",
+        "que",
+        "cuánto",
+        "cuanto",
+        "cómo",
+        "como",
+        "es",
+        "está",
+        "precio",
+        "de",
+        "del",
+        "en",
+        "para",
+        "hoy",
+        "dime",
+        "dame",
+    ]
+)
+
+
+def _lookup_ack(query: str) -> str:
+    """One-sentence 'checking…' acknowledgment in the language of the query.
+
+    Spoken/shown immediately while the realtime lookup runs (KI-30 UX).
+    Defaults to Spanish (D9 persona) when the query gives no signal.
+    """
+    words = {w.strip(".,;:¿?¡!\"'()").lower() for w in query.split()}
+    en_hits = len(words & _EN_MARKERS)
+    es_hits = len(words & _ES_MARKERS)
+    if en_hits > es_hits:
+        return "Let me check, sir."
+    return "Déjame verificarlo, señor."
 
 
 # Anti-mix injection used by both realtime paths. Empirically (2026-05-23) a
