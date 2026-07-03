@@ -122,6 +122,7 @@ async def test_run_opencode_wraps_query_with_directive(monkeypatch) -> None:  # 
     before being passed to opencode."""
     captured: dict[str, str] = {}
 
+    monkeypatch.delenv("JARVIS_OPENCODE_MODEL", raising=False)
     monkeypatch.setattr(
         "jarvis_core.tools.cli_agent.shutil.which",
         lambda _name: "/usr/bin/opencode",
@@ -164,6 +165,7 @@ async def test_run_opencode_handles_missing_timezone(monkeypatch) -> None:  # ty
     """Without a timezone, the directive still ships but with a 'none' marker."""
     captured: dict[str, str] = {}
 
+    monkeypatch.delenv("JARVIS_OPENCODE_MODEL", raising=False)
     monkeypatch.setattr(
         "jarvis_core.tools.cli_agent.shutil.which",
         lambda _name: "/usr/bin/opencode",
@@ -194,6 +196,79 @@ async def test_run_opencode_handles_missing_timezone(monkeypatch) -> None:  # ty
 
     await run_opencode("anything")
     assert "(none provided)" in captured["passed_arg"]
+
+
+async def test_run_opencode_pins_model_from_env(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """KI-30: JARVIS_OPENCODE_MODEL pins the opencode model via `-m` so the
+    latency A/B doesn't depend on opencode's own unpinned default."""
+    captured: dict[str, tuple[str, ...]] = {}
+
+    monkeypatch.setenv("JARVIS_OPENCODE_MODEL", "opencode/minimax-m3")
+    monkeypatch.setattr(
+        "jarvis_core.tools.cli_agent.shutil.which",
+        lambda _name: "/usr/bin/opencode",
+    )
+
+    class _FakeProc:
+        async def communicate(self) -> tuple[bytes, bytes]:
+            return b"answer\n", b""
+
+        def kill(self) -> None:
+            pass
+
+    async def _fake_exec(*args, **_kwargs):  # type: ignore[no-untyped-def]
+        captured["argv"] = args
+        return _FakeProc()
+
+    monkeypatch.setattr(
+        "jarvis_core.tools.cli_agent.asyncio.create_subprocess_exec",
+        _fake_exec,
+    )
+
+    await run_opencode("anything")
+    argv = captured["argv"]
+    assert argv[1] == "run"
+    assert argv[2] == "-m"
+    assert argv[3] == "opencode/minimax-m3"
+    assert "anything" in argv[4]
+
+
+async def test_run_opencode_deadline_env_invalid_falls_back(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """A malformed JARVIS_OPENCODE_DEADLINE must not crash the realtime path."""
+    captured: dict[str, float] = {}
+
+    monkeypatch.setenv("JARVIS_OPENCODE_DEADLINE", "not-a-number")
+    monkeypatch.setattr(
+        "jarvis_core.tools.cli_agent.shutil.which",
+        lambda _name: "/usr/bin/opencode",
+    )
+
+    class _FakeProc:
+        async def communicate(self) -> tuple[bytes, bytes]:
+            return b"answer\n", b""
+
+        def kill(self) -> None:
+            pass
+
+    async def _fake_exec(*_args, **_kwargs):  # type: ignore[no-untyped-def]
+        return _FakeProc()
+
+    async def _fake_wait_for(coro, timeout):  # type: ignore[no-untyped-def]  # noqa: ASYNC109
+        captured["timeout"] = timeout
+        return await coro
+
+    monkeypatch.setattr(
+        "jarvis_core.tools.cli_agent.asyncio.create_subprocess_exec",
+        _fake_exec,
+    )
+    monkeypatch.setattr(
+        "jarvis_core.tools.cli_agent.asyncio.wait_for",
+        _fake_wait_for,
+    )
+
+    result = await run_opencode("anything")
+    assert result == "answer"
+    assert captured["timeout"] == 90.0
 
 
 @pytest.mark.skipif(True, reason="live opencode integration — enable manually for smoke testing")

@@ -17,8 +17,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import re
 import shutil
+import time
 
 _log = logging.getLogger(__name__)
 
@@ -124,7 +126,7 @@ async def run_opencode(
     query: str,
     *,
     timezone: str | None = None,
-    deadline: float = 90.0,
+    deadline: float | None = None,
 ) -> str:
     """Run `opencode run <wrapped query>` and return the final answer text.
 
@@ -132,6 +134,13 @@ async def run_opencode(
     like "America/Santiago") is passed as user context so opencode can
     disambiguate place names — empirically required for cities that share
     names across countries (Santiago, Córdoba, San José, etc.).
+
+    Env knobs (KI-30 — latency variance 8s→59s on the same query):
+      - JARVIS_OPENCODE_MODEL: pin the model (`provider/model`, passed as
+        `-m`). Unset = opencode's own default, which is NOT pinned in its
+        config and is a suspect for the variance.
+      - JARVIS_OPENCODE_DEADLINE: seconds before the subprocess is killed
+        (default 90).
 
     Returns the data point on success, or the `NO_DATA` sentinel on any
     failure (opencode missing, timeout, launch error, or opencode itself
@@ -142,33 +151,62 @@ async def run_opencode(
         _log.warning("opencode not found in PATH; realtime delegation unavailable")
         return NO_DATA
 
+    if deadline is None:
+        try:
+            deadline = float(os.getenv("JARVIS_OPENCODE_DEADLINE", "") or 90.0)
+        except ValueError:
+            deadline = 90.0
+    model = os.getenv("JARVIS_OPENCODE_MODEL") or None
+
     wrapped = _REALTIME_DIRECTIVE.format(
         user_context=_build_user_context(timezone),
         query=query,
     )
-    _log.info("cli-agent: running opencode for query=%r", query[:80])
+    argv = [opencode_bin, "run"]
+    if model:
+        argv += ["-m", model]
+    argv.append(wrapped)
+
+    _log.info("cli-agent: running opencode (model=%s) for query=%r", model or "default", query[:80])
+    t0 = time.monotonic()
     try:
         proc = await asyncio.create_subprocess_exec(
-            opencode_bin,
-            "run",
-            wrapped,
+            *argv,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
         try:
-            stdout, _stderr = await asyncio.wait_for(proc.communicate(), timeout=deadline)
+            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=deadline)
         except TimeoutError:
             proc.kill()
-            _log.warning("cli-agent: opencode timed out after %.0fs", deadline)
+            _log.warning(
+                "cli-agent: TIMING opencode=%.1fs outcome=timeout (deadline %.0fs) query=%r",
+                time.monotonic() - t0,
+                deadline,
+                query[:80],
+            )
             return NO_DATA
     except OSError as e:
         _log.error("cli-agent: failed to launch opencode: %s", e)
         return NO_DATA
 
+    elapsed = time.monotonic() - t0
     raw = stdout.decode(errors="replace")
     answer = _extract_answer(raw)
-    if answer is NO_DATA or answer == NO_DATA:
-        _log.warning("cli-agent: opencode returned NO_DATA for query=%r", query[:80])
+    if answer == NO_DATA:
+        # stderr tail is the only clue for WHY (rate limit, tool failure, …).
+        err_tail = stderr.decode(errors="replace").strip()[-300:]
+        _log.warning(
+            "cli-agent: TIMING opencode=%.1fs outcome=no_data query=%r stderr=%r",
+            elapsed,
+            query[:80],
+            err_tail,
+        )
     else:
-        _log.info("cli-agent: answer=%r", answer[:120])
+        _log.info(
+            "cli-agent: TIMING opencode=%.1fs outcome=ok query=%r answer=%r",
+            elapsed,
+            query[:80],
+            answer[:120],
+        )
     return answer

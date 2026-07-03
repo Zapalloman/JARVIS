@@ -687,9 +687,13 @@ class Orchestrator:
         instead of inventing a value. Otherwise injects the data and lets
         Scout phrase the response in Jarvis's voice.
         """
+        import time as _time
+
         from jarvis_core.tools.cli_agent import NO_DATA, run_opencode
 
+        t0 = _time.monotonic()
         tool_result = await run_opencode(query, timezone=self._timezone)
+        t_lookup = _time.monotonic() - t0
         enriched_messages = _inject_realtime_data(messages, tool_result)
 
         response = await provider.chat(
@@ -697,6 +701,13 @@ class Orchestrator:
             model=model,
             max_tokens=max_tokens,
             temperature=temperature,
+        )
+        # KI-30: split the turn cost — is the wait the opencode lookup or the
+        # persona reformat? (observed 8s→59s variance on the same query).
+        _log.info(
+            "TIMING realtime turn: lookup=%.1fs reformat=%.1fs",
+            t_lookup,
+            _time.monotonic() - t0 - t_lookup,
         )
         usage_sink.append(response.usage)
         yield response.content or (
