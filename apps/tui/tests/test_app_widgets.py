@@ -161,3 +161,45 @@ class TestScanlineBar:
         initial = ScanlineBar._compose_line(-ScanlineBar._SWEEP_WIDTH)
         assert initial
         assert "─" * ScanlineBar._LINE_WIDTH in initial
+
+
+# ── markup safety (KI-38: model output with brackets crashed the render) ─────
+
+
+class TestMarkupEscaping:
+    """Untrusted text (LLM output, transcripts, exception strings) must never
+    be parsed as Rich markup. Live crash 2026-07-02: minimax emitted
+    ']<]minimax[>[<url>…' and the whole turn died with MarkupError."""
+
+    CRASH_PAYLOAD = ">]<]minimax[>[<url>https://www.coingecko.com/en/coins/bitcoin]</invoke>"
+
+    def _render_ok(self, markup: str) -> None:
+        from rich.text import Text
+
+        Text.from_markup(markup)  # raises MarkupError on unescaped garbage
+
+    def test_message_widget_escapes_content(self) -> None:
+        from jarvis_tui.widgets.conversation import MessageWidget
+
+        widget = MessageWidget("assistant", self.CRASH_PAYLOAD)
+        self._render_ok(str(widget.content))
+
+    def test_streaming_markup_escapes_text(self) -> None:
+        from jarvis_tui.widgets.conversation import ConversationPane
+
+        markup = ConversationPane._format_streaming_markup(self.CRASH_PAYLOAD, True)
+        self._render_ok(markup)
+        assert "coingecko.com" in markup  # content preserved, just inert
+
+    def test_log_drawer_escapes_lines(self) -> None:
+        from jarvis_tui.widgets.log_drawer import LogDrawer
+
+        drawer = LogDrawer()
+        drawer.push(f"error: {self.CRASH_PAYLOAD}")
+        self._render_ok(str(drawer._lines[-1]))
+
+    def test_citation_brackets_render_as_text(self) -> None:
+        from jarvis_tui.widgets.conversation import ConversationPane
+
+        markup = ConversationPane._format_streaming_markup("El precio es $61,479 [1].", False)
+        self._render_ok(markup)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+from rich.markup import escape
 from textual.app import ComposeResult
 from textual.containers import VerticalScroll
 from textual.widgets import Static
@@ -24,12 +25,18 @@ _ASSISTANT_LABEL = "[bold #4fc3f7]jarvis[/bold #4fc3f7]"
 
 
 class MessageWidget(Static):
-    """One rendered message bubble (user or assistant)."""
+    """One rendered message bubble (user or assistant).
+
+    *content* is untrusted (user input, transcripts, LLM output) and is
+    escaped: a stray ``[`` — model artifacts, "[1]" citations — must render
+    as text, not blow up Rich markup parsing (seen live 2026-07-02: minimax
+    emitted pseudo-markup and the whole turn died with MarkupError).
+    """
 
     def __init__(self, role: str, content: str) -> None:
         label = _USER_LABEL if role == "user" else _ASSISTANT_LABEL
         css_class = f"msg-{role}"
-        markup = f"{label}   {content}"
+        markup = f"{label}   {escape(content)}"
         super().__init__(markup, classes=css_class)
 
 
@@ -148,20 +155,20 @@ class ConversationPane(VerticalScroll):
             self._cursor_task = None
         # Final render without the cursor so the bubble looks settled.
         if self._streaming_widget is not None:
-            self._streaming_widget.update(f"{_ASSISTANT_LABEL}   {self._streaming_text}")
+            self._streaming_widget.update(f"{_ASSISTANT_LABEL}   {escape(self._streaming_text)}")
         self._streaming_widget = None
         self._streaming_text = ""
         self._cursor_visible = True  # reset for next turn
 
     def add_error(self, text: str) -> None:
         self._hide_splash()
-        widget = Static(f"[bold red]error:[/bold red]  {text}", classes="msg-error")
+        widget = Static(f"[bold red]error:[/bold red]  {escape(text)}", classes="msg-error")
         self.mount(widget)
         self.scroll_end(animate=False)
 
     def add_system_message(self, text: str) -> None:
         self._hide_splash()
-        widget = Static(f"[bold yellow]⚠[/bold yellow]  {text}", classes="msg-system")
+        widget = Static(f"[bold yellow]⚠[/bold yellow]  {escape(text)}", classes="msg-system")
         self.mount(widget)
         self.scroll_end(animate=False)
 
@@ -195,7 +202,7 @@ class ConversationPane(VerticalScroll):
         width stable so text doesn't reflow on every blink.
         """
         cursor = f"[dim]{_CURSOR_GLYPH}[/dim]" if cursor_visible else " "
-        return f"{_ASSISTANT_LABEL}   {text}{cursor}"
+        return f"{_ASSISTANT_LABEL}   {escape(text)}{cursor}"
 
     async def _blink_cursor(self) -> None:
         try:

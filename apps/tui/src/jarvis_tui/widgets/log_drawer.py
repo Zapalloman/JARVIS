@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from rich.markup import escape
 from textual.app import ComposeResult
 from textual.widgets import Static
 
@@ -46,8 +47,10 @@ class LogDrawer(Static):
         return self._visible
 
     def push(self, line: str, *, highlight: bool = False) -> None:
+        # `line` often carries exception text or model output — escape it so a
+        # stray `[` renders as text instead of raising MarkupError (KI-38).
         prefix = "[bold cyan]>[/bold cyan] " if highlight else "  "
-        self._lines.append(f"{prefix}{line}")
+        self._lines.append(f"{prefix}{escape(line)}")
         # Keep last 50 lines to avoid unbounded growth.
         if len(self._lines) > 50:
             self._lines = self._lines[-50:]

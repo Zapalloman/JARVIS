@@ -234,6 +234,23 @@ están rápidos, es el **pipeline de voz** (STT al subir/transcribir + TTS al ge
   `docs/research/voice-latency.md` (paralelo a `browser-agent-latency.md`).
 **Relación:** combina con KI-30 (TTFT del LLM) para la latencia total por turno.
 
+### KI-38 — Respuesta del modelo con corchetes rompía el render del TUI (`MarkupError`) 🟡 RENDER FIX SHIPPED · modelo en observación
+**Síntoma (Javier, live 2026-07-02):** "price of Bitcoin" → el turno muere con
+`error: Expected markup value (found '>]<]minimax[>[<url>https://…]…</invoke>')`.
+**Dos capas:**
+1. **Render (RESUELTO):** el TUI interpolaba texto no confiable (salida del LLM, transcripciones,
+   excepciones) crudo dentro de markup de Rich → cualquier `[` (artefactos del modelo, citas "[1]")
+   rompía el widget. Fix: `rich.markup.escape()` en TODOS los puntos (`MessageWidget`, streaming,
+   `finish_assistant_message`, `add_error`, `add_system_message`, `LogDrawer.push`). Tests
+   `TestMarkupEscaping` (4, incluye el payload exacto del crash).
+2. **Modelo (ABIERTO, observar):** minimax-m3 emitió pseudo tool-call (`<url>…</url>]</invoke>`)
+   en la redacción final de un turno realtime — misma clase que los phantom tool-calls de Scout
+   (3f). El dato del cli-agent llegó bien (`$61,479`); la basura salió en el `chat_stream` de
+   redacción. **1ª ocurrencia** — no parchear aún ([[feedback_root_cause_first]]); si se repite,
+   opciones: reforzar `CHAT_ONLY_GUIDANCE` para minimax o sanitizar pseudo-XML en el stream.
+   Ahora es no-fatal: se ve como texto (feo) en vez de matar el turno; el TTS sí lo leería.
+**Prioridad:** render Alta (resuelto) / modelo Media (en observación).
+
 ### KI-37 — Crash `free(): invalid pointer` al hacer barge-in durante el TTS 🟡 FIX SHIPPED (pendiente validación live)
 **Síntoma (Javier, live 2026-07-02):** tras un rato de conversación por voz, el TUI se queda pegado
 mostrando `free(): invalid pointer` en el footer (SIGABRT, proceso muerto).
