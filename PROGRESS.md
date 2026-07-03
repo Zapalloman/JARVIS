@@ -34,13 +34,16 @@ Handoff completo: `docs/sessions/2026-07-03-reconciliacion-parakeet.md` (= `late
 2. **Validación live KI-39** (Javier, en inglés) + vigilar WARN `mismatch` y descartes
    falsos del gate. **+ ahora también:** decidir si flipear `JARVIS_STT_BACKEND=parakeet`
    en el `.env` del hub para probar STT local live (elimina Groq del hot path).
-3. **Decisión de deps (KI-17-style):** `uv sync --extra audio` de core FALLA en el hub
-   (cp312: `openwakeword`→`tflite-runtime` solo tiene wheels cp311). Los `sherpa-onnx` de
-   core/tui están instalados con `uv pip` y un `uv sync` los borra. Decidir: extra
-   por-app (`jarvis-core[audio]` en tui) o separar sherpa del extra audio.
+3. ✅ ~~Decisión de deps~~ RESUELTO (`9e291c5`): `sherpa-onnx`+`-core` declarados per-app
+   en tui/host (patrón existente) — `uv sync` ya no rompe Parakeet. Nota: el extra `audio`
+   de core sigue ininstalable en cp312 (`openwakeword`→`tflite-runtime` cp311-only) →
+   **el wake-word siempre degradó a PTT en el hub**; abordar si algún día se quiere
+   wake-word real.
 4. **Re-validar C.2** (pausas; `TURN p=… waiting`) y **Fase D — streaming**.
    Backlog: Router v2 (5.0), KI-36 (eco), KI-38 capa-modelo (observar).
-5. ⚠️ Disco del hub al **98 %** (6 GB libres) — el modelo Parakeet ocupó 641 MB; liberar.
+5. ✅ ~~Disco al 98 %~~ LIMPIADO (2026-07-03): cachés uv/pip/npm/spotify/yay → **89 %,
+   23 GB libres**. Pendiente de Javier (sudo): `sudo pacman -Sc` (5.9 GB) y
+   `sudo journalctl --vacuum-size=200M`.
 
 ## Artifacts & paths
 | Archivo | Contenido |
