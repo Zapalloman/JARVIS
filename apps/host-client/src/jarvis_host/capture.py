@@ -35,7 +35,7 @@ class MicCapture:
     def __init__(
         self,
         *,
-        device: int | None = None,
+        device: int | str | None = None,
         sample_rate: int = 16_000,
         chunk_samples: int = 1_280,
     ) -> None:

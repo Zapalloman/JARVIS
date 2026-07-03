@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # apps/host-client/src/jarvis_host/config.py → repo root is parents[4]
@@ -24,16 +24,39 @@ class HostConfig(BaseSettings):
     )
 
     # ── Audio I/O devices ─────────────────────────────────────────────
-    mic_device: int | None = Field(
+    # Prefer NAMES over indices: ALSA/sounddevice indices shift whenever a
+    # device (dis)appears — e.g. plugging a USB headset renumbers everything
+    # and a stale index points at an output-only device, crashing the voice
+    # loop on start. A name substring ('pipewire', 'G733') survives that.
+    mic_device: int | str | None = Field(
         default=None,
         validation_alias="JARVIS_MIC_DEVICE",
-        description="sounddevice input device index. None = system default.",
+        description=(
+            "sounddevice input device: name substring (recommended, e.g. "
+            "'pipewire') or index. None = system default."
+        ),
     )
-    speaker_device: int | None = Field(
+    speaker_device: int | str | None = Field(
         default=None,
         validation_alias="JARVIS_SPEAKER_DEVICE",
-        description="sounddevice output device index. None = system default.",
+        description=(
+            "sounddevice output device: name substring (recommended, e.g. "
+            "'pipewire') or index. None = system default."
+        ),
     )
+
+    @field_validator("mic_device", "speaker_device", mode="before")
+    @classmethod
+    def _coerce_device(cls, value: object) -> object:
+        """Env values are strings: '' → None, '9' → 9, 'pipewire' → name."""
+        if isinstance(value, str):
+            name = value.strip()
+            if not name:
+                return None
+            if name.isdigit():
+                return int(name)
+            return name
+        return value
 
     # ── Capture parameters ────────────────────────────────────────────
     sample_rate: int = Field(

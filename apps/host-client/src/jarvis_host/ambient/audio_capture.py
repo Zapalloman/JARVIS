@@ -27,8 +27,8 @@ class AmbientCapture:
     """Dual-source audio capture for ambient/meeting mode.
 
     Args:
-        mic_device:       sounddevice device index for the microphone.
-                          None = system default input.
+        mic_device:       sounddevice device (index or name substring) for the
+                          microphone. None = system default input.
         loopback_device:  sounddevice device index for the monitor/loopback source.
                           None = auto-detected via :meth:`find_monitor_device`;
                           if not found, only mic audio is captured.
@@ -40,7 +40,7 @@ class AmbientCapture:
     def __init__(
         self,
         *,
-        mic_device: int | None = None,
+        mic_device: int | str | None = None,
         loopback_device: int | None = None,
         sample_rate: int = _DEFAULT_SAMPLE_RATE,
         chunk_samples: int = _DEFAULT_CHUNK_SAMPLES,

@@ -15,3 +15,21 @@ def test_silence_seconds_default_is_fast() -> None:
     default = HostConfig.model_fields["silence_seconds"].default
     assert default <= 1.0
     assert default == 0.8
+
+
+def test_audio_devices_accept_names_and_indices(monkeypatch) -> None:
+    """ALSA indices shift when USB devices (dis)connect — a stale index points
+    at an output-only device and crashes the voice loop on start. Names are
+    stable, so the config must accept both (and coerce digit strings, since
+    env values always arrive as strings)."""
+    monkeypatch.setenv("JARVIS_MIC_DEVICE", "pipewire")
+    monkeypatch.setenv("JARVIS_SPEAKER_DEVICE", "13")
+    cfg = HostConfig(_env_file=None)
+    assert cfg.mic_device == "pipewire"
+    assert cfg.speaker_device == 13
+
+
+def test_audio_device_empty_env_means_default(monkeypatch) -> None:
+    monkeypatch.setenv("JARVIS_MIC_DEVICE", "")
+    cfg = HostConfig(_env_file=None)
+    assert cfg.mic_device is None

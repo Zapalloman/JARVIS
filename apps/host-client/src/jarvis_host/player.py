@@ -32,7 +32,7 @@ class AudioPlayer:
     back to ``None`` (system default output) so TTS still works.
     """
 
-    def __init__(self, *, device: int | None = None) -> None:
+    def __init__(self, *, device: int | str | None = None) -> None:
         self._device = _resolve_output_device(device)
         self._abort: threading.Event | None = None
 
@@ -54,7 +54,7 @@ class AudioPlayer:
 # ── helpers ────────────────────────────────────────────────────────────────────
 
 
-def _resolve_output_device(device: int | None) -> int | None:
+def _resolve_output_device(device: int | str | None) -> int | str | None:
     """Validate `device` has output channels; otherwise fall back to default.
 
     Returns the input unchanged when:
@@ -70,14 +70,14 @@ def _resolve_output_device(device: int | None) -> int | None:
 
         info = sd.query_devices(device)
     except Exception as e:  # pragma: no cover — defensive
-        _log.warning("audio device %d query failed (%s); using system default", device, e)
+        _log.warning("audio device %r query failed (%s); using system default", device, e)
         return None
     out_ch = int(info.get("max_output_channels", 0))
     if out_ch <= 0:
         name = info.get("name", "?")
         _log.warning(
-            "audio device %d (%r) has 0 output channels; falling back to system default. "
-            "Set JARVIS_SPEAKER_DEVICE to a device with output channels (e.g. 'pulse').",
+            "audio device %r (%r) has 0 output channels; falling back to system default. "
+            "Set JARVIS_SPEAKER_DEVICE to a device with output channels (e.g. 'pipewire').",
             device,
             name,
         )
@@ -94,7 +94,7 @@ def _decode_wav(wav_bytes: bytes) -> tuple[bytes, int, int]:
     return data, rate, n_ch
 
 
-def _output_samplerate(device: int | None) -> int | None:
+def _output_samplerate(device: int | str | None) -> int | None:
     """Return the output device's native sample rate, or None if unknown."""
     try:
         import sounddevice as sd
@@ -125,7 +125,7 @@ def _play_blocking(
     pcm: bytes,
     sample_rate: int,
     n_channels: int,
-    device: int | None,
+    device: int | str | None,
     abort: threading.Event | None = None,
 ) -> None:
     """Play raw PCM (int16) synchronously through a dedicated OutputStream.
