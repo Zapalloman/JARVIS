@@ -246,6 +246,13 @@ están rápidos, es el **pipeline de voz** (STT al subir/transcribir + TTS al ge
 **Relación:** combina con KI-30 (TTFT del LLM) para la latencia total por turno.
 
 ### KI-39 — STT inglés-first: a veces TRADUCE al español lo dicho en inglés; a veces entiende otra cosa 🟡 FIX SHIPPED 2026-07-03 (prompt monolingüe + instrumentación) — pendiente validación live
+**CAUSA 2 encontrada y arreglada live (2026-07-03, `6090ff6`):** el síntoma "Jarvis contesta en
+español" tiene una segunda vía que NO es el STT: en turnos realtime el transcript salió bien en
+inglés pero **opencode devolvió el dato ya en español** (visible gracias al TIMING de KI-30:
+`answer='Bitcoin está en $61.642 USD.'`). La directiva decía "in the user's language" y el user
+context dice Santiago, Chile → el modelo infirió español; el reformat ("en el idioma del señor",
+bloque todo en ES) lo mantuvo. Ambos prompts ahora anclan el idioma al de la PREGUNTA original
+(la ubicación es solo para desambiguar lugares). Pendiente validación live.
 **Fix shipped (2026-07-03, `groq_engine.py`):**
 1. **Prompt monolingüe cuando `language` está forzado** (hipótesis #1 confirmada como candidata):
    con `language=en` el prompt de sesgo es EN-only ("Conversation with Jarvis, a personal

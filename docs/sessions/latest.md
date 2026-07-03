@@ -1,1 +1,1 @@
-2026-07-02-voice-fase-c-silero-smartturn.md
+2026-07-03-ki39-audio-devices-ki30.md

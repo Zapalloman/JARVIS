@@ -4,51 +4,53 @@
 Asistente personal IA 24/7, multi-LLM, multi-dispositivo. Roadmap en `docs/roadmap.md`.
 
 ## Current phase / status
-Roadmap **2.8 — Voice stack v2 (KI-34)**. **Fase C completa (2026-07-02)**: C.1 Silero VAD
-(✅ validado live) + C.2 Smart Turn v3 (shipped + bug doble-sigmoid arreglado, ⏳ re-validar live).
-Handoff completo: `docs/sessions/2026-07-02-voice-fase-c-silero-smartturn.md` (= `latest.md`).
+Roadmap **2.8 — Voice stack v2 (KI-34)**. Fase C ✅ (2026-07-02). **Sesión 2026-07-03**: fixes
+prioritarios sobre el reporte de Javier — KI-39 (idioma, 2 causas arregladas), voz muerta por
+índices de audio (arreglada + validada), KI-30 instrumentado con TIMING.
+Handoff completo: `docs/sessions/2026-07-03-ki39-audio-devices-ki30.md` (= `latest.md`).
 
-## Done (sesión 2026-07-02, hub PC)
-- **C.1 Silero VAD endpointing** (`ef3bd97`) — corte por probabilidad de habla, fallback RMS.
-  ✅ validado live junto con KI-33 (audio suena) y KI-35 (respuesta breve browser).
-- **C.2 Smart Turn v3** (`bb2de10`) — probe de prosodia a 0.24 s de pausa; cierra a ~0.32 s o espera
-  el fallback 0.8 s. **Bug live cazado y arreglado** (`0b092b4`): doble sigmoid → cortaba en toda
-  pausa; verificado bit-exacto vs referencia pipecat.
-- **KI-37** (`8a92aae`) — crash `free(): invalid pointer` en barge-in (race del stream global de
-  sounddevice, confirmado por coredump) → OutputStream por reproducción + abort ≤50 ms.
-- **KI-38** (`9f164d2`+`0b092b4`) — MarkupError por salida del modelo → texto no confiable via
-  `Content()`, nunca parseado (el escape de rich Y el de textual fallan — lección aprendida).
-- **Roadmap sincronizado** (`da1ff1a`) — BrowserOS>Playwright, 3g ✅, sección 2.8 nueva, Router v2.
+## Done (sesión 2026-07-03, hub PC)
+- **KI-39 causa STT** (`e821de8`) — prompt de sesgo monolingüe cuando `language` forzado (el
+  bilingüe empujaba a Whisper a traducir EN→ES); `verbose_json` **activa el gate anti-alucinación
+  que era no-op con Groq desde siempre** + WARN de mismatch de idioma.
+- **KI-39 causa realtime** (`6090ff6`, cazada live) — opencode contestaba en español por el
+  user-context (Santiago, Chile); directiva + injections ahora anclan idioma al de la pregunta.
+- **Voz muerta / F5 silencioso** (`004d806`+`cdd4a64`) — índices ALSA drifteados (3ª vez):
+  devices por **nombre** (`pipewire` en `.env`) + crash del loop visible en la conversación.
+  ✅ validado live.
+- **KI-30 instrumentado** (`4ef6c74`) — `TIMING opencode=…s outcome=…` + split lookup/reformat +
+  `JARVIS_OPENCODE_MODEL`/`JARVIS_OPENCODE_DEADLINE`. 1er dato: lookup=20.8 s, reformat=2.4 s.
 
-## Next — PRIORITARIO (reporte de Javier al cerrar, 2026-07-02)
-1. **Pruebas live 5 min** (Javier): pausas al hablar (re-valida C.2 fix), interrumpir a Jarvis
-   (KI-37), mirar `TURN p=` en `/tmp/jarvis-tui.log`.
-2. **KI-39 (NUEVO, Alta): STT traduce EN→ES a veces / entiende mal ~1/6 sesiones.** Plan en
-   `docs/known-issues.md`: prompt monolingüe en `groq_engine.py` cuando `language` forzado +
-   WARN si `transcription.language` ≠ forzado + A/B con `JARVIS_GROQ_STT_PROMPT=` vacío.
-3. **KI-30: lookup realtime lento** (Bitcoin: 8 s → 59 s el mismo query, varianza de opencode).
-   Candidatos: timeout+reintento, modelo Go más rápido para el wrapper, progreso al TUI.
-4. **Después (2.8):** Fase B — STT local Parakeet (sherpa-onnx INT8; mata KI-39-B y la nube de
-   Groq) → Fase D streaming. Backlog: Router v2 (5.0), KI-36 (eco), KI-38 capa-modelo (observar).
+## Next (por orden)
+1. **Validación live KI-39** (Javier, en inglés): Bitcoin en inglés → respuesta en inglés;
+   varias sesiones sin traducción. Vigilar WARN `mismatch` y descartes falsos del gate
+   ("transcripción descartada" en frases legítimas → recalibrar `transcript_filter.py`).
+2. **KI-30 con datos**: tras unos días, `grep "TIMING opencode" /tmp/jarvis-tui.log` y decidir:
+   pinear modelo / timeout+retry / progreso al TUI.
+3. **Re-validar C.2** (pausas pensando en voz alta; `TURN p=… waiting for fallback silence`).
+4. **Fase B — STT local Parakeet** (sherpa-onnx INT8 ES+EN; mata KI-39-B y la nube de Groq):
+   presentar diseño con tradeoffs antes de codear. Después Fase D (streaming).
+   Backlog: Router v2 (5.0), KI-36 (eco), KI-38 capa-modelo (observar).
 
 ## Artifacts & paths
 | Archivo | Contenido |
 |---|---|
-| `apps/host-client/src/jarvis_host/vad.py` | SileroVAD (endpointing C.1) |
-| `apps/host-client/src/jarvis_host/turn.py` | SmartTurnDetector (C.2; output = prob directa, NO sigmoid) |
-| `apps/host-client/src/jarvis_host/_whisper_features.py` | log-mel numpy vendoreado (BSD-2) |
-| `apps/host-client/src/jarvis_host/player.py` | OutputStream por play + abort (KI-37) |
-| `apps/tui/src/jarvis_tui/widgets/{conversation,log_drawer}.py` | render via Content (KI-38) |
+| `apps/core/src/jarvis_core/stt/groq_engine.py` | prompts monolingües + verbose_json (KI-39) |
+| `apps/core/src/jarvis_core/tools/cli_agent.py` | TIMING + env-knobs + idioma=query (KI-30/39) |
+| `apps/core/src/jarvis_core/orchestrator.py` | split lookup/reformat; injections idioma=query |
+| `apps/host-client/src/jarvis_host/config.py` | devices de audio por nombre o índice |
+| `apps/tui/src/jarvis_tui/{voice,app}.py` | crash del loop de voz visible en UI |
+| `apps/host-client/src/jarvis_host/{vad,turn}.py` | endpointing Fase C (Silero + Smart Turn) |
 | `data/{vad_models,turn_models}/` | modelos ONNX gitignored (URLs en `.env.example`) |
-| `docs/known-issues.md` | KI-39 plan de ataque; estados al día |
+| `docs/known-issues.md` | KI-39 (2 causas), KI-30 instrumentado; estados al día |
 
 ## How to resume
 ```bash
 cd /home/javier/coding/jarvis && cat docs/sessions/latest.md   # handoff completo
-cd apps/host-client && uv run pytest -q   # 150 ✅ ; apps/tui: 103 ✅ ; core: 697 ✅
-# Dispositivo nuevo: sección "Setup" del handoff (2 modelos ONNX nuevos + los de 06-30).
-# Prioridad próxima sesión: KI-39 (STT traduce EN→ES) → KI-30 (realtime lento) → Fase B.
+# Tests: core 707 ✅ · host 153 ✅ · tui 104 ✅
+grep -E "mismatch|TIMING (opencode|realtime)|descartada" /tmp/jarvis-tui.log  # datos live
+# Prioridad: validar KI-39 live → KI-30 decidir con TIMING → Fase B (Parakeet, diseño primero).
 ```
 
 ---
-Last updated: 2026-07-02 22:15 (cierre sesión Fase C voz + fixes live)
+Last updated: 2026-07-03 03:25 (cierre sesión KI-39 + audio devices + KI-30 instrumentado)
