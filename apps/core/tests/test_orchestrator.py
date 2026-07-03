@@ -9,6 +9,7 @@ heavy handle whose result also gets persisted on demand.
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 from collections.abc import AsyncIterator
 from dataclasses import replace
@@ -1051,3 +1052,202 @@ async def test_cli_agent_stream_prefers_fastpath_over_agent(
     chunks = [c async for c in gen]
     assert chunks[0].startswith("Déjame verificarlo, señor.")
     assert len(chunks) == 2  # ack + reformatted answer, no agent involved
+
+
+# ── Fase D #1: prefetch providers at startup ─────────────────────────────────
+
+
+class _HealthProbeProvider(LLMProvider):
+    """Records health() calls; can be told to raise or to stall (for timeout)."""
+
+    def __init__(
+        self,
+        name: str,
+        *,
+        health_ok: bool = True,
+        health_raises: Exception | None = None,
+        health_delay: float = 0.0,
+    ) -> None:
+        super().__init__(name=name, default_model=f"{name}-model")
+        self.health_calls = 0
+        self._health_ok = health_ok
+        self._health_raises = health_raises
+        self._health_delay = health_delay
+
+    async def chat(
+        self,
+        messages: list[ChatMessage],
+        *,
+        model: str | None = None,
+        max_tokens: int | None = None,
+        temperature: float | None = None,
+        tools: list[dict[str, Any]] | None = None,
+    ) -> ChatResponse:
+        return ChatResponse(
+            content="",
+            model=model or self.default_model,
+            provider=self.name,
+            usage=Usage(),
+        )
+
+    async def health(self) -> ProviderHealth:
+        self.health_calls += 1
+        if self._health_delay > 0:
+            await asyncio.sleep(self._health_delay)
+        if self._health_raises is not None:
+            raise self._health_raises
+        return ProviderHealth(ok=self._health_ok)
+
+    async def aclose(self) -> None:
+        return None
+
+
+def _prefetch_matrix_and_providers(
+    *, health_raises: Exception | None = None, health_delay: float = 0.0
+) -> tuple[RoutingMatrix, dict[str, _HealthProbeProvider]]:
+    """Matrix where classifier/chat/hard/tools are distinct providers.
+
+    Lets a test assert each target's health() was (or was not) called.
+    """
+    metas = {
+        "local": ProviderMeta(name="local", is_local=True, zero_retention=True),
+        "chat": ProviderMeta(name="chat", is_local=False, zero_retention=True),
+        "heavy": ProviderMeta(name="heavy", is_local=False, zero_retention=True),
+        "tools": ProviderMeta(name="tools", is_local=False, zero_retention=True),
+    }
+    matrix = RoutingMatrix(
+        rules={
+            ("trivial", "technical-public"): ("chat",),
+            ("trivial", "personal-sensitive"): ("local",),
+            ("trivial", "biometric"): ("local",),
+            ("standard", "technical-public"): ("chat",),
+            ("standard", "personal-sensitive"): ("local",),
+            ("standard", "biometric"): ("local",),
+            ("hard", "technical-public"): ("heavy",),
+            ("hard", "personal-sensitive"): ("local",),
+            ("hard", "biometric"): ("local",),
+        },
+        providers=metas,
+        classifier_provider="local",
+        tools_chain=("tools",),
+        default_budget=Budget(daily_token_cap=None),
+    )
+    providers = {
+        n: _HealthProbeProvider(n, health_raises=health_raises, health_delay=health_delay)
+        for n in ("local", "chat", "heavy", "tools")
+    }
+    return matrix, providers
+
+
+def _prefetch_orch(
+    providers: dict[str, _HealthProbeProvider],
+    matrix: RoutingMatrix,
+    *,
+    enabled: bool = True,
+    timeout: float = 10.0,
+) -> Orchestrator:
+    """Build an Orchestrator scoped to _prefetch_providers (no memory/dispatcher)."""
+    router = Router(
+        get_provider=providers.__getitem__,
+        classifier=_FixedClassifier(),
+        matrix=matrix,
+    )
+    orch = object.__new__(Orchestrator)
+    orch._router = router
+    orch._prefetch_providers_enabled = enabled
+    orch._prefetch_timeout = timeout
+    return orch
+
+
+async def test_prefetch_providers_calls_health_on_each_target() -> None:
+    """_prefetch_providers warms health() of every prefetch target (Fase D #1)."""
+    matrix, providers = _prefetch_matrix_and_providers()
+    orch = _prefetch_orch(providers, matrix)
+
+    await orch._prefetch_providers()
+
+    # prefetch_targets() = [classifier=local, chat, heavy, tools]
+    assert providers["local"].health_calls == 1
+    assert providers["chat"].health_calls == 1
+    assert providers["heavy"].health_calls == 1
+    assert providers["tools"].health_calls == 1
+
+
+async def test_prefetch_providers_skips_when_disabled() -> None:
+    """The kill switch (JARVIS_PREFETCH_PROVIDERS=0) skips the probe entirely."""
+    matrix, providers = _prefetch_matrix_and_providers()
+    orch = _prefetch_orch(providers, matrix, enabled=False)
+
+    await orch._prefetch_providers()
+
+    assert all(p.health_calls == 0 for p in providers.values())
+
+
+async def test_prefetch_providers_is_best_effort_on_failure() -> None:
+    """A provider whose health() raises must not stop the rest of the prefetch."""
+    matrix, providers = _prefetch_matrix_and_providers(
+        health_raises=LLMProviderError("gateway down")
+    )
+    orch = _prefetch_orch(providers, matrix)
+
+    # No exception propagates (best-effort), and every target was still probed.
+    await orch._prefetch_providers()
+
+    assert all(p.health_calls == 1 for p in providers.values())
+
+
+async def test_prefetch_providers_times_out_without_crashing() -> None:
+    """A provider that stalls past the timeout is skipped, not awaited forever."""
+    matrix, providers = _prefetch_matrix_and_providers(health_delay=5.0)
+    orch = _prefetch_orch(providers, matrix, timeout=0.05)
+
+    await asyncio.wait_for(orch._prefetch_providers(), timeout=5.0)
+
+    # Each target was probed (health_calls == 1) but none completed health() in
+    # time — the wait_for inside _prefetch_providers cut them off at 0.05s.
+    assert all(p.health_calls == 1 for p in providers.values())
+
+
+async def test_prewarm_runs_prefetch_alongside_browser_intent(
+    memory: MemoryManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """prewarm() warms the gateway AND builds the detector; prefetch failure
+    must not crash prewarm (Fase D #1 + KI-31)."""
+    import jarvis_core.orchestrator as orch_mod
+
+    monkeypatch.setattr(orch_mod, "make_browser_intent_detector", lambda: None)
+    matrix, providers = _prefetch_matrix_and_providers()
+    router = Router(
+        get_provider=providers.__getitem__,
+        classifier=_FixedClassifier(),
+        matrix=matrix,
+    )
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    await orch.prewarm()  # must not raise
+
+    assert orch._browser_intent_detector is None  # KI-31 cache (None when unavailable)
+    assert providers["chat"].health_calls == 1
+    assert providers["tools"].health_calls == 1
+
+
+async def test_prewarm_does_not_crash_when_prefetch_fails(
+    memory: MemoryManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A down gateway at startup must not prevent the TUI from starting."""
+    import jarvis_core.orchestrator as orch_mod
+
+    monkeypatch.setattr(orch_mod, "make_browser_intent_detector", lambda: None)
+    matrix, providers = _prefetch_matrix_and_providers(
+        health_raises=LLMProviderError("gateway down")
+    )
+    router = Router(
+        get_provider=providers.__getitem__,
+        classifier=_FixedClassifier(),
+        matrix=matrix,
+    )
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    await orch.prewarm()  # must not raise despite every health() failing
+
+    assert orch._browser_intent_detector is None

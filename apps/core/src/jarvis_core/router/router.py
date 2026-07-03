@@ -187,6 +187,36 @@ class Router:
         except Exception:
             return None
 
+    def prefetch_targets(self) -> list[str]:
+        """Names of the providers most likely to serve the first turns (Fase D #1).
+
+        Used by ``Orchestrator.prewarm`` to open (and pool) each provider's
+        TCP/TLS connection + auth ahead of the first user turn, so the turn
+        doesn't pay the gateway handshake / cold-start. Order: classifier
+        (bridge), default chat (trivial/technical-public head), heavy
+        (hard/technical-public head), tools-chain head. Duplicates removed,
+        order preserved. Returns an empty list when the matrix has no
+        relevant entries.
+        """
+        seen: set[str] = set()
+        targets: list[str] = []
+
+        def _add(name: str | None) -> None:
+            if name and name not in seen:
+                seen.add(name)
+                targets.append(name)
+
+        _add(self._matrix.classifier_provider)
+        trivial = self._matrix.rules.get(("trivial", "technical-public"))
+        if trivial:
+            _add(trivial[0])
+        hard = self._matrix.rules.get(("hard", "technical-public"))
+        if hard:
+            _add(hard[0])
+        if self._matrix.tools_chain:
+            _add(self._matrix.tools_chain[0])
+        return targets
+
     async def route(
         self,
         messages: list[ChatMessage],

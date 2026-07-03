@@ -707,6 +707,8 @@ class JarvisApp(App[None]):
                 dispatcher=dispatcher,
                 timezone=self._timezone,
                 owner_email=settings.owner_email,
+                prefetch_providers=settings.prefetch_providers,
+                prefetch_timeout=settings.prefetch_timeout,
             )
             self._session_id = None
             # Build the browser-intent detector in the background so no user turn

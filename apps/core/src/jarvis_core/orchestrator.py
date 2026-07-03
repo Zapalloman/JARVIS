@@ -149,6 +149,8 @@ class Orchestrator:
         owner_email: str | None = None,
         max_context_turns: int = 20,
         max_tool_rounds: int = 5,
+        prefetch_providers: bool = True,
+        prefetch_timeout: float = 10.0,
     ) -> None:
         self._memory = memory
         self._router = router
@@ -157,6 +159,11 @@ class Orchestrator:
         self._owner_email = owner_email
         self._max_context_turns = max_context_turns
         self._max_tool_rounds = max_tool_rounds
+        # Fase D #1: prefetch warms the LLM gateway connection at startup so the
+        # first user turn doesn't pay the TCP/TLS handshake + gateway cold-start.
+        # Best-effort; the kill switch lets a user skip the startup probe.
+        self._prefetch_providers_enabled = prefetch_providers
+        self._prefetch_timeout = prefetch_timeout
         # Built in the background (``prewarm``, or kicked off by the first turn).
         # Loading the embedder + seed costs a few seconds, so a turn NEVER blocks
         # on it: until it is ready, browser intent falls back to substring cues.
@@ -192,17 +199,59 @@ class Orchestrator:
         self._browser_intent_build = asyncio.create_task(_build())
 
     async def prewarm(self) -> None:
-        """Build the browser-intent detector ahead of the first user turn (KI-31).
+        """Build the browser-intent detector (KI-31) and prefetch the LLM
+        gateway connections (Fase D #1) ahead of the first user turn.
 
-        Loading the embedding model + embedding the seed costs a few seconds. Done
-        lazily it would land on whatever turn happens first — even "hola". Callers
-        (TUI, host) fire this in the background at startup so the model is ready
-        before the owner speaks. Awaits the build so a caller can know when it is
-        done; the per-turn path never awaits it (see ``_detect_browser_intent``).
+        Both are best-effort: a missing embedding model or an unreachable
+        gateway must not crash startup. Callers (TUI, host) fire this in the
+        background at startup so the work is done before the owner speaks.
+        Awaits both so a caller can know when ready; the per-turn path never
+        awaits the detector (see ``_detect_browser_intent``).
         """
         self._start_browser_intent_build()
+        # Fase D #1: prefetch runs in parallel with the (heavier) browser-intent
+        # build so total prewarm time is the max, not the sum. Best-effort:
+        # _prefetch_providers never raises, so a down gateway can't block this.
+        prefetch_task = asyncio.create_task(self._prefetch_providers())
         if self._browser_intent_build is not None:
             await self._browser_intent_build
+        await prefetch_task
+
+    async def _prefetch_providers(self) -> None:
+        """Warm the gateway connection for the most-used providers (Fase D #1).
+
+        Calls ``health()`` on each prefetch target so the provider's HTTP
+        client opens (and pools) the TCP/TLS connection + auth before the
+        first user turn. Best-effort: a provider that's down at startup is
+        logged and skipped — its first real call will just pay the handshake
+        then. Never raises.
+        """
+        import time as _time
+
+        if not self._prefetch_providers_enabled:
+            _log.info("prefetch disabled (prefetch_providers=False)")
+            return
+        names = self._router.prefetch_targets()
+        if not names:
+            return
+        t0 = _time.monotonic()
+        for name in names:
+            provider = self._router.get_provider_by_name(name)
+            if provider is None:
+                continue
+            try:
+                await asyncio.wait_for(provider.health(), timeout=self._prefetch_timeout)
+            except TimeoutError:
+                _log.warning(
+                    "prefetch %s timed out (%.1fs) — first turn pays handshake",
+                    name,
+                    self._prefetch_timeout,
+                )
+                continue
+            except Exception as exc:  # best-effort: never crash prewarm
+                _log.warning("prefetch %s failed (%s) — first turn pays handshake", name, exc)
+                continue
+            _log.info("TIMING prefetch %s ok %.2fs", name, _time.monotonic() - t0)
 
     async def _detect_browser_intent(self, text: str) -> bool:
         """Semantic browser-intent signal for ``select_modality`` (KI-28).

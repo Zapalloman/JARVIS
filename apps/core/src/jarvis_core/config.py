@@ -237,6 +237,22 @@ class Settings(BaseSettings):
     nvidia_nim_api_key: str | None = Field(default=None, validation_alias="NVIDIA_NIM_API_KEY")
     google_api_key: str | None = Field(default=None, validation_alias="GOOGLE_API_KEY")
 
+    # ── Prefetch (Fase D #1) ───────────────────────────────────────
+    prefetch_providers: bool = Field(
+        default=True,
+        validation_alias="JARVIS_PREFETCH_PROVIDERS",
+        description=(
+            "Prefetch (warm) the LLM gateway connection at startup so the first "
+            "user turn doesn't pay the TCP/TLS handshake + gateway cold-start. "
+            "Best-effort; set to 0 to skip the startup probe."
+        ),
+    )
+    prefetch_timeout: float = Field(
+        default=10.0,
+        validation_alias="JARVIS_PREFETCH_TIMEOUT",
+        description="Per-provider health() timeout during startup prefetch (seconds).",
+    )
+
     def resolved_database_url(self) -> str:
         """Default to a SQLite file under data_dir if not set."""
         if self.database_url:

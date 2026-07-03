@@ -264,6 +264,8 @@ async def _run_host(
         router=router,
         dispatcher=dispatcher,
         timezone=host_cfg.timezone,
+        prefetch_providers=settings.prefetch_providers,
+        prefetch_timeout=settings.prefetch_timeout,
     )
     # Build the browser-intent detector in the background so no user turn pays
     # its ~10-30s cold load — not even the first "hola" (KI-31).
