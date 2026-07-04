@@ -521,8 +521,23 @@ Gateway hardened, Tailscale (default) configured, device pairing flow.
 Tailnet (ST-21) — healthz from the owner's iPhone over Tailscale; gateway
 binds tailnet-only (localhost/LAN don't answer).
 
-### 4.2 — Mobile PWA — functional (L)
+### 4.2 — Mobile PWA — functional (L) — IN PROGRESS (slice 1 ✅ 2026-07-03)
 `apps/mobile-pwa/` Next.js, audio streaming, push-to-talk. Functional first: mic capture, response playback, session continuity with Hub. **Visual style stays minimal here** — the aesthetic "Jarvis movie-style" web view is a separate sub-phase below.
+
+Split into 3 slices (decided 2026-07-03):
+- **Slice 1 — text chat ✅ (2026-07-03, validated with a real browser over the tailnet):**
+  Next.js static export (basePath `/app`, ADR 0006) served by the gateway
+  (`StaticFiles`, unauthenticated on purpose — it IS the pairing screen;
+  tailnet-only). Pairing screen (code → `POST /v1/pair` → token in
+  localStorage), chat over `WS /v1/chat?token=` (streaming bubbles,
+  `confirm_request` approve/deny UI, session continuity via stored
+  session_id, auto-reconnect; close 1008 ⇒ back to pairing).
+- **Slice 2 — voice:** push-to-talk (MediaRecorder → `/v1/stt/transcribe`),
+  TTS playback (`/v1/tts/synthesize`). **Blocked on HTTPS**: iOS Safari
+  requires a secure context for mic — plan is Tailscale Serve (valid
+  `*.ts.net` cert, still tailnet-only, no cert management).
+- **Slice 3 — PWA shell:** manifest + service worker (home-screen icon),
+  polish.
 
 ### 4.3 — Raspberry Pi node (M)
 `apps/raspberry-node/` Python client, mic + speaker + LEDs, wake word local, all reasoning at Hub.

@@ -660,6 +660,7 @@ cd apps/tui && uv run jarvis-tui
 | ST-19 | Smart Turn v3 fin-de-turno semántico (Fase C paso 2) | voz C2 | ST-18 | ⬜ Pendiente (Hub) |
 | ST-20 | Parakeet-TDT STT local (Fase B) | voz B | ST-15 | ✅ Hub 2026-07-03 (integración + voz live de Javier) |
 | ST-21 | Gateway desde el tailnet (iPhone) | 4.1 | — | ✅ 2026-07-03 — healthz OK desde el iPhone vía tailnet (Safari, `100.x` del Hub); bind solo-tailnet verificado (localhost/LAN no responden). Pairing+auth+WS ya validados e2e en hub; el turno real desde el teléfono lo ejercitará la PWA (4.2). |
+| ST-22 | PWA desde el iPhone: pairing + chat en Safari (`http://100.100.149.17:8765/app/`) | 4.2 s1 | ST-21 | ⬜ Pendiente (validada con browser real desde el hub vía tailnet 2026-07-03: pairing → 2 turnos con memoria; falta el teléfono físico) |
 
 ### ST-18 / ST-19 — cómo correrlos en el Hub
 

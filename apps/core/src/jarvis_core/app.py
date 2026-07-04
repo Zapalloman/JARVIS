@@ -12,9 +12,10 @@ import logging
 from collections.abc import AsyncIterator
 
 from fastapi import Depends, FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from jarvis_core import __version__, health
-from jarvis_core.config import get_settings
+from jarvis_core.config import REPO_ROOT, get_settings
 from jarvis_core.gateway.api import router as gateway_router
 from jarvis_core.gateway.auth import require_device
 from jarvis_core.gateway.devices import DeviceStore, PairingCodes
@@ -61,6 +62,13 @@ def create_app() -> FastAPI:
     # HTTP and WS routes alike (HTTPConnection), so it covers /v1/stt/stream too.
     app.include_router(stt_router, dependencies=[Depends(require_device)])
     app.include_router(tts_router, dependencies=[Depends(require_device)])
+    # Mobile PWA (4.2, ADR 0006): static Next.js export served at /app when
+    # built (`npm run build` in apps/mobile-pwa). Unauthenticated on purpose —
+    # it IS the pairing screen; the gateway is tailnet-only (ADR 0007) and
+    # every API call the shell makes still requires a device token.
+    pwa_dir = REPO_ROOT / "apps" / "mobile-pwa" / "out"
+    if pwa_dir.is_dir():
+        app.mount("/app", StaticFiles(directory=pwa_dir, html=True), name="pwa")
     return app
 
 

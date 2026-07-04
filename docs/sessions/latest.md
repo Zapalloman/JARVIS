@@ -1,1 +1,1 @@
-2026-07-03-phase-4.1-server-mode-pairing.md
+2026-07-03-phase-4.2-slice1-pwa-chat.md
