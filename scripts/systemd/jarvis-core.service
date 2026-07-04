@@ -1,0 +1,28 @@
+# Jarvis Core gateway — systemd user unit (ADR 0008, installed by
+# scripts/install-systemd.sh into ~/.config/systemd/user/).
+#
+# Deviations from ADR 0008, to revisit in Phase 6 (hardening):
+# - Type=simple (not notify): the app doesn't emit sd_notify yet.
+# - No EnvironmentFile: Settings loads the repo-root .env itself (pydantic),
+#   which avoids systemd's stricter KEY=VALUE parsing.
+# - Named jarvis-core.service (the ADR predates the multi-app split; the
+#   host voice loop is a separate concern).
+#
+# If JARVIS_HOST is a tailnet IP, the first bind can fail until tailscaled
+# is up — Restart=on-failure + RestartSec retries until it is.
+
+[Unit]
+Description=Jarvis Core gateway (Hub orchestrator + STT/TTS + pairing)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/coding/jarvis/apps/core
+ExecStart=%h/coding/jarvis/apps/core/.venv/bin/jarvis-core
+Restart=on-failure
+RestartSec=5
+MemoryMax=12G
+CPUWeight=80
+
+[Install]
+WantedBy=default.target

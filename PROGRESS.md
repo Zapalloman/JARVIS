@@ -44,8 +44,10 @@ Handoff completo: `docs/sessions/2026-07-03-phase-4.1-server-mode-pairing.md` (=
    audio streaming, continuidad de sesión. El gateway ya expone todo lo que
    necesita (`/v1/chat` WS + STT/TTS + `?token=`). Diseño primero (restricciones
    de mic en iOS Safari).
-2. **systemd unit para `jarvis-core` (D8):** hoy el server se lanza a mano;
-   para 24/7 (y para que la PWA siempre tenga Hub) falta el user service.
+2. **systemd unit para `jarvis-core` (D8):** template + installer listos
+   (`scripts/systemd/jarvis-core.service`, `scripts/install-systemd.sh`);
+   **falta que Javier corra** `scripts/install-systemd.sh` (instala unit user,
+   enable --now, enable-linger — requiere su autorización, no la de Claude).
 3. Backlog: KI-36 (eco acústico), wake-word real (cp312), fast-path familias
    nuevas, Phase 5.0 Router v2 (KI-28 frases naturales), borrar rama remota
    `hub-2026-07-03`, housekeeping sudo (`pacman -Sc`, `journalctl vacuum`).
