@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Maskable variant: same mark scaled into the 40%-radius safe zone. -->
+  <defs>
+    <radialGradient id="field" cx="50%" cy="42%" r="75%">
+      <stop offset="0%" stop-color="#0e1622"/>
+      <stop offset="55%" stop-color="#0a0e14"/>
+      <stop offset="100%" stop-color="#05080d"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#82e9ff" stop-opacity="0.30"/>
+      <stop offset="60%" stop-color="#4fc1ff" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#4fc1ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gem" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c9f6ff"/>
+      <stop offset="45%" stop-color="#82e9ff"/>
+      <stop offset="100%" stop-color="#1ea8e6"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#field)"/>
+  <g transform="translate(256 256) scale(0.78) translate(-256 -256)">
+    <circle cx="256" cy="256" r="190" fill="url(#glow)"/>
+    <g fill="none" stroke="#0288d1" stroke-width="10" stroke-linecap="round">
+      <path d="M91.1 214.9 A170 170 0 0 1 420.9 214.9"/>
+      <path d="M420.9 297.1 A170 170 0 0 1 91.1 297.1"/>
+    </g>
+    <path d="M256 158 L354 256 L256 354 L158 256 Z" fill="url(#gem)"/>
+    <path d="M256 190 L322 256 L256 322 L190 256 Z" fill="none" stroke="#0a0e14" stroke-width="5" opacity="0.35"/>
+  </g>
+</svg>
