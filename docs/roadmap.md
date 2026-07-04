@@ -280,7 +280,7 @@ The host PC's mic/speaker tied to the orchestrator. `apps/host-client/` (Python 
 > ✅ Phase 2 complete (2026-05-10). `apps/host-client/` fully wired: voice loop + ambient runner.
 > Deferred (non-blocking): TUI ambient pane, encrypted transcript at rest, Hub PC smoke test (ST-10).
 
-### 2.8 — Voice stack v2: quality + latency (KI-34, plan A→D) — IN PROGRESS
+### 2.8 — Voice stack v2: quality + latency (KI-34, plan A→D) ✅ (done 2026-07-03)
 
 > Added 2026-07-02. Phase 2 shipped a *working* voice loop; live use exposed quality/latency pains
 > (KI-34) → deep research `docs/research/voice-stack-2026.md`. Target pipeline (industry-converged,
@@ -297,10 +297,19 @@ The host PC's mic/speaker tied to the orchestrator. `apps/host-client/` (Python 
 - **Fase C.2 — turn-detector (smart-turn v3, ONNX) ✅ (2026-07-02, pending live validation):**
   0.24s pause + prosody model decides "complete vs thinking" → close early (~0.32s vs 0.8s,
   saves ~0.5s/turn) or wait the full fallback; `jarvis_host/turn.py`, env `JARVIS_TURN_*`.
-- **Fase B — local STT (Parakeet-TDT-0.6b-v3 via sherpa-onnx, INT8, ES+EN):** removes Groq cloud
-  + network latency; D4-clean; re-opens Spanish (Chilean) support.
-- **Fase D — streaming STT→LLM→TTS:** lowest TTFB; Kokoro already streams.
-- **Open:** KI-36 (acoustic echo, mitigate or AEC).
+- **Fase B — local STT ✅ (2026-07-03, validated live):** Parakeet-TDT-0.6b-v3 via sherpa-onnx
+  (INT8, ES+EN) removes Groq cloud + network latency; D4-clean; STT 0.07-0.3s on the hub.
+  Groq large-v3 stays as fallback. Per-app sherpa-onnx dep hardened (KI trap: sdist omits core).
+- **Fase C.2 addendum ✅ (2026-07-03, validated live):** `turn_min_audio` guard (default 1.5s) —
+  the prosody model gives P=0.9+ on short audio where the speaker hasn't finished; duration,
+  not threshold, is the discriminative signal. Soft-voice clipping fixed.
+- **Fase D ✅ closed (2026-07-03):** #1 gateway prefetch shipped (`Orchestrator.prewarm`,
+  `JARVIS_PREFETCH_*`) + action ack + realtime reformat streaming. **Streaming STT→LLM→TTS
+  discarded with live data:** transcript→first_token = 1.3-5.9s is 100% Go-gateway TTFT
+  (our overhead ~0.05s; STT 0.07-0.3s; TTS first-audio 0.23-0.75s). The bottleneck is not
+  ours to stream around — re-evaluate only if the gateway TTFT improves.
+- **Open (carry-over):** KI-36 (acoustic echo, mitigate or AEC); wake word blocked on cp312
+  (openwakeword) → PTT/F5.
 
 ---
 

@@ -234,11 +234,11 @@ class Orchestrator:
         names = self._router.prefetch_targets()
         if not names:
             return
-        t0 = _time.monotonic()
         for name in names:
             provider = self._router.get_provider_by_name(name)
             if provider is None:
                 continue
+            t0 = _time.monotonic()
             try:
                 await asyncio.wait_for(provider.health(), timeout=self._prefetch_timeout)
             except TimeoutError:
