@@ -8,8 +8,10 @@ Roadmap **Phase 4 — Ecosystem (multi-device)**. Sesión 2026-07-03 (4ª, larga
 **4.1 completa** (gateway + pairing + ST-21 tailnet ✅) → **systemd 24/7
 activo** (D8, con lingering) → **4.2 slice 1 shipped**: PWA de chat de texto
 en `/app`, validada con browser real vía tailnet (pairing → chat streaming →
-continuidad de sesión). Falta el gesto de Javier desde el iPhone (ST-22) y
-luego slice 2 (voz, requiere HTTPS vía Tailscale Serve).
+continuidad de sesión). **ST-22 ✅** (Javier chateó desde el iPhone; destapó
+el bug de timezone del server mode → fix `JARVIS_TIMEZONE` validado live).
+Siguiente: slice 2 (voz, requiere HTTPS vía Tailscale Serve — 1 min de sudo
+de Javier al arrancar).
 Handoff completo: `docs/sessions/2026-07-03-phase-4.2-slice1-pwa-chat.md` (= `latest.md`).
 
 ## Done (sesión 2026-07-03, 4ª — Phase 4.1)
@@ -38,13 +40,12 @@ Handoff completo: `docs/sessions/2026-07-03-phase-4.2-slice1-pwa-chat.md` (= `la
   sin errores nuevos (2 ruff + 5 mypy preexistentes en archivos no tocados).
 
 ## Next (por orden)
-1. **ST-22 (Javier, 2 min):** abrir `http://100.100.149.17:8765/app/` en el
-   iPhone, `jarvis pair` en el Hub, emparejar y chatear.
-2. **4.2 slice 2 — voz en la PWA:** primero HTTPS (`tailscale serve`, decidir
-   si el gateway se re-bindea a 127.0.0.1); luego PTT (MediaRecorder →
-   `/v1/stt/transcribe`) + playback (`/v1/tts/synthesize`).
-3. **4.2 slice 3 — PWA shell:** manifest + service worker (icono home screen).
-4. Backlog: cancel de turno por WS, KI-36 (eco acústico), wake-word real
+1. **4.2 slice 2 — voz en la PWA:** primero HTTPS (`sudo tailscale serve`,
+   decidir si el gateway se re-bindea a 127.0.0.1 y Serve queda como única
+   exposición); luego PTT (MediaRecorder → `/v1/stt/transcribe` con token) +
+   playback (`/v1/tts/synthesize`) + botón en `Chat.tsx`.
+2. **4.2 slice 3 — PWA shell:** manifest + service worker (icono home screen).
+3. Backlog: cancel de turno por WS, KI-36 (eco acústico), wake-word real
    (cp312), fast-path familias nuevas, Phase 5.0 Router v2 (KI-28), borrar
    rama remota `hub-2026-07-03`, housekeeping sudo.
 
