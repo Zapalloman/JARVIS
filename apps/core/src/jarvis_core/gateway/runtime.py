@@ -87,6 +87,7 @@ async def build_runtime() -> GatewayRuntime | None:
         memory=memory,
         router=router,
         dispatcher=dispatcher,
+        timezone=settings.timezone,
         owner_email=settings.owner_email,
         prefetch_providers=settings.prefetch_providers,
         prefetch_timeout=settings.prefetch_timeout,
