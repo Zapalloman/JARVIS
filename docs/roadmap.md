@@ -493,7 +493,7 @@ you watch it work.
 
 ## Phase 4 — Ecosystem (multi-device)
 
-### 4.1 — Server mode + tunnel (M) ✅ core done (2026-07-03, pending live tailnet validation)
+### 4.1 — Server mode + tunnel (M) ✅ (done 2026-07-03, ST-21 validated live)
 Gateway hardened, Tailscale (default) configured, device pairing flow.
 
 **Shipped:**
@@ -516,10 +516,10 @@ Gateway hardened, Tailscale (default) configured, device pairing flow.
   already gives transport crypto + network-level device identity; keypair is
   Phase 6.3 hardening if the gateway ever leaves the tailnet.
 
-**Validated (hub, live):** pair → token → WS chat turn end-to-end
+**Validated (live, 2026-07-03):** hub e2e — pair → token → WS chat turn
 (`opencode-fast` replied in persona); replayed code 403; revoked token 401.
-**Pending (owner):** smoke test from the iPhone over the tailnet
-(`docs/setup/tailscale.md` §Smoke test).
+Tailnet (ST-21) — healthz from the owner's iPhone over Tailscale; gateway
+binds tailnet-only (localhost/LAN don't answer).
 
 ### 4.2 — Mobile PWA — functional (L)
 `apps/mobile-pwa/` Next.js, audio streaming, push-to-talk. Functional first: mic capture, response playback, session continuity with Hub. **Visual style stays minimal here** — the aesthetic "Jarvis movie-style" web view is a separate sub-phase below.

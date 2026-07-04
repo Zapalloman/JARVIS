@@ -8,9 +8,10 @@ Roadmap **Phase 4 — Ecosystem (multi-device)**. **Sesión 2026-07-03 (4ª) CER
 **4.1 Server mode + tunnel — core shipped y validado e2e en el hub.** Gateway
 con auth de dispositivos (pairing → token bearer hasheado), orchestrator dentro
 del server (WS `/v1/chat` streaming), confirmaciones human-in-the-loop por WS
-(fail-closed), docs de Tailscale. **Pendiente de Javier:** instalar Tailscale y
-smoke test desde el iPhone (`docs/setup/tailscale.md`). También quedó **cerrada
-2.8** en el roadmap (Fases A/B/C/D shipped o descartadas con datos).
+(fail-closed), docs de Tailscale. **ST-21 ✅:** Tailscale instalado en Hub +
+iPhone, healthz OK desde el teléfono vía tailnet; bind solo-tailnet verificado.
+**4.1 completa.** También quedó **cerrada 2.8** en el roadmap (Fases A/B/C/D
+shipped o descartadas con datos).
 Handoff completo: `docs/sessions/2026-07-03-phase-4.1-server-mode-pairing.md` (= `latest.md`).
 
 ## Done (sesión 2026-07-03, 4ª — Phase 4.1)
@@ -39,12 +40,12 @@ Handoff completo: `docs/sessions/2026-07-03-phase-4.1-server-mode-pairing.md` (=
   sin errores nuevos (2 ruff + 5 mypy preexistentes en archivos no tocados).
 
 ## Next (por orden)
-1. **Smoke test de Javier (gate de 4.1):** Tailscale en Hub + iPhone, bindear
-   `JARVIS_HOST` a la IP del tailnet, pairing y turno real desde el teléfono
-   (`docs/setup/tailscale.md` §Smoke test).
-2. **4.2 — Mobile PWA (L):** Next.js en `apps/mobile-pwa/`, push-to-talk,
+1. **4.2 — Mobile PWA (L):** Next.js en `apps/mobile-pwa/`, push-to-talk,
    audio streaming, continuidad de sesión. El gateway ya expone todo lo que
-   necesita (`/v1/chat` WS + STT/TTS + `?token=`).
+   necesita (`/v1/chat` WS + STT/TTS + `?token=`). Diseño primero (restricciones
+   de mic en iOS Safari).
+2. **systemd unit para `jarvis-core` (D8):** hoy el server se lanza a mano;
+   para 24/7 (y para que la PWA siempre tenga Hub) falta el user service.
 3. Backlog: KI-36 (eco acústico), wake-word real (cp312), fast-path familias
    nuevas, Phase 5.0 Router v2 (KI-28 frases naturales), borrar rama remota
    `hub-2026-07-03`, housekeeping sudo (`pacman -Sc`, `journalctl vacuum`).
