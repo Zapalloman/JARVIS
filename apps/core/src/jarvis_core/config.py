@@ -237,6 +237,29 @@ class Settings(BaseSettings):
     nvidia_nim_api_key: str | None = Field(default=None, validation_alias="NVIDIA_NIM_API_KEY")
     google_api_key: str | None = Field(default=None, validation_alias="GOOGLE_API_KEY")
 
+    # ── Gateway / pairing (Phase 4.1) ──────────────────────────────
+    gateway_orchestrator: bool = Field(
+        default=True,
+        validation_alias="JARVIS_GATEWAY_ORCHESTRATOR",
+        description=(
+            "Build the orchestrator inside the FastAPI server so remote nodes "
+            "can chat over WS /v1/chat. Set to 0 for an STT/TTS-only server."
+        ),
+    )
+    pairing_ttl_seconds: float = Field(
+        default=300.0,
+        validation_alias="JARVIS_PAIRING_TTL",
+        description="Lifetime of a `jarvis pair` code before it expires (seconds).",
+    )
+    gateway_confirm_timeout: float = Field(
+        default=120.0,
+        validation_alias="JARVIS_GATEWAY_CONFIRM_TIMEOUT",
+        description=(
+            "How long a remote turn waits for the device to answer a tool "
+            "confirmation before denying it (seconds). Sensitive tools fail closed."
+        ),
+    )
+
     # ── Prefetch (Fase D #1) ───────────────────────────────────────
     prefetch_providers: bool = Field(
         default=True,

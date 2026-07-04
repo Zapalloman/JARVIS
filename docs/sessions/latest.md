@@ -1,1 +1,1 @@
-2026-07-03-voice-fase-d-prefetch-smartturn-guard.md
+2026-07-03-phase-4.1-server-mode-pairing.md

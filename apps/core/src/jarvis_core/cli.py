@@ -436,6 +436,73 @@ def ingest(
     raise SystemExit(asyncio.run(_run()))
 
 
+@app.command()
+def pair() -> None:
+    """Genera un código de emparejamiento para un nuevo dispositivo (Phase 4.1).
+
+    El código es de un solo uso y expira (JARVIS_PAIRING_TTL, 5 min por defecto).
+    El dispositivo lo canjea en `POST /v1/pair` del Hub y recibe su token.
+    """
+    import time as _time
+
+    from jarvis_core.gateway.devices import PairingCodes, format_code
+
+    settings = get_settings()
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    codes = PairingCodes(
+        settings.data_dir / "pairing_code.json",
+        ttl_seconds=settings.pairing_ttl_seconds,
+    )
+    code, expires_at = codes.issue()
+    minutes = max(1, round((expires_at - _time.time()) / 60))
+    print(f"Código de emparejamiento: {format_code(code)}", file=sys.stderr)
+    print(f"Expira en ~{minutes} min (un solo uso).", file=sys.stderr)
+    print(
+        "\nEn el dispositivo nuevo:\n"
+        f"  curl -X POST http://<hub>:{settings.port}/v1/pair \\\n"
+        '       -H "Content-Type: application/json" \\\n'
+        f'       -d \'{{"code": "{code}", "name": "<nombre-del-dispositivo>"}}\'\n'
+        "\nGuarda el token de la respuesta — no se vuelve a mostrar.",
+        file=sys.stderr,
+    )
+
+
+devices_app = typer.Typer(add_completion=False, no_args_is_help=True)
+app.add_typer(devices_app, name="devices", help="Gestiona los dispositivos emparejados.")
+
+
+def _device_store() -> Any:
+    from jarvis_core.gateway.devices import DeviceStore
+
+    settings = get_settings()
+    return DeviceStore(settings.data_dir / "devices.json")
+
+
+@devices_app.command(name="list")
+def devices_list() -> None:
+    """Lista los dispositivos emparejados con el Hub."""
+    devices = _device_store().list_devices()
+    if not devices:
+        print("No hay dispositivos emparejados.", file=sys.stderr)
+        return
+    for d in devices:
+        caps = ",".join(d.capabilities) or "-"
+        last = d.last_seen or "nunca"
+        print(f"{d.device_id}  {d.name:<24} caps={caps:<20} visto={last}")
+
+
+@devices_app.command(name="revoke")
+def devices_revoke(
+    device_id: Annotated[str, typer.Argument(help="ID del dispositivo (ver `devices list`).")],
+) -> None:
+    """Revoca un dispositivo — su token deja de valer inmediatamente."""
+    if _device_store().revoke(device_id):
+        print(f"✓ Dispositivo {device_id} revocado.", file=sys.stderr)
+    else:
+        print(f"✗ No existe el dispositivo {device_id}.", file=sys.stderr)
+        raise typer.Exit(1)
+
+
 @app.command(name="google-auth")
 def google_auth() -> None:
     """Autorizar Google (Calendar/Gmail/Drive) — flujo OAuth de una sola vez.
@@ -471,6 +538,8 @@ def main() -> None:
         for ci in app.registered_commands
         if ci.callback is not None
     }
+    # Sub-typers (e.g. `jarvis devices …`) register as groups, not commands.
+    _subcmds |= {gi.name for gi in app.registered_groups if gi.name}
     if len(sys.argv) > 1 and sys.argv[1] not in _subcmds and sys.argv[1] not in {"--help", "-h"}:
         sys.argv.insert(1, "chat")
     app()

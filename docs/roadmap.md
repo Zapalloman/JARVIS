@@ -493,8 +493,33 @@ you watch it work.
 
 ## Phase 4 — Ecosystem (multi-device)
 
-### 4.1 — Server mode + tunnel (M)
+### 4.1 — Server mode + tunnel (M) ✅ core done (2026-07-03, pending live tailnet validation)
 Gateway hardened, Tailscale (default) configured, device pairing flow.
+
+**Shipped:**
+- **Server mode:** the FastAPI lifespan builds the full orchestrator stack
+  (same wiring as CLI/TUI — one Hub, one memory) so remote nodes chat over
+  **WS `/v1/chat`** (events: `session`/`token`/`done`/`confirm_request`/`error`).
+  Best-effort: missing key/config logs a warning and leaves `/v1/chat` off.
+- **Auth:** every endpoint except `/healthz` and `POST /v1/pair` requires a
+  paired device's bearer token (`Authorization` header, or `?token=` for
+  browser WebSockets). Tokens random, stored **hashed** in `data/devices.json`.
+- **Pairing:** `jarvis pair` issues a single-use 8-char code (TTL 5 min,
+  hashed on disk); the device redeems it at `POST /v1/pair` → token.
+  `jarvis devices list/revoke` manage the registry; revocation is immediate.
+- **Human-in-the-loop remoto:** sensitive-tool confirmations travel as
+  `confirm_request` events on the owning connection (ContextVar-scoped
+  confirmer); no channel / timeout / disconnect ⇒ **denied** (fail closed).
+- **Tailscale:** OS-level, no Jarvis code — `docs/setup/tailscale.md` covers
+  install, tailnet bind (`JARVIS_HOST`), pairing and the owner smoke test.
+- Decision: **bearer token, not keypair** (ADR 0007 said keypair) — Tailscale
+  already gives transport crypto + network-level device identity; keypair is
+  Phase 6.3 hardening if the gateway ever leaves the tailnet.
+
+**Validated (hub, live):** pair → token → WS chat turn end-to-end
+(`opencode-fast` replied in persona); replayed code 403; revoked token 401.
+**Pending (owner):** smoke test from the iPhone over the tailnet
+(`docs/setup/tailscale.md` §Smoke test).
 
 ### 4.2 — Mobile PWA — functional (L)
 `apps/mobile-pwa/` Next.js, audio streaming, push-to-talk. Functional first: mic capture, response playback, session continuity with Hub. **Visual style stays minimal here** — the aesthetic "Jarvis movie-style" web view is a separate sub-phase below.

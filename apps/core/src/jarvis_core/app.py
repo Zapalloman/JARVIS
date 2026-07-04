@@ -1,12 +1,50 @@
-"""FastAPI application factory."""
+"""FastAPI application factory (server mode — the Hub gateway, Phase 4.1).
+
+Every endpoint except ``/healthz`` and ``POST /v1/pair`` requires a paired
+device's bearer token (ADR 0007). The orchestrator is built in the lifespan
+(best-effort) so remote nodes can chat over ``WS /v1/chat``.
+"""
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+import contextlib
+import logging
+from collections.abc import AsyncIterator
+
+from fastapi import Depends, FastAPI
 
 from jarvis_core import __version__, health
+from jarvis_core.config import get_settings
+from jarvis_core.gateway.api import router as gateway_router
+from jarvis_core.gateway.auth import require_device
+from jarvis_core.gateway.devices import DeviceStore, PairingCodes
 from jarvis_core.stt.api import router as stt_router
 from jarvis_core.tts.api import router as tts_router
+
+log = logging.getLogger(__name__)
+
+
+@contextlib.asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    settings = get_settings()
+    app.state.device_store = DeviceStore(settings.data_dir / "devices.json")
+    app.state.pairing_codes = PairingCodes(
+        settings.data_dir / "pairing_code.json",
+        ttl_seconds=settings.pairing_ttl_seconds,
+    )
+    # Tests may pre-inject a fake orchestrator on app.state before startup.
+    runtime = None
+    if getattr(app.state, "orchestrator", None) is None:
+        from jarvis_core.gateway.runtime import build_runtime
+
+        try:
+            runtime = await build_runtime()
+        except Exception:
+            log.exception("gateway runtime build failed — /v1/chat disabled")
+        app.state.orchestrator = runtime.orchestrator if runtime else None
+    yield
+    if runtime is not None:
+        await runtime.aclose()
 
 
 def create_app() -> FastAPI:
@@ -15,10 +53,14 @@ def create_app() -> FastAPI:
         title="Jarvis Core",
         description="Orchestrator API for the Jarvis assistant.",
         version=__version__,
+        lifespan=_lifespan,
     )
     app.include_router(health.router)
-    app.include_router(stt_router)
-    app.include_router(tts_router)
+    app.include_router(gateway_router)
+    # STT/TTS carry voice audio — paired devices only. require_device works on
+    # HTTP and WS routes alike (HTTPConnection), so it covers /v1/stt/stream too.
+    app.include_router(stt_router, dependencies=[Depends(require_device)])
+    app.include_router(tts_router, dependencies=[Depends(require_device)])
     return app
 
 
