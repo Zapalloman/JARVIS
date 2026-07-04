@@ -72,26 +72,33 @@ async def build_runtime() -> GatewayRuntime | None:
         )
 
     memory, close_memory = await _build_memory(settings.master_key)
-    router = Router(
-        get_provider=registry.get,
-        classifier=classifier,
-        matrix=matrix,
-        strict_local_for_personal=settings.strict_local_for_personal,
-        audit_sink=make_memory_audit_sink(memory),
-        redactor=Redactor(),
-    )
-    # Confirmations route to whichever WS connection owns the turn; without a
-    # connection-scoped confirmer attached they fail closed (see confirm.py).
-    dispatcher = _build_dispatcher(contextual_confirmation_provider)
-    orchestrator = Orchestrator(
-        memory=memory,
-        router=router,
-        dispatcher=dispatcher,
-        timezone=settings.timezone,
-        owner_email=settings.owner_email,
-        prefetch_providers=settings.prefetch_providers,
-        prefetch_timeout=settings.prefetch_timeout,
-    )
+    try:
+        router = Router(
+            get_provider=registry.get,
+            classifier=classifier,
+            matrix=matrix,
+            strict_local_for_personal=settings.strict_local_for_personal,
+            audit_sink=make_memory_audit_sink(memory),
+            redactor=Redactor(),
+        )
+        # Confirmations route to whichever WS connection owns the turn; without a
+        # connection-scoped confirmer attached they fail closed (see confirm.py).
+        dispatcher = _build_dispatcher(contextual_confirmation_provider)
+        orchestrator = Orchestrator(
+            memory=memory,
+            router=router,
+            dispatcher=dispatcher,
+            timezone=settings.timezone,
+            owner_email=settings.owner_email,
+            prefetch_providers=settings.prefetch_providers,
+            prefetch_timeout=settings.prefetch_timeout,
+        )
+    except BaseException:
+        # Don't leak the DB engine / HTTP clients when a later step fails —
+        # the caller treats any exception as "no /v1/chat", server stays up.
+        await close_memory
+        await registry.aclose()
+        raise
     prewarm = asyncio.create_task(orchestrator.prewarm())
     log.info("gateway orchestrator ready (prewarm running in background)")
     return GatewayRuntime(

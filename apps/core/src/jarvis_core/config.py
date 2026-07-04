@@ -237,6 +237,15 @@ class Settings(BaseSettings):
     nvidia_nim_api_key: str | None = Field(default=None, validation_alias="NVIDIA_NIM_API_KEY")
     google_api_key: str | None = Field(default=None, validation_alias="GOOGLE_API_KEY")
 
+    timezone: str | None = Field(
+        default=None,
+        validation_alias="JARVIS_TIMEZONE",
+        description=(
+            "IANA timezone injected into the persona prompt (e.g. America/Santiago). "
+            "Used by server mode; the TUI/host read their own config."
+        ),
+    )
+
     # ── Gateway / pairing (Phase 4.1) ──────────────────────────────
     gateway_orchestrator: bool = Field(
         default=True,
