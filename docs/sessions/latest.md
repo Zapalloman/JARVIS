@@ -1,1 +1,1 @@
-2026-07-03-phase-4.2-slice1-pwa-chat.md
+2026-07-04-phase-4.2-slice3-pwa-shell.md

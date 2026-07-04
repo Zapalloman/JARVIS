@@ -521,7 +521,7 @@ Gateway hardened, Tailscale (default) configured, device pairing flow.
 Tailnet (ST-21) — healthz from the owner's iPhone over Tailscale; gateway
 binds tailnet-only (localhost/LAN don't answer).
 
-### 4.2 — Mobile PWA — functional (L) — IN PROGRESS (slice 1 ✅ 2026-07-03)
+### 4.2 — Mobile PWA — functional (L) — IN PROGRESS (slices 1 ✅ + 3 ✅; slice 2 blocked on Hub HTTPS)
 `apps/mobile-pwa/` Next.js, audio streaming, push-to-talk. Functional first: mic capture, response playback, session continuity with Hub. **Visual style stays minimal here** — the aesthetic "Jarvis movie-style" web view is a separate sub-phase below.
 
 Split into 3 slices (decided 2026-07-03):
@@ -536,8 +536,14 @@ Split into 3 slices (decided 2026-07-03):
   TTS playback (`/v1/tts/synthesize`). **Blocked on HTTPS**: iOS Safari
   requires a secure context for mic — plan is Tailscale Serve (valid
   `*.ts.net` cert, still tailnet-only, no cert management).
-- **Slice 3 — PWA shell:** manifest + service worker (home-screen icon),
-  polish.
+- **Slice 3 — PWA shell ✅ (2026-07-04, built on the notebook, offline shell
+  verified with a real browser on localhost):** `manifest.json` scoped to
+  `/app/`, icons (the TUI ◆ mark — SVG sources + committed PNGs, maskable +
+  apple-touch), `sw.js` app-shell caching (network-first HTML with offline
+  fallback, cache-first for content-hashed `_next/static`, `/v1/*` never
+  intercepted), registration in production builds only. **iOS caveat:** over
+  plain http on the tailnet the SW won't register (secure context required)
+  — icon + standalone open work today; offline arrives with slice 2's HTTPS.
 
 ### 4.3 — Raspberry Pi node (M)
 `apps/raspberry-node/` Python client, mic + speaker + LEDs, wake word local, all reasoning at Hub.
