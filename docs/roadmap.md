@@ -521,7 +521,7 @@ Gateway hardened, Tailscale (default) configured, device pairing flow.
 Tailnet (ST-21) — healthz from the owner's iPhone over Tailscale; gateway
 binds tailnet-only (localhost/LAN don't answer).
 
-### 4.2 — Mobile PWA — functional (L) — IN PROGRESS (slices 1 ✅ + 3 ✅; slice 2 code ✅, gated on ST-24 over Hub HTTPS)
+### 4.2 — Mobile PWA — functional (L) ✅ (all 3 slices; ST-23/ST-24 validated from the owner's iPhone over Tailscale-Serve HTTPS, 2026-07-04)
 `apps/mobile-pwa/` Next.js, audio streaming, push-to-talk. Functional first: mic capture, response playback, session continuity with Hub. **Visual style stays minimal here** — the aesthetic "Jarvis movie-style" web view is a separate sub-phase below.
 
 Split into 3 slices (decided 2026-07-03):
@@ -549,6 +549,17 @@ Split into 3 slices (decided 2026-07-03):
   intercepted), registration in production builds only. **iOS caveat:** over
   plain http on the tailnet the SW won't register (secure context required)
   — icon + standalone open work today; offline arrives with slice 2's HTTPS.
+
+### 4.2.1 — PWA voice polish (S/M) — NEXT
+Feedback from the owner's first real ST-24 session (see
+`docs/sessions/2026-07-04-phase-4.2-slice2-voice.md`, backlog section):
+pass the STT-detected language to TTS (voice parity with the host),
+sentence-level streaming TTS with a playback queue, thinking/tool-activity
+indicator (new `tool_call` WS event), mic-permission onboarding (iOS
+re-prompts standalone PWAs every launch — WebKit limitation), and the
+keyring-unlock script for BrowserOS (`scripts/setup-keyring-unlock.sh`,
+owner runs it with sudo). The "can't open X in the browser" complaint is
+KI-28 (modality detection), tracked separately.
 
 ### 4.3 — Raspberry Pi node (M)
 `apps/raspberry-node/` Python client, mic + speaker + LEDs, wake word local, all reasoning at Hub.
