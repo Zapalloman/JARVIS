@@ -9,6 +9,15 @@ import {
   setSessionId,
   type ServerEvent,
 } from "@/lib/gateway";
+import {
+  playWav,
+  primeAudio,
+  recorderMimeType,
+  stopPlayback,
+  synthesize,
+  transcribe,
+  VoiceAuthError,
+} from "@/lib/voice";
 
 interface Message {
   role: "user" | "assistant" | "system";
@@ -23,6 +32,7 @@ interface ConfirmRequest {
 }
 
 type Status = "connecting" | "online" | "offline";
+type VoiceState = "idle" | "recording" | "transcribing";
 
 export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -30,15 +40,25 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
   const [status, setStatus] = useState<Status>("connecting");
   const [streaming, setStreaming] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
+  const [voiceState, setVoiceState] = useState<VoiceState>("idle");
   const wsRef = useRef<WebSocket | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const retryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const pressedRef = useRef(false);
+  const recStartRef = useRef(0);
+  // Voice turns speak the reply back (text turns stay silent), so the
+  // streamed assistant text is accumulated per turn for TTS.
+  const voiceTurnRef = useRef(false);
+  const replyBufRef = useRef("");
 
   const append = useCallback((msg: Message) => {
     setMessages((prev) => [...prev, msg]);
   }, []);
 
   const appendChunk = useCallback((chunk: string) => {
+    replyBufRef.current += chunk;
     setMessages((prev) => {
       const last = prev[prev.length - 1];
       if (last?.role === "assistant") {
@@ -47,6 +67,20 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
       return [...prev, { role: "assistant", text: chunk }];
     });
   }, []);
+
+  const speakReply = useCallback(
+    async (text: string) => {
+      const token = getToken();
+      if (!token) return;
+      try {
+        await playWav(await synthesize(text, token));
+      } catch (err) {
+        if (err instanceof VoiceAuthError) return; // the WS close path handles unpairing
+        append({ role: "system", text: "⚠ Sin voz: fallo al sintetizar la respuesta." });
+      }
+    },
+    [append],
+  );
 
   const connect = useCallback(() => {
     const token = getToken();
@@ -74,16 +108,25 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
         case "token":
           appendChunk(event.text);
           break;
-        case "done":
+        case "done": {
           setStreaming(false);
           setConfirm(null);
+          const reply = replyBufRef.current;
+          replyBufRef.current = "";
+          if (voiceTurnRef.current) {
+            voiceTurnRef.current = false;
+            if (reply) void speakReply(reply);
+          }
           break;
+        }
         case "confirm_request":
           setConfirm(event);
           break;
         case "error":
           setStreaming(false);
           setConfirm(null);
+          voiceTurnRef.current = false;
+          replyBufRef.current = "";
           append({ role: "system", text: `⚠ ${event.message}` });
           break;
       }
@@ -102,7 +145,7 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
       setStatus("offline");
       retryRef.current = setTimeout(connect, 3000);
     };
-  }, [append, appendChunk, onUnpaired]);
+  }, [append, appendChunk, onUnpaired, speakReply]);
 
   useEffect(() => {
     connect();
@@ -116,15 +159,119 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, confirm]);
 
+  const sendText = useCallback(
+    (text: string, viaVoice = false): boolean => {
+      const ws = wsRef.current;
+      if (!text || !ws || ws.readyState !== WebSocket.OPEN) return false;
+      append({ role: "user", text });
+      replyBufRef.current = "";
+      voiceTurnRef.current = viaVoice;
+      setStreaming(true);
+      ws.send(JSON.stringify({ type: "chat", text, session_id: getSessionId() }));
+      return true;
+    },
+    [append],
+  );
+
   function send() {
     const text = input.trim();
-    const ws = wsRef.current;
-    if (!text || streaming || !ws || ws.readyState !== WebSocket.OPEN) return;
-    append({ role: "user", text });
-    setInput("");
-    setStreaming(true);
-    ws.send(JSON.stringify({ type: "chat", text, session_id: getSessionId() }));
+    if (!text || streaming) return;
+    if (sendText(text)) setInput("");
   }
+
+  // ── push-to-talk (hold to record, release to send) ──────────────────────
+
+  const finishPtt = useCallback(
+    async (mime: string) => {
+      const blob = new Blob(chunksRef.current, { type: mime || "audio/webm" });
+      chunksRef.current = [];
+      recorderRef.current = null;
+      const heldMs = Date.now() - recStartRef.current;
+      // Accidental taps: too short to contain speech — drop silently.
+      if (heldMs < 300 || blob.size < 1_000) {
+        setVoiceState("idle");
+        return;
+      }
+      setVoiceState("transcribing");
+      const token = getToken();
+      if (!token) {
+        onUnpaired();
+        return;
+      }
+      try {
+        const text = await transcribe(blob, token);
+        if (text) {
+          sendText(text, true);
+        } else {
+          append({ role: "system", text: "No le he entendido, señor." });
+        }
+      } catch (err) {
+        if (err instanceof VoiceAuthError) {
+          clearToken();
+          onUnpaired();
+          return;
+        }
+        append({
+          role: "system",
+          text: `⚠ ${err instanceof Error ? err.message : "Fallo de transcripción."}`,
+        });
+      } finally {
+        setVoiceState("idle");
+      }
+    },
+    [append, onUnpaired, sendText],
+  );
+
+  const startPtt = useCallback(async () => {
+    if (status !== "online" || streaming || voiceState !== "idle") return;
+    pressedRef.current = true;
+    // Unlock the shared audio element inside the gesture (iOS requirement)
+    // and cut any reply still playing.
+    primeAudio();
+    stopPlayback();
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      pressedRef.current = false;
+      append({
+        role: "system",
+        text: "⚠ Micrófono no disponible (¿permiso denegado o conexión sin HTTPS?).",
+      });
+      return;
+    }
+    if (!pressedRef.current) {
+      // Released before the mic opened — nothing to record.
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    const mime = recorderMimeType();
+    const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    chunksRef.current = [];
+    rec.ondataavailable = (e) => {
+      if (e.data.size > 0) chunksRef.current.push(e.data);
+    };
+    rec.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      void finishPtt(rec.mimeType);
+    };
+    recorderRef.current = rec;
+    recStartRef.current = Date.now();
+    rec.start();
+    setVoiceState("recording");
+  }, [status, streaming, voiceState, append, finishPtt]);
+
+  const stopPtt = useCallback(() => {
+    pressedRef.current = false;
+    const rec = recorderRef.current;
+    if (rec && rec.state === "recording") rec.stop();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+    };
+  }, []);
 
   function answerConfirm(approved: boolean) {
     if (!confirm) return;
@@ -180,12 +327,30 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
       )}
 
       <footer style={styles.footer}>
+        <button
+          style={{
+            ...styles.pttBtn,
+            ...(voiceState === "recording" ? styles.pttRecording : {}),
+          }}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            void startPtt();
+          }}
+          onPointerUp={stopPtt}
+          onPointerCancel={stopPtt}
+          onPointerLeave={stopPtt}
+          onContextMenu={(e) => e.preventDefault()}
+          disabled={status !== "online" || streaming || voiceState === "transcribing"}
+          aria-label="Mantén pulsado para hablar"
+        >
+          {voiceState === "transcribing" ? "…" : "🎙"}
+        </button>
         <input
           style={styles.input}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && send()}
-          placeholder={status === "online" ? "Escribe a Jarvis…" : "Sin conexión con el Hub"}
+          placeholder={voicePlaceholder(voiceState, status)}
           disabled={status !== "online"}
         />
         <button
@@ -206,6 +371,13 @@ function statusColor(s: Status): string {
 
 function statusLabel(s: Status): string {
   return s === "online" ? "en línea" : s === "connecting" ? "conectando…" : "reconectando…";
+}
+
+function voicePlaceholder(v: VoiceState, s: Status): string {
+  if (s !== "online") return "Sin conexión con el Hub";
+  if (v === "recording") return "Escuchando…";
+  if (v === "transcribing") return "Transcribiendo…";
+  return "Escribe a Jarvis…";
 }
 
 function bubbleStyle(role: Message["role"]): React.CSSProperties {
@@ -308,5 +480,20 @@ const styles: Record<string, React.CSSProperties> = {
     background: "var(--accent)",
     color: "#04121f",
     fontWeight: 700,
+  },
+  pttBtn: {
+    padding: "0.8rem 1rem",
+    borderRadius: 12,
+    border: "1px solid var(--border)",
+    background: "var(--bg)",
+    color: "var(--text)",
+    touchAction: "none",
+    userSelect: "none",
+    WebkitUserSelect: "none",
+  },
+  pttRecording: {
+    background: "var(--danger)",
+    borderColor: "var(--danger)",
+    color: "#fff",
   },
 };

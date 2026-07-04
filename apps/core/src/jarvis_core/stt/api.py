@@ -10,28 +10,22 @@ from fastapi import APIRouter, Form, HTTPException, UploadFile, WebSocket
 from fastapi import File as FastAPIFile
 from starlette.websockets import WebSocketDisconnect
 
-from jarvis_core.config import get_settings
-
-from .base import Transcription, TranscriptionSegment
-from .whisper import WhisperSTTEngine
+from .audio import TranscodeError, ensure_wav
+from .base import STTEngine, Transcription, TranscriptionSegment
+from .factory import make_stt_engine
 
 log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/v1/stt", tags=["stt"])
 
-# Module-level singleton — model is lazy-loaded on first request.
-_engine: WhisperSTTEngine | None = None
+# Module-level singleton — engine/model is lazy-built on first request.
+_engine: STTEngine | None = None
 
 
-def get_stt_engine() -> WhisperSTTEngine:
+def get_stt_engine() -> STTEngine:
     global _engine
     if _engine is None:
-        cfg = get_settings()
-        _engine = WhisperSTTEngine(
-            model_size=cfg.stt_model_size,
-            device=cfg.stt_device,
-            compute_type=cfg.stt_compute_type,
-        )
+        _engine = make_stt_engine()
     return _engine
 
 
@@ -47,6 +41,10 @@ async def transcribe(
     audio_bytes = await audio.read()
     if not audio_bytes:
         raise HTTPException(status_code=400, detail="Empty audio file.")
+    try:
+        audio_bytes = await ensure_wav(audio_bytes)
+    except TranscodeError as exc:
+        raise HTTPException(status_code=400, detail=f"Could not decode audio: {exc}") from exc
     engine = get_stt_engine()
     return await engine.transcribe(audio_bytes, language=language)
 

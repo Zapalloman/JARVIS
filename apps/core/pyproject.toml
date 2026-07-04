@@ -54,6 +54,17 @@ audio = [
     # runtime dep of the wheel (ships libonnxruntime.so) — import fails without it.
     "sherpa-onnx-core>=1.10",
 ]
+# Server-mode voice (gateway /v1/stt + /v1/tts, Phase 4.2 slice 2): the
+# audio extra minus openwakeword/speechbrain — tflite-runtime is broken on
+# cp312, and wake word / speaker ID run client-side, not on the gateway.
+voice = [
+    "faster-whisper>=1.0",
+    "groq>=0.9",
+    "kokoro-onnx>=0.4",
+    "piper-tts>=1.4",
+    "sherpa-onnx>=1.10",
+    "sherpa-onnx-core>=1.10",
+]
 google = [
     "google-api-python-client>=2.100",
     "google-auth>=2.30",

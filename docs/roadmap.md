@@ -521,7 +521,7 @@ Gateway hardened, Tailscale (default) configured, device pairing flow.
 Tailnet (ST-21) — healthz from the owner's iPhone over Tailscale; gateway
 binds tailnet-only (localhost/LAN don't answer).
 
-### 4.2 — Mobile PWA — functional (L) — IN PROGRESS (slices 1 ✅ + 3 ✅; slice 2 blocked on Hub HTTPS)
+### 4.2 — Mobile PWA — functional (L) — IN PROGRESS (slices 1 ✅ + 3 ✅; slice 2 code ✅, gated on ST-24 over Hub HTTPS)
 `apps/mobile-pwa/` Next.js, audio streaming, push-to-talk. Functional first: mic capture, response playback, session continuity with Hub. **Visual style stays minimal here** — the aesthetic "Jarvis movie-style" web view is a separate sub-phase below.
 
 Split into 3 slices (decided 2026-07-03):
@@ -532,10 +532,15 @@ Split into 3 slices (decided 2026-07-03):
   localStorage), chat over `WS /v1/chat?token=` (streaming bubbles,
   `confirm_request` approve/deny UI, session continuity via stored
   session_id, auto-reconnect; close 1008 ⇒ back to pairing).
-- **Slice 2 — voice:** push-to-talk (MediaRecorder → `/v1/stt/transcribe`),
-  TTS playback (`/v1/tts/synthesize`). **Blocked on HTTPS**: iOS Safari
-  requires a secure context for mic — plan is Tailscale Serve (valid
-  `*.ts.net` cert, still tailnet-only, no cert management).
+- **Slice 2 — voice (code ✅ 2026-07-04, validated e2e with a real browser
+  against the production gateway):** hold-to-talk PTT (MediaRecorder →
+  `/v1/stt/transcribe`, mp4/webm transcoded to WAV via ffmpeg), spoken
+  replies on voice turns only (`/v1/tts/synthesize` + iOS-safe playback).
+  Shared config-driven engine factories (Parakeet→Groq→Whisper,
+  Kokoro→Piper→EdgeTTS) replace the hardcoded whisper/piper endpoints; new
+  `voice` extra installs them for server mode. **Gate: ST-24** — mic needs
+  a secure context on iOS, so Tailscale Serve HTTPS first (valid `*.ts.net`
+  cert, still tailnet-only, no cert management).
 - **Slice 3 — PWA shell ✅ (2026-07-04, built on the notebook, offline shell
   verified with a real browser on localhost):** `manifest.json` scoped to
   `/app/`, icons (the TUI ◆ mark — SVG sources + committed PNGs, maskable +
