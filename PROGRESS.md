@@ -32,13 +32,16 @@ ambos sentidos), PTT redondo grande centrado (fuera del gesto iOS).
 KI-40/KI-41 registrados; 4.2.3 (screenshots browser→PWA) en roadmap.
 
 ## Next (por orden)
-1. **Javier: keyring** — `sudo bash scripts/setup-keyring-unlock.sh`
-   (causa raíz de "abre mi email" fallando: BrowserOS zombi + MCP 9000
-   muerto por el prompt del keyring al auto-lanzar).
-2. **Re-test desde el iPhone**: voz EN/ES con y sin pin, PTT nuevo,
+1. **Re-test desde el iPhone**: voz EN/ES con y sin pin, PTT nuevo,
    multi-oración, indicador de tools, prompt de mic al abrir.
-3. Decidir siguiente fase: **4.3 Raspberry** vs **5.0 Router v2** (KI-28)
+   (~~Keyring~~ ✅ 2026-07-05: Javier corrió el script y "abre mi email"
+   funcionó desde el móvil — 15-20s el primer turno (~10s = cold start
+   de BrowserOS con APPIMAGE_EXTRACT_AND_RUN), follow-up casi instantáneo.)
+2. Decidir siguiente fase: **4.3 Raspberry** vs **5.0 Router v2** (KI-28)
    vs **4.2.3 screenshots**.
+3. Mejora candidata (no decidida): cold start de BrowserOS — pre-extraer
+   el AppImage una vez y lanzar el binario extraído, y/o prewarm opcional
+   al arrancar el servicio.
 4. Backlog: cancel de turno por WS, KI-36 (eco), KI-41 (bind al boot),
    wake-word cp312, borrar rama remota `hub-2026-07-03`.
 
