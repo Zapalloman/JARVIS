@@ -39,10 +39,16 @@ KI-40/KI-41 registrados; 4.2.3 (screenshots browser→PWA) en roadmap.
    de BrowserOS con APPIMAGE_EXTRACT_AND_RUN), follow-up casi instantáneo.)
 2. Decidir siguiente fase: **5.0 Router v2** (KI-28) vs **4.2.3
    screenshots**. (4.3 Raspberry → FUTURE, Javier no tiene hardware.)
-3. Pendientes chicos: **4.2.4 icono del mic** (SVG minimalista/tech en vez
+3. **Smoke test + alcance de las tools de OS (3a) — nunca probadas live**
+   (detectado por Javier 2026-07-05): `file_read`, `file_write`,
+   `app_launch` (+ `code_run`). Sesión corta: discutir alcance primero
+   (rutas permitidas, apps lanzables, gates de confirmación) y luego
+   probarlas por voz/PWA según el protocolo de testing (Claude automatiza,
+   Javier hace las reales supervisado).
+4. Pendientes chicos: **4.2.4 icono del mic** (SVG minimalista/tech en vez
    del emoji 🎙, detalle en roadmap); cold start de BrowserOS (pre-extraer
    AppImage / prewarm al arrancar el servicio).
-4. Backlog: cancel de turno por WS, KI-36 (eco), KI-41 (bind al boot),
+5. Backlog: cancel de turno por WS, KI-36 (eco), KI-41 (bind al boot),
    wake-word cp312, borrar rama remota `hub-2026-07-03`.
 
 ## Artifacts & paths
