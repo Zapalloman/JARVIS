@@ -585,8 +585,17 @@ action turns → new WS event (`attachment`?) with an authenticated media URL
 → image bubble in `Chat.tsx`. Needs care with size/PII (D4) and turn
 latency (send async after `done`).
 
-### 4.3 — Raspberry Pi node (M)
+### 4.2.4 — PWA mic icon redesign (S) — NOT STARTED
+Owner feedback (2026-07-05): the 🎙 emoji on the PTT button reads generic.
+Replace with an inline SVG mark — minimalist/tech, movie-Jarvis aesthetic,
+consistent with the ◆ brand mark and the neural-orb identity (see
+`project_ui_direction`): thin strokes, accent color `var(--accent)`, subtle
+glow/pulse while recording (reuse the existing recording state), no emoji
+fonts. Same asset should later serve the TUI/web orb family.
+
+### 4.3 — Raspberry Pi node (M) — FUTURE (deferred 2026-07-05: no hardware)
 `apps/raspberry-node/` Python client, mic + speaker + LEDs, wake word local, all reasoning at Hub.
+Owner has no Raspberry Pi yet — parked until the hardware exists; do not schedule.
 
 ### 4.4 — USB-extender (L)
 `apps/usb-extender/` Tauri app, portable. Capability-aware: forwards I/O by default, host PC tools opt-in per session.
