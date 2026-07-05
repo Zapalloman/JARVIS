@@ -599,6 +599,14 @@ Owner has no Raspberry Pi yet — parked until the hardware exists; do not sched
 
 ### 4.4 — USB-extender (L)
 `apps/usb-extender/` Tauri app, portable. Capability-aware: forwards I/O by default, host PC tools opt-in per session.
+Detail (owner's original idea, confirmed 2026-07-05): the stick carries the
+client; all reasoning stays at the Hub. **Host-PC OS tools** (file_read/
+file_write/app_launch/shell on *that* foreign PC) execute via a local
+agent bundled in the Tauri app, exposed to the Hub as namespaced tools
+(`host_*`), disabled by default and enabled per session with an explicit
+on-device consent prompt. Security frame: the host PC is untrusted (D11)
+— per-session scope, no persistence on the host, everything logged at the
+Hub, and the Hub's confirm gates apply on top.
 
 ### 4.5 — "Jarvis-style" aesthetic web view (S/M, optional)
 A standalone web view (no chat input by default) whose only job is to *look* like the Jarvis from the films: animated AI orb / arc-reactor visual, audio-reactive, ambient. Useful as a wall display, a second-monitor companion, a demo. **Not** the primary UX and not a replacement for the TUI or PWA. Can slide to Phase 7 if scope is tight.
@@ -732,6 +740,21 @@ Targeted prompt-injection attempts across every input channel (email, web, file,
 Watchdog timeouts in systemd, graceful degradation when cloud is unreachable, log rotation, OOM strategy.
 
 **Phase 6 exit:** the system can survive a week unattended.
+
+### 6.5 — Multi-OS support & distribution (L) — FUTURE (owner goal 2026-07-05: anyone can run Jarvis on Windows/Linux/macOS)
+Today everything is built and validated on the owner's Arch box only. The
+architecture is already portable at its core (Python hub D1, PWA/Tauri
+clients, Tailscale on all three OSes, ONNX voice engines); what's
+Linux/Arch-bound is the integration layer. Deliverables:
+- **OS adapter layer**: service/autostart (systemd → launchd / Windows
+  service), secret storage (gnome-keyring → Keychain / Credential
+  Manager), browser launch (AppImage path → per-OS BrowserOS installs),
+  audio device discovery; bash scripts → cross-platform (Python or `just`).
+- **Packaging/installer**: one-command install of the hub (uv-based
+  bootstrap or container), signed client builds via Tauri.
+- **CI matrix** (linux/macos/windows) so portability regressions surface.
+- **Per-OS setup docs** replacing the Arch-specific ones.
+Fits after hardening: same MIT/open-source vision as D10.
 
 ---
 
