@@ -3,7 +3,8 @@
 WS /v1/chat protocol (JSON messages):
 
   client → server
-    {"type": "chat", "text": "...", "session_id": "..."|null}
+    {"type": "chat", "text": "...", "session_id": "..."|null,
+     "language": "es"|"en"|null}   # owner-pinned reply language (4.2.2)
     {"type": "confirm_response", "id": "...", "approved": true|false}
 
   server → client
@@ -122,6 +123,7 @@ async def chat_ws(
             if not text:
                 await _send_error(websocket, "bad_message", "Empty 'text'.")
                 continue
+            language = msg.get("language")
             session_id = await _handle_turn(
                 websocket,
                 orch,
@@ -129,6 +131,7 @@ async def chat_ws(
                 session_id=msg.get("session_id") or session_id,
                 consent_granted=consent_granted,
                 confirm_timeout=settings.gateway_confirm_timeout,
+                reply_language=language if language in ("es", "en") else None,
             )
     except WebSocketDisconnect:
         log.info("chat WS closed: device %s", device.device_id)
@@ -163,6 +166,7 @@ async def _handle_turn(
     session_id: str | None,
     consent_granted: bool,
     confirm_timeout: float,
+    reply_language: str | None = None,
 ) -> str | None:
     """Run one turn, streaming tokens (and confirm requests) to the client.
 
@@ -217,6 +221,7 @@ async def _handle_turn(
             text,
             session_id=session_id,
             consent_granted=consent_granted,
+            reply_language=reply_language,
         )
         await websocket.send_json({"type": "session", "session_id": handle.session_id})
         async for chunk in handle:

@@ -1251,3 +1251,44 @@ async def test_prewarm_does_not_crash_when_prefetch_fails(
     await orch.prewarm()  # must not raise despite every health() failing
 
     assert orch._browser_intent_detector is None
+
+
+# ── 4.2.2: owner-pinned reply language beats the query-language heuristics ────
+
+
+class TestPinnedReplyLanguage:
+    def test_action_ack_pin_beats_query_language(self) -> None:
+        from jarvis_core.orchestrator import _action_ack
+
+        assert _action_ack("check the mail", "es") == "Enseguida, señor."
+        assert _action_ack("crea un evento hoy", "en") == "Right away, sir."
+
+    def test_lookup_ack_pin_beats_query_language(self) -> None:
+        from jarvis_core.orchestrator import _lookup_ack
+
+        assert _lookup_ack("what time is it?", "es") == "Déjame verificarlo, señor."
+        assert _lookup_ack("¿qué hora es?", "en") == "Let me check, sir."
+
+    def test_realtime_injection_pin_language_rule(self) -> None:
+        from jarvis_core.llm.base import ChatMessage
+        from jarvis_core.orchestrator import _inject_realtime_data
+
+        msgs = [ChatMessage(role="user", content="what's the bitcoin price?")]
+        pinned = _inject_realtime_data(msgs, "BTC = 100", "es")[-1].content
+        assert "en ESPAÑOL" in pinned
+        default = _inject_realtime_data(msgs, "BTC = 100")[-1].content
+        assert "MISMO idioma" in default
+
+    def test_persona_time_rule_follows_pin(self) -> None:
+        from datetime import UTC, datetime
+
+        from jarvis_core.persona import PersonaContext, assemble_system_prompt
+
+        ctx = PersonaContext(
+            now_utc=datetime(2026, 7, 5, 12, 0, tzinfo=UTC),
+            timezone="America/Santiago",
+            reply_language="en",
+        )
+        prompt = assemble_system_prompt(ctx)
+        assert "siempre en inglés" in prompt
+        assert "en el idioma en que él pregunte" not in prompt

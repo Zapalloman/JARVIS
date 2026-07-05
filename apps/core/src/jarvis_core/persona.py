@@ -182,6 +182,24 @@ class PersonaContext:
     # the assembler appends SUPERVISED_BROWSER_DIRECTIVE so the model operates
     # the browser instead of the API tools (KI-26).
     modality_hint: str | None = None
+    # Owner-pinned reply language ("es"/"en", Phase 4.2.2). None = the model
+    # mirrors the owner's language as usual.
+    reply_language: str | None = None
+
+
+# Written in the target language on purpose: an instruction *in* the pinned
+# language is harder for a literal model to drift away from (same reasoning
+# as the bilingual date in _format_current_context, KI-39).
+REPLY_LANGUAGE_DIRECTIVES = {
+    "es": """\
+Idioma de respuesta:
+- El señor fijó el idioma en ESPAÑOL. Responde siempre en español, aunque \
+él escriba o hable en otro idioma.""",
+    "en": """\
+Reply language:
+- The owner pinned the language to ENGLISH. Always reply in English, even \
+if he writes or speaks in another language.""",
+}
 
 
 CHAT_ONLY_GUIDANCE = """\
@@ -216,7 +234,13 @@ def assemble_system_prompt(ctx: PersonaContext) -> str:
     sections = [CORE_PERSONA, OPERATING_PRINCIPLES, tool_section]
     if ctx.modality_hint == "supervised_browser":
         sections.append(SUPERVISED_BROWSER_DIRECTIVE)
-    sections += [_format_current_context(ctx), SAFETY_FRAME]
+    sections.append(_format_current_context(ctx))
+    # After the current context on purpose: the context carries its own
+    # "answer in the language he asks in" time rule, and a literal model
+    # follows whichever instruction it read last.
+    if ctx.reply_language in REPLY_LANGUAGE_DIRECTIVES:
+        sections.append(REPLY_LANGUAGE_DIRECTIVES[ctx.reply_language])
+    sections.append(SAFETY_FRAME)
     return "\n\n".join(sections)
 
 
@@ -233,9 +257,15 @@ def _format_current_context(ctx: PersonaContext) -> str:
             # Spanish-only date drags an English turn into Spanish (KI-39).
             date_h = f"{_human_date_es(local)} / {_human_date_en(local)}"
             lines.append(f"- Hora actual del señor: {human} ({ctx.timezone}, {date_h})")
+            if ctx.reply_language == "es":
+                time_lang = "siempre en español (idioma fijado por el señor)"
+            elif ctx.reply_language == "en":
+                time_lang = "siempre en inglés (idioma fijado por el señor)"
+            else:
+                time_lang = "en el idioma en que él pregunte"
             lines.append(
                 "  Cuando el señor te pregunte la hora o la fecha, dale solo esta, "
-                "en el idioma en que él pregunte — no menciones UTC salvo que él lo pida."
+                f"{time_lang} — no menciones UTC salvo que él lo pida."
             )
             lines.append(f"- Referencia técnica (UTC): {utc_iso}")
         except Exception:

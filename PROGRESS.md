@@ -25,14 +25,22 @@ Handoff completo: `docs/sessions/2026-07-05-phase-4.2.1-voice-polish.md` (= `lat
 - Tests: core **824 passed** (+14) · ruff/mypy verdes · `tsc` + `next
   build` limpios. Servicio `jarvis-core` redeployado y validado live.
 
+**4.2.2 shipped misma sesión** (feedback en vivo): pill Auto/ES/EN que
+fija STT + voz + idioma de respuesta (le gana a todos los espejos de
+idioma: regla de hora KI-39, acks, inyección realtime — validado e2e en
+ambos sentidos), PTT redondo grande centrado (fuera del gesto iOS).
+KI-40/KI-41 registrados; 4.2.3 (screenshots browser→PWA) en roadmap.
+
 ## Next (por orden)
-1. **Re-test 4.2.1 desde el iPhone** (Javier, bajo supervisión): voz
-   EN/ES, respuesta multi-oración, turno con tools, prompt de mic al abrir.
-2. **Keyring**: Javier corre `sudo bash scripts/setup-keyring-unlock.sh`.
-3. Decidir siguiente fase: **4.3 Raspberry node** vs **5.0 Router v2**
-   (KI-28 = dolor #1).
-4. Backlog: cancel de turno por WS, KI-36 (eco), wake-word cp312, borrar
-   rama remota `hub-2026-07-03`.
+1. **Javier: keyring** — `sudo bash scripts/setup-keyring-unlock.sh`
+   (causa raíz de "abre mi email" fallando: BrowserOS zombi + MCP 9000
+   muerto por el prompt del keyring al auto-lanzar).
+2. **Re-test desde el iPhone**: voz EN/ES con y sin pin, PTT nuevo,
+   multi-oración, indicador de tools, prompt de mic al abrir.
+3. Decidir siguiente fase: **4.3 Raspberry** vs **5.0 Router v2** (KI-28)
+   vs **4.2.3 screenshots**.
+4. Backlog: cancel de turno por WS, KI-36 (eco), KI-41 (bind al boot),
+   wake-word cp312, borrar rama remota `hub-2026-07-03`.
 
 ## Artifacts & paths
 | Archivo | Contenido |
@@ -53,4 +61,4 @@ cd /home/javier/coding/jarvis && cat docs/sessions/latest.md   # handoff complet
 ```
 
 ---
-Last updated: 2026-07-05 14:36 (cierre 7ª sesión: 4.2.1 voice polish shipped + validado e2e).
+Last updated: 2026-07-05 15:35 (4.2.1 + 4.2.2 shipped y validados e2e; pendientes de Javier: keyring + re-test iPhone).

@@ -138,8 +138,10 @@ class _FakeOrchestrator:
     def __init__(self, chunks: list[str] | None = None) -> None:
         self.chunks = chunks or ["Hola ", "señor."]
         self.persisted = False
+        self.begin_kwargs: dict[str, Any] = {}
 
     async def begin_stream(self, text: str, **kwargs: Any) -> _FakeHandle:
+        self.begin_kwargs = kwargs
         return _FakeHandle(self.chunks)
 
     async def persist_stream(self, handle: _FakeHandle) -> None:
@@ -256,6 +258,30 @@ def test_chat_ws_confirm_denied(gateway_env: Path) -> None:
             ws.send_json({"type": "confirm_response", "id": req["id"], "approved": False})
             assert ws.receive_json() == {"type": "token", "text": "denegado"}
     assert fake.approved is False
+
+
+def test_chat_ws_forwards_pinned_language(
+    chat_client: tuple[TestClient, str, _FakeOrchestrator],
+) -> None:
+    client, token, fake = chat_client
+    with client.websocket_connect(f"/v1/chat?token={token}") as ws:
+        ws.send_json({"type": "chat", "text": "hello", "language": "en"})
+        assert ws.receive_json()["type"] == "session"
+        while ws.receive_json()["type"] != "done":
+            pass
+    assert fake.begin_kwargs["reply_language"] == "en"
+
+
+def test_chat_ws_rejects_unknown_language_value(
+    chat_client: tuple[TestClient, str, _FakeOrchestrator],
+) -> None:
+    client, token, fake = chat_client
+    with client.websocket_connect(f"/v1/chat?token={token}") as ws:
+        ws.send_json({"type": "chat", "text": "bonjour", "language": "fr"})
+        assert ws.receive_json()["type"] == "session"
+        while ws.receive_json()["type"] != "done":
+            pass
+    assert fake.begin_kwargs["reply_language"] is None
 
 
 class _ToolCallingOrchestrator(_FakeOrchestrator):

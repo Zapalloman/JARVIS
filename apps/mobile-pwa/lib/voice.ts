@@ -164,10 +164,15 @@ export interface TranscribeResult {
   language: string | null;
 }
 
-export async function transcribe(blob: Blob, token: string): Promise<TranscribeResult> {
+export async function transcribe(
+  blob: Blob,
+  token: string,
+  language?: string,
+): Promise<TranscribeResult> {
   const form = new FormData();
   const ext = blob.type.includes("mp4") ? "mp4" : "webm";
   form.append("audio", blob, `clip.${ext}`);
+  if (language) form.append("language", language);
   const resp = await fetch("/v1/stt/transcribe", {
     method: "POST",
     headers: { Authorization: `Bearer ${token}` },

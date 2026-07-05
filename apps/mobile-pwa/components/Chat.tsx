@@ -4,9 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   chatWsUrl,
   clearToken,
+  getLangPref,
   getSessionId,
   getToken,
+  setLangPref,
   setSessionId,
+  type LangPref,
   type ServerEvent,
 } from "@/lib/gateway";
 import {
@@ -44,6 +47,9 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
   // "Pensando…" / "Ejecutando <tool>…" while the model works silently.
   const [activity, setActivity] = useState<string | null>(null);
+  // Owner-pinned language (4.2.2): auto = detect; es/en pins STT + TTS + reply.
+  const [lang, setLang] = useState<LangPref>("auto");
+  const langRef = useRef<LangPref>("auto");
   const wsRef = useRef<WebSocket | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const retryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -188,7 +194,15 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
       voiceTurnRef.current = viaVoice;
       setStreaming(true);
       setActivity("Pensando…");
-      ws.send(JSON.stringify({ type: "chat", text, session_id: getSessionId() }));
+      const pinned = langRef.current === "auto" ? null : langRef.current;
+      ws.send(
+        JSON.stringify({
+          type: "chat",
+          text,
+          session_id: getSessionId(),
+          language: pinned,
+        }),
+      );
       return true;
     },
     [append],
@@ -220,9 +234,10 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
         return;
       }
       try {
-        const { text, language } = await transcribe(blob, token);
+        const pinned = langRef.current === "auto" ? undefined : langRef.current;
+        const { text, language } = await transcribe(blob, token, pinned);
         if (text) {
-          voiceLangRef.current = language;
+          voiceLangRef.current = pinned ?? language;
           sendText(text, true);
         } else {
           append({ role: "system", text: "No le he entendido, señor." });
@@ -293,10 +308,20 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
     // Ask for the mic once at app open (standalone only) instead of at the
     // first PTT — iOS re-prompts every launch and would eat the recording.
     void primeMicPermission();
+    const saved = getLangPref();
+    setLang(saved);
+    langRef.current = saved;
     return () => {
       if (recorderRef.current?.state === "recording") recorderRef.current.stop();
     };
   }, []);
+
+  function cycleLang() {
+    const next: LangPref = lang === "auto" ? "es" : lang === "es" ? "en" : "auto";
+    setLang(next);
+    langRef.current = next;
+    setLangPref(next);
+  }
 
   function answerConfirm(approved: boolean) {
     if (!confirm) return;
@@ -316,6 +341,13 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
         <span style={{ ...styles.dot, background: statusColor(status) }} />
         <span style={styles.headerTitle}>JARVIS</span>
         <span style={styles.headerStatus}>{statusLabel(status)}</span>
+        <button
+          style={{ ...styles.langBtn, ...(lang !== "auto" ? styles.langBtnPinned : {}) }}
+          onClick={cycleLang}
+          aria-label="Idioma de Jarvis"
+        >
+          {lang === "auto" ? "Auto" : lang.toUpperCase()}
+        </button>
       </header>
 
       <section style={styles.log}>
@@ -354,6 +386,8 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
       )}
 
       <footer style={styles.footer}>
+        {/* Big centered PTT, clear of the iOS bottom-edge app-switch gesture
+            that the old bottom-left placement kept triggering. */}
         <button
           style={{
             ...styles.pttBtn,
@@ -372,21 +406,23 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
         >
           {voiceState === "transcribing" ? "…" : "🎙"}
         </button>
-        <input
-          style={styles.input}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && send()}
-          placeholder={voicePlaceholder(voiceState, status)}
-          disabled={status !== "online"}
-        />
-        <button
-          style={styles.sendBtn}
-          onClick={send}
-          disabled={status !== "online" || streaming || !input.trim()}
-        >
-          ➤
-        </button>
+        <div style={styles.inputRow}>
+          <input
+            style={styles.input}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && send()}
+            placeholder={voicePlaceholder(voiceState, status)}
+            disabled={status !== "online"}
+          />
+          <button
+            style={styles.sendBtn}
+            onClick={send}
+            disabled={status !== "online" || streaming || !input.trim()}
+          >
+            ➤
+          </button>
+        </div>
       </footer>
     </main>
   );
@@ -494,10 +530,27 @@ const styles: Record<string, React.CSSProperties> = {
   },
   footer: {
     display: "flex",
-    gap: "0.6rem",
-    padding: "0.8rem 1rem calc(0.8rem + env(safe-area-inset-bottom))",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: "0.7rem",
+    padding: "0.9rem 1rem calc(1rem + env(safe-area-inset-bottom))",
     borderTop: "1px solid var(--border)",
     background: "var(--panel)",
+  },
+  inputRow: { display: "flex", gap: "0.6rem", width: "100%" },
+  langBtn: {
+    marginLeft: "0.6rem",
+    padding: "0.25rem 0.7rem",
+    borderRadius: 999,
+    border: "1px solid var(--border)",
+    background: "transparent",
+    color: "var(--muted)",
+    fontSize: "0.75rem",
+  },
+  langBtnPinned: {
+    borderColor: "var(--accent)",
+    color: "var(--accent)",
+    fontWeight: 600,
   },
   input: {
     flex: 1,
@@ -516,11 +569,14 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 700,
   },
   pttBtn: {
-    padding: "0.8rem 1rem",
-    borderRadius: 12,
+    width: 72,
+    height: 72,
+    borderRadius: "50%",
     border: "1px solid var(--border)",
     background: "var(--bg)",
     color: "var(--text)",
+    fontSize: "1.7rem",
+    lineHeight: 1,
     touchAction: "none",
     userSelect: "none",
     WebkitUserSelect: "none",

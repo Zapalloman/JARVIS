@@ -568,6 +568,23 @@ Still open: owner re-test from the iPhone, and the keyring-unlock script
 open X in the browser" complaint is KI-28 (modality detection), tracked
 separately.
 
+### 4.2.2 — PWA language pin + PTT layout (S) — ✅ SHIPPED 2026-07-05
+Owner feedback after using 4.2.1: auto language detection still mixes
+languages (reply text vs TTS voice), and the bottom-left PTT button kept
+triggering the iOS app-switch edge gesture. Shipped: header pill cycling
+Auto/ES/EN (persisted) that pins the STT hint, the TTS voice **and** the
+reply language (new `language` field on the WS `chat` message → persona
+`REPLY_LANGUAGE_DIRECTIVES`); PTT is now a large round button centered
+above the input row. TUI language toggle deferred (config-forced today).
+
+### 4.2.3 — Browser action screenshots in the PWA (M) — NOT STARTED
+Owner request: when Jarvis operates the browser (or later a desktop app)
+from a mobile turn, attach a screenshot of what Jarvis saw to the PWA chat
+so the owner can supervise remotely. Sketch: BrowserOS-MCP screenshot after
+action turns → new WS event (`attachment`?) with an authenticated media URL
+→ image bubble in `Chat.tsx`. Needs care with size/PII (D4) and turn
+latency (send async after `done`).
+
 ### 4.3 — Raspberry Pi node (M)
 `apps/raspberry-node/` Python client, mic + speaker + LEDs, wake word local, all reasoning at Hub.
 

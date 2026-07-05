@@ -22,6 +22,20 @@ export interface PairResult {
 
 const TOKEN_KEY = "jarvis_token";
 const SESSION_KEY = "jarvis_session_id";
+const LANG_KEY = "jarvis_lang";
+
+// Owner-pinned language (4.2.2): "auto" mirrors/detects as before; "es"/"en"
+// pins STT hint + TTS voice + the reply language (sent on each chat turn).
+export type LangPref = "auto" | "es" | "en";
+
+export function getLangPref(): LangPref {
+  const v = localStorage.getItem(LANG_KEY);
+  return v === "es" || v === "en" ? v : "auto";
+}
+
+export function setLangPref(pref: LangPref): void {
+  localStorage.setItem(LANG_KEY, pref);
+}
 
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);

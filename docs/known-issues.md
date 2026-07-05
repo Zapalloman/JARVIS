@@ -25,6 +25,25 @@
 
 ---
 
+### KI-40 — Mezcla de idiomas en modo auto (texto en un idioma, voz en otro) 🟡 MITIGADO con pin manual (2026-07-05)
+**Síntoma (Javier, 2026-07-05, PWA):** hablando en inglés a veces responde en español (y con
+la voz ES), y viceversa. Distinto de [[KI-39]] (que era el TUI con idioma forzado): aquí el
+path es **auto-detección** — el guess de idioma del STT (stopwords, `stt/language.py`) fija la
+voz TTS, pero el **texto** de la respuesta lo decide el LLM, y ambos pueden divergir en frases
+cortas o ambiguas.
+**Mitigación shipped (4.2.2):** pill Auto/ES/EN en el header de la PWA que fija STT + voz TTS
++ idioma de respuesta (directiva de persona vía campo `language` del WS). Con pin activo no
+hay mezcla posible.
+**Pendiente:** mejorar el modo auto (¿idioma del *turno* propagado también a la directiva de
+respuesta? ¿histéresis de idioma por sesión?). Baja prioridad mientras el pin funcione.
+
+### KI-41 — jarvis-core muere al boot si arranca antes que Tailscale asigne la IP 🔵 ABIERTO (Baja)
+**Síntoma (logs 2026-07-05 10:07):** `[Errno 99] cannot assign requested address` al bindear
+`100.100.149.17:8765` → el servicio cae al arrancar el PC y systemd lo relevanta después.
+**Fix candidato:** `After=tailscaled.service` + `Restart=on-failure` con backoff en la unit
+(`scripts/systemd/`), o bindear `0.0.0.0` y dejar el aislamiento a la tailnet/firewall.
+**Prioridad:** Baja (se auto-recupera), pero ensucia el boot y puede dejar ventana sin gateway.
+
 ### ~~KI-31 — Primer turno tarda ~30s (cold-load del detector semántico de browser)~~ ✅ RESUELTO (validado live 2026-06-27)
 **Validación live (Javier, 2026-06-27):** "el hola ahora es mucho más rápido". Log confirma ~1.6s
 (antes ~30s). Carga offline del embedder + detección no bloqueante. Cerrado.

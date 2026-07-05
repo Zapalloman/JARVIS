@@ -545,6 +545,7 @@ class Orchestrator:
         consent_granted: bool = False,
         max_tokens: int | None = None,
         temperature: float | None = None,
+        reply_language: str | None = None,
     ) -> StreamHandle:
         """Set up a streaming turn.
 
@@ -578,6 +579,9 @@ class Orchestrator:
             tools=tool_list,
             recent_turns=[(turn.role, plain) for turn, plain in prior],
             owner_email=self._owner_email,
+            # Owner-pinned reply language (PWA selector, 4.2.2). Survives the
+            # tool-less prompt rebuild below because it lives in the ctx.
+            reply_language=reply_language,
         )
         system_prompt = assemble_system_prompt(persona_ctx)
 
@@ -654,6 +658,7 @@ class Orchestrator:
                 max_tokens=max_tokens,
                 temperature=temperature,
                 usage_sink=usage_sink,
+                reply_language=reply_language,
             )
         elif tool_schemas and needs_action and not override.has_model:
             # Action turn: use tools_primary (Kimi K2.6) when available — it emits
@@ -680,7 +685,7 @@ class Orchestrator:
                 max_tokens=max_tokens,
                 temperature=temperature,
                 usage_sink=usage_sink,
-                ack=_action_ack(override.cleaned_text),
+                ack=_action_ack(override.cleaned_text, reply_language),
             )
         else:
             # Pure chat / static knowledge / model override: native streaming,
@@ -749,6 +754,7 @@ class Orchestrator:
         max_tokens: int | None,
         temperature: float | None,
         usage_sink: list[Usage],
+        reply_language: str | None = None,
     ) -> AsyncGenerator[str, None]:
         """Delegate realtime data fetching to opencode, then reformat via Scout.
 
@@ -765,7 +771,7 @@ class Orchestrator:
         # KI-30 (UX): the lookup takes seconds — acknowledge immediately so the
         # user isn't left in silence. Streamed as the first sentence, so the
         # conversation pane shows it and the TTS speaks it while opencode runs.
-        yield _lookup_ack(query) + " "
+        yield _lookup_ack(query, reply_language) + " "
 
         # KI-30 fast path: common query families (crypto price, weather) hit a
         # public API in <1 s; anything else — or any fastpath failure — falls
@@ -775,7 +781,7 @@ class Orchestrator:
         if tool_result is None:
             tool_result = await run_opencode(query, timezone=self._timezone)
         t_lookup = _time.monotonic() - t0
-        enriched_messages = _inject_realtime_data(messages, tool_result)
+        enriched_messages = _inject_realtime_data(messages, tool_result, reply_language)
 
         # Fase D: stream the persona reformat token-by-token instead of one
         # blocking chat() — the TTS starts speaking as the first sentence lands.
@@ -1197,24 +1203,26 @@ def _query_lang(query: str) -> str:
     return "en" if len(words & _EN_MARKERS) > len(words & _ES_MARKERS) else "es"
 
 
-def _lookup_ack(query: str) -> str:
+def _lookup_ack(query: str, reply_language: str | None = None) -> str:
     """One-sentence 'checking…' acknowledgment in the language of the query.
 
     Spoken/shown immediately while the realtime lookup runs (KI-30 UX).
-    Defaults to Spanish (D9 persona) when the query gives no signal.
+    An owner-pinned language (4.2.2) beats the query heuristic; defaults to
+    Spanish (D9 persona) when the query gives no signal.
     """
-    if _query_lang(query) == "en":
+    if (reply_language or _query_lang(query)) == "en":
         return "Let me check, sir."
     return "Déjame verificarlo, señor."
 
 
-def _action_ack(query: str) -> str:
+def _action_ack(query: str, reply_language: str | None = None) -> str:
     """Immediate acknowledgment for tool-loop (action) turns — Fase D UX.
 
     The tool loop is 2+ sequential non-streaming LLM calls; without this the
-    user sits in silence for seconds after speaking.
+    user sits in silence for seconds after speaking. An owner-pinned language
+    (4.2.2) beats the query heuristic.
     """
-    if _query_lang(query) == "en":
+    if (reply_language or _query_lang(query)) == "en":
         return "Right away, sir."
     return "Enseguida, señor."
 
@@ -1229,9 +1237,7 @@ _REALTIME_INJECTION = (
     "[DATO EN TIEMPO REAL — VERIFICADO EXTERNAMENTE — USA ESTE VALOR EXACTO]\n"
     "{tool_result}\n\n"
     "INSTRUCCIONES ESTRICTAS:\n"
-    "1. Responde en UNA frase corta en el MISMO idioma en que está escrita la "
-    "pregunta original del señor (si preguntó en inglés, responde en inglés — "
-    "aunque estas instrucciones y el dato estén en español).\n"
+    "1. Responde en UNA frase corta {lang_rule}.\n"
     "2. Usa el valor de arriba TAL CUAL — no ajustes, no redondees, no añadas "
     "otros números desde tu memoria entrenada.\n"
     '3. Prohibido decir "aproximadamente", "alrededor de", "según mi '
@@ -1242,9 +1248,8 @@ _REALTIME_REFUSAL_INJECTION = (
     "{original}\n\n"
     "[IMPORTANTE: la búsqueda en tiempo real falló. No hay dato verificado.]\n"
     "INSTRUCCIONES ESTRICTAS:\n"
-    "1. Responde en UNA frase corta, en el MISMO idioma de la pregunta "
-    "original del señor, diciéndole que no pudiste verificar ese dato "
-    "ahora mismo.\n"
+    "1. Responde en UNA frase corta, {lang_rule}, diciéndole que no pudiste "
+    "verificar ese dato ahora mismo.\n"
     "2. Prohibido inventar números, fechas, precios o cualquier dato "
     "específico desde tu memoria entrenada — el señor te pidió el valor actual, "
     "no uno viejo.\n"
@@ -1252,8 +1257,24 @@ _REALTIME_REFUSAL_INJECTION = (
     'señor" basta.'
 )
 
+# Language rule for instruction 1: mirror the question by default; when the
+# owner pinned a language (4.2.2), the pin wins over the question's language.
+_REALTIME_LANG_RULES = {
+    None: (
+        "en el MISMO idioma en que está escrita la pregunta original del señor "
+        "(si preguntó en inglés, responde en inglés — aunque estas instrucciones "
+        "y el dato estén en español)"
+    ),
+    "es": "en ESPAÑOL — el señor fijó el idioma en español, sin importar en qué idioma preguntó",
+    "en": "en INGLÉS — el señor fijó el idioma en inglés, sin importar en qué idioma preguntó",
+}
 
-def _inject_realtime_data(messages: list[ChatMessage], tool_result: str) -> list[ChatMessage]:
+
+def _inject_realtime_data(
+    messages: list[ChatMessage],
+    tool_result: str,
+    reply_language: str | None = None,
+) -> list[ChatMessage]:
     """Replace the last user message with the realtime-injection variant.
 
     `tool_result` may be the NO_DATA sentinel — in that case the refusal
@@ -1267,9 +1288,10 @@ def _inject_realtime_data(messages: list[ChatMessage], tool_result: str) -> list
         return enriched
     original = enriched[-1].content
     template = _REALTIME_REFUSAL_INJECTION if tool_result == NO_DATA else _REALTIME_INJECTION
+    lang_rule = _REALTIME_LANG_RULES.get(reply_language, _REALTIME_LANG_RULES[None])
     enriched[-1] = ChatMessage(
         role="user",
-        content=template.format(original=original, tool_result=tool_result),
+        content=template.format(original=original, tool_result=tool_result, lang_rule=lang_rule),
     )
     return enriched
 

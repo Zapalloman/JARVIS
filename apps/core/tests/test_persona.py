@@ -236,3 +236,29 @@ def test_persona_tolerates_mispronounced_name() -> None:
         assert variant in prompt, f"expected persona to whitelist STT variant {variant!r}"
     # And an explicit "don't correct" instruction.
     assert "NUNCA corrijas" in prompt
+
+
+def test_reply_language_directive_added_when_pinned() -> None:
+    from jarvis_core.persona import REPLY_LANGUAGE_DIRECTIVES
+
+    for lang in ("es", "en"):
+        ctx = PersonaContext(
+            now_utc=datetime(2026, 7, 5, 12, 0, tzinfo=UTC),
+            reply_language=lang,
+        )
+        prompt = assemble_system_prompt(ctx)
+        assert REPLY_LANGUAGE_DIRECTIVES[lang] in prompt
+        assert prompt.rfind(REPLY_LANGUAGE_DIRECTIVES[lang]) < prompt.rfind(SAFETY_FRAME)
+
+
+def test_reply_language_directive_absent_by_default_and_for_unknown() -> None:
+    from jarvis_core.persona import REPLY_LANGUAGE_DIRECTIVES
+
+    for reply_language in (None, "fr"):
+        ctx = PersonaContext(
+            now_utc=datetime(2026, 7, 5, 12, 0, tzinfo=UTC),
+            reply_language=reply_language,
+        )
+        prompt = assemble_system_prompt(ctx)
+        for directive in REPLY_LANGUAGE_DIRECTIVES.values():
+            assert directive not in prompt
