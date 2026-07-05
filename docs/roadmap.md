@@ -550,16 +550,23 @@ Split into 3 slices (decided 2026-07-03):
   plain http on the tailnet the SW won't register (secure context required)
   — icon + standalone open work today; offline arrives with slice 2's HTTPS.
 
-### 4.2.1 — PWA voice polish (S/M) — NEXT
+### 4.2.1 — PWA voice polish (S/M) — ✅ SHIPPED 2026-07-05 (pending owner re-test)
 Feedback from the owner's first real ST-24 session (see
-`docs/sessions/2026-07-04-phase-4.2-slice2-voice.md`, backlog section):
-pass the STT-detected language to TTS (voice parity with the host),
-sentence-level streaming TTS with a playback queue, thinking/tool-activity
-indicator (new `tool_call` WS event), mic-permission onboarding (iOS
-re-prompts standalone PWAs every launch — WebKit limitation), and the
-keyring-unlock script for BrowserOS (`scripts/setup-keyring-unlock.sh`,
-owner runs it with sudo). The "can't open X in the browser" complaint is
-KI-28 (modality detection), tracked separately.
+`docs/sessions/2026-07-04-phase-4.2-slice2-voice.md`, backlog section).
+Shipped (validated e2e with a real browser + fake mic against the
+production gateway, `docs/sessions/2026-07-05-phase-4.2.1-voice-polish.md`):
+STT-detected language now reaches TTS end to end (needed a server-side
+ES/EN stopword guess in `stt/language.py` — Parakeet emits no language tag
+and hint-less callers always got "es"); sentence-level streaming TTS with
+an ordered playback queue (which exposed that kokoro-onnx's phonemizer is
+not thread-safe under the new parallel synthesis — serialized with a lock);
+`tool_call` WS event (ContextVar seam in `tools/activity.py`, dispatcher
+notifies, gateway forwards) with a "Pensando…/Ejecutando <tool>…" indicator
+in the PWA; mic-permission onboarding at app open (standalone only).
+Still open: owner re-test from the iPhone, and the keyring-unlock script
+(`scripts/setup-keyring-unlock.sh`, owner runs it with sudo). The "can't
+open X in the browser" complaint is KI-28 (modality detection), tracked
+separately.
 
 ### 4.3 — Raspberry Pi node (M)
 `apps/raspberry-node/` Python client, mic + speaker + LEDs, wake word local, all reasoning at Hub.

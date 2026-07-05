@@ -4,67 +4,53 @@
 Asistente personal IA 24/7, multi-LLM, multi-dispositivo. Roadmap en `docs/roadmap.md`.
 
 ## Current phase / status
-Roadmap **Phase 4 — Ecosystem (multi-device)**. Sesión 2026-07-03 (4ª, larga):
-**4.1 completa** (gateway + pairing + ST-21 tailnet ✅) → **systemd 24/7
-activo** (D8, con lingering) → **4.2 slice 1 shipped**: PWA de chat de texto
-en `/app`, validada con browser real vía tailnet (pairing → chat streaming →
-continuidad de sesión). **ST-22 ✅** (Javier chateó desde el iPhone; destapó
-el bug de timezone del server mode → fix `JARVIS_TIMEZONE` validado live).
-Siguiente: slice 2 (voz, requiere HTTPS vía Tailscale Serve — 1 min de sudo
-de Javier al arrancar).
-Handoff completo: `docs/sessions/2026-07-03-phase-4.2-slice1-pwa-chat.md` (= `latest.md`).
+Roadmap **Phase 4 — Ecosystem**. **4.2 (PWA) cerrada** — chat, voz PTT y
+shell validados desde el iPhone (ST-22/23/24 ✅, HTTPS vía Tailscale
+Serve). **4.2.1 voice polish shipped 2026-07-05** y validado e2e con
+browser real contra el gateway de producción: idioma STT→TTS de punta a
+punta (con guess ES/EN de servidor — Parakeet no trae tag), TTS streaming
+por oraciones con cola ordenada (destapó y se arregló que kokoro-onnx no
+es thread-safe → lock), evento WS `tool_call` + indicador
+"Pensando…/Ejecutando <tool>…", onboarding de mic en standalone.
+Handoff completo: `docs/sessions/2026-07-05-phase-4.2.1-voice-polish.md` (= `latest.md`).
 
-## Done (sesión 2026-07-03, 4ª — Phase 4.1)
-- **Revisión del avance previo de Javier (Fase D):** aprobado; fix menor de
-  `TIMING prefetch` (medía acumulado, no por provider) + roadmap 2.8 cerrado
-  (`5e57b7a`).
-- **`gateway/` nuevo en core:** `devices.py` (DeviceStore con tokens SHA-256 en
-  `data/devices.json` 0600 + PairingCodes de un solo uso/TTL en archivo),
-  `auth.py` (`require_device` sobre `HTTPConnection` — sirve HTTP **y** WS;
-  401 / close 1008 antes del accept), `api.py` (`POST /v1/pair`,
-  `WS /v1/chat` con eventos `session`/`token`/`done`/`confirm_request`/`error`),
-  `confirm.py` (ContextVar por conexión; sin canal/timeout ⇒ **denegado**),
-  `runtime.py` (stack completo del orchestrator en el lifespan, best-effort).
-- **Auth en todo:** solo `/healthz` y `POST /v1/pair` quedan abiertos; STT/TTS
-  (HTTP y WS) exigen token de dispositivo emparejado. `?token=` para WS de
-  browser (PWA 4.2).
-- **CLI:** `jarvis pair` (código 8 chars, TTL 5 min) + `jarvis devices
-  list/revoke`. Fix del shorthand `jarvis "<texto>"`: no reconocía sub-typers
-  (grupos) como subcomandos.
-- **Decisión:** token bearer, NO keypair (ADR 0007 decía keypair) — Tailscale
-  ya da cifrado + identidad de red; keypair = hardening Phase 6.3.
-- **Validado e2e en el hub (live):** server real → `jarvis pair` → curl
-  `/v1/pair` (201; replay 403) → turno WS completo (`opencode-fast` respondió
-  en persona "Buenas, señor. Le escucho.") → revoke → 401 inmediato.
-- Tests: core **788** (+32 gateway) · host 164 · tui 111 — verdes. Ruff/mypy
-  sin errores nuevos (2 ruff + 5 mypy preexistentes en archivos no tocados).
+## Done (sesión 2026-07-05, 7ª — 4.2.1)
+- PWA: `lib/voice.ts` (cola de oraciones, idioma, `primeMicPermission`),
+  `Chat.tsx` (troceo de tokens, indicador de actividad), `gateway.ts`
+  (evento `tool_call`).
+- Core: `stt/language.py` (guess ES/EN stopwords) + fallback en
+  `parakeet.py`; lock anti-carrera en `tts/kokoro_engine.py`; seam
+  `tools/activity.py` + notificación en dispatcher + reenvío WS en
+  `gateway/api.py`.
+- Tests: core **824 passed** (+14) · ruff/mypy verdes · `tsc` + `next
+  build` limpios. Servicio `jarvis-core` redeployado y validado live.
 
 ## Next (por orden)
-1. **4.2 slice 2 — voz en la PWA:** primero HTTPS (`sudo tailscale serve`,
-   decidir si el gateway se re-bindea a 127.0.0.1 y Serve queda como única
-   exposición); luego PTT (MediaRecorder → `/v1/stt/transcribe` con token) +
-   playback (`/v1/tts/synthesize`) + botón en `Chat.tsx`.
-2. **4.2 slice 3 — PWA shell:** manifest + service worker (icono home screen).
-3. Backlog: cancel de turno por WS, KI-36 (eco acústico), wake-word real
-   (cp312), fast-path familias nuevas, Phase 5.0 Router v2 (KI-28), borrar
-   rama remota `hub-2026-07-03`, housekeeping sudo.
+1. **Re-test 4.2.1 desde el iPhone** (Javier, bajo supervisión): voz
+   EN/ES, respuesta multi-oración, turno con tools, prompt de mic al abrir.
+2. **Keyring**: Javier corre `sudo bash scripts/setup-keyring-unlock.sh`.
+3. Decidir siguiente fase: **4.3 Raspberry node** vs **5.0 Router v2**
+   (KI-28 = dolor #1).
+4. Backlog: cancel de turno por WS, KI-36 (eco), wake-word cp312, borrar
+   rama remota `hub-2026-07-03`.
 
 ## Artifacts & paths
 | Archivo | Contenido |
 |---|---|
-| `apps/core/src/jarvis_core/gateway/` | devices, auth, api (pair + chat WS), confirm, runtime |
-| `apps/core/src/jarvis_core/app.py` | lifespan (device store + orchestrator) + auth en routers |
-| `apps/core/src/jarvis_core/cli.py` | `jarvis pair`, `jarvis devices list/revoke` |
-| `apps/core/tests/gateway/` | 32 tests (devices/pairing/auth/WS chat/confirm) |
-| `docs/setup/tailscale.md` | instalación, bind al tailnet, pairing, smoke test owner |
-| `.env.example` | sección Gateway multi-dispositivo (Phase 4.1) |
+| `apps/core/src/jarvis_core/stt/language.py` | guess ES/EN por stopwords (nuevo) |
+| `apps/core/src/jarvis_core/tools/activity.py` | seam ContextVar de actividad de tools (nuevo) |
+| `apps/core/src/jarvis_core/tts/kokoro_engine.py` | lock de síntesis (kokoro-onnx no thread-safe) |
+| `apps/core/src/jarvis_core/gateway/api.py` | protocolo WS + evento `tool_call` |
+| `apps/mobile-pwa/lib/voice.ts` | cola de oraciones + idioma + onboarding mic |
+| `apps/mobile-pwa/components/Chat.tsx` | troceo por oraciones + indicador actividad |
+| `docs/sessions/2026-07-05-phase-4.2.1-voice-polish.md` | handoff completo |
 
 ## How to resume
 ```bash
 cd /home/javier/coding/jarvis && cat docs/sessions/latest.md   # handoff completo
-# Tests: core 788 ✅ · host 164 ✅ · tui 111 ✅
-# Siguiente: smoke test iPhone (docs/setup/tailscale.md) → luego 4.2 PWA.
+# Tests: core 824 ✅ · tsc/next build ✅ · servicio jarvis-core redeployado
+# Siguiente: re-test iPhone (4.2.1) → decidir 4.3 vs Router v2.
 ```
 
 ---
-Last updated: 2026-07-03 (cierre 4ª sesión: Phase 4.1 server mode + pairing + tunnel docs; validado e2e en hub, falta smoke desde iPhone).
+Last updated: 2026-07-05 14:36 (cierre 7ª sesión: 4.2.1 voice polish shipped + validado e2e).
