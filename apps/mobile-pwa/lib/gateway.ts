@@ -4,6 +4,7 @@
 export type ServerEvent =
   | { type: "session"; session_id: string }
   | { type: "token"; text: string }
+  | { type: "tool_call"; tool: string }
   | { type: "done"; session_id: string; provider: string; model: string | null }
   | {
       type: "confirm_request";

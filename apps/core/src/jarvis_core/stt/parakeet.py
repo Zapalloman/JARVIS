@@ -28,6 +28,7 @@ from typing import Any
 import numpy as np
 
 from .base import STTEngine, Transcription, TranscriptionSegment
+from .language import guess_language_es_en
 
 log = logging.getLogger(__name__)
 
@@ -157,9 +158,11 @@ class ParakeetSTTEngine(STTEngine):
         text = str(getattr(result, "text", "") or "").strip()
         # Parakeet-TDT auto-detects among its 25 languages but the transducer
         # result usually carries no language tag — fall back to the caller's
-        # hint (the forced JARVIS_STT_LANGUAGE) and finally to Spanish.
+        # hint (the forced JARVIS_STT_LANGUAGE) and finally to a stopword
+        # guess over the transcript, so hint-less callers (the PWA) still get
+        # the real language for TTS voice parity (ST-24 feedback #1).
         detected = _clean_language(str(getattr(result, "lang", "") or ""))
-        lang = detected or language or "es"
+        lang = detected or language or guess_language_es_en(text)
         # Transducers emit no confidence signals (no_speech_prob/avg_logprob
         # stay None) — the hallucination gate in the voice loop ignores None,
         # and Parakeet doesn't share Whisper's silence-hallucination failure

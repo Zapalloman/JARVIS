@@ -29,6 +29,7 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
+from jarvis_core.tools.activity import notify_tool_activity
 from jarvis_core.tools.base import (
     ConfirmationProvider,
     Tool,
@@ -93,6 +94,10 @@ class ToolDispatcher:
 
         validated = self._validate_args(tool, args)
         await self._gate(tool, validated, ctx, consent_granted)
+
+        # After the gate so a pending/denied confirmation never reads as
+        # "executing". Best-effort, same seam philosophy as audit below.
+        await notify_tool_activity(tool.name)
 
         started = time.perf_counter()
         try:

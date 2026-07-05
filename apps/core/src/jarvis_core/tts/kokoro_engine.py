@@ -58,6 +58,12 @@ class KokoroTTSEngine(TTSEngine):
             "en": voice_en or os.getenv("JARVIS_KOKORO_VOICE_EN") or _DEFAULT_VOICE_EN,
         }
         self._kokoro: Any | None = None
+        # kokoro-onnx's espeak phonemizer keeps global state and is NOT
+        # thread-safe: concurrent create() calls fail stochastically with
+        # "number of lines in input and output must be equal" (seen live when
+        # the PWA started synthesizing sentences in parallel, 4.2.1 #2).
+        # Serialize synthesis; sentence-vs-playback pipelining still overlaps.
+        self._synth_lock = asyncio.Lock()
 
     # ── helpers ───────────────────────────────────────────────────────────────
 
@@ -109,7 +115,8 @@ class KokoroTTSEngine(TTSEngine):
     async def synthesize(self, text: str, language: str = "es") -> bytes:
         if not text.strip():
             raise ValueError("Text must not be empty.")
-        return await asyncio.to_thread(self._synthesize_sync, text, language)
+        async with self._synth_lock:
+            return await asyncio.to_thread(self._synthesize_sync, text, language)
 
     @property
     def is_available(self) -> bool:

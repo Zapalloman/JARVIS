@@ -273,3 +273,66 @@ async def test_audit_failure_does_not_break_tool() -> None:
     d.register(_SafeEcho())
     out = await d.dispatch("safe_echo", {"text": "x"}, ToolContext(memory=_BadMem()))
     assert out == "X"
+
+
+# ── Tool-activity notifications (Phase 4.2.1) ─────────────────────────
+
+
+async def test_dispatch_notifies_activity_before_execute() -> None:
+    from jarvis_core.tools.activity import reset_activity_notifier, set_activity_notifier
+
+    seen: list[str] = []
+
+    async def _notify(name: str) -> None:
+        seen.append(name)
+
+    d = ToolDispatcher()
+    d.register(_SafeEcho())
+    token = set_activity_notifier(_notify)
+    try:
+        out = await d.dispatch("safe_echo", {"text": "hola"})
+    finally:
+        reset_activity_notifier(token)
+    assert out == "HOLA"
+    assert seen == ["safe_echo"]
+
+
+async def test_denied_tool_never_notifies_activity() -> None:
+    from jarvis_core.tools.activity import reset_activity_notifier, set_activity_notifier
+
+    seen: list[str] = []
+
+    async def _notify(name: str) -> None:
+        seen.append(name)
+
+    d = ToolDispatcher(confirmation_provider=always_deny)
+    d.register(_ConfirmEcho())
+    token = set_activity_notifier(_notify)
+    try:
+        with pytest.raises(ToolConsentDeniedError):
+            await d.dispatch("confirm_echo", {"text": "hola"})
+    finally:
+        reset_activity_notifier(token)
+    assert seen == []
+
+
+async def test_activity_notifier_failure_does_not_break_tool() -> None:
+    from jarvis_core.tools.activity import reset_activity_notifier, set_activity_notifier
+
+    async def _broken(name: str) -> None:
+        raise RuntimeError("notifier broken")
+
+    d = ToolDispatcher()
+    d.register(_SafeEcho())
+    token = set_activity_notifier(_broken)
+    try:
+        out = await d.dispatch("safe_echo", {"text": "x"})
+    finally:
+        reset_activity_notifier(token)
+    assert out == "X"
+
+
+async def test_no_notifier_is_a_noop() -> None:
+    d = ToolDispatcher()
+    d.register(_SafeEcho())
+    assert await d.dispatch("safe_echo", {"text": "x"}) == "X"

@@ -9,6 +9,7 @@ WS /v1/chat protocol (JSON messages):
   server → client
     {"type": "session", "session_id": "..."}        # turn accepted, routed
     {"type": "token", "text": "..."}                # streaming response chunk
+    {"type": "tool_call", "tool": "..."}            # a tool started executing
     {"type": "done", "session_id", "provider", "model"}
     {"type": "confirm_request", "id", "tool", "sensitivity", "args"}
     {"type": "error", "code": "...", "message": "..."}
@@ -33,6 +34,7 @@ from starlette.websockets import WebSocketDisconnect
 from jarvis_core.config import get_settings
 from jarvis_core.orchestrator import Orchestrator
 from jarvis_core.router.router import ConsentRequiredError, RouterError
+from jarvis_core.tools.activity import reset_activity_notifier, set_activity_notifier
 from jarvis_core.tools.base import Tool, ToolContext
 
 from .auth import require_device
@@ -202,7 +204,14 @@ async def _handle_turn(
             log.warning("confirmation for tool %r timed out — denied", tool.name)
             return False
 
+    async def _ws_tool_activity(tool_name: str) -> None:
+        # The tool loop runs inside the handle iteration below (same task),
+        # so this send never races a token send. Failures are swallowed by
+        # notify_tool_activity — activity is observability only.
+        await websocket.send_json({"type": "tool_call", "tool": tool_name})
+
     confirm_token = set_confirmer(_ws_confirm)
+    activity_token = set_activity_notifier(_ws_tool_activity)
     try:
         handle = await orch.begin_stream(
             text,
@@ -240,4 +249,5 @@ async def _handle_turn(
         await _send_error(websocket, "internal_error", "Turn failed — see Hub logs.")
         return session_id
     finally:
+        reset_activity_notifier(activity_token)
         reset_confirmer(confirm_token)

@@ -10,11 +10,12 @@ import {
   type ServerEvent,
 } from "@/lib/gateway";
 import {
-  playWav,
+  clearSpeech,
+  enqueueSpeech,
+  extractSentences,
   primeAudio,
+  primeMicPermission,
   recorderMimeType,
-  stopPlayback,
-  synthesize,
   transcribe,
   VoiceAuthError,
 } from "@/lib/voice";
@@ -41,6 +42,8 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
   const [streaming, setStreaming] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
+  // "Pensando…" / "Ejecutando <tool>…" while the model works silently.
+  const [activity, setActivity] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const retryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -48,17 +51,19 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
   const chunksRef = useRef<Blob[]>([]);
   const pressedRef = useRef(false);
   const recStartRef = useRef(0);
-  // Voice turns speak the reply back (text turns stay silent), so the
-  // streamed assistant text is accumulated per turn for TTS.
+  // Voice turns speak the reply back (text turns stay silent). Streamed text
+  // is sliced into sentences and synthesized as they complete (4.2.1 #2);
+  // the STT-detected language keeps TTS voice parity with the host (#1).
   const voiceTurnRef = useRef(false);
-  const replyBufRef = useRef("");
+  const ttsBufRef = useRef("");
+  const voiceLangRef = useRef<string | null>(null);
+  const ttsErrorShownRef = useRef(false);
 
   const append = useCallback((msg: Message) => {
     setMessages((prev) => [...prev, msg]);
   }, []);
 
   const appendChunk = useCallback((chunk: string) => {
-    replyBufRef.current += chunk;
     setMessages((prev) => {
       const last = prev[prev.length - 1];
       if (last?.role === "assistant") {
@@ -68,16 +73,16 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
     });
   }, []);
 
-  const speakReply = useCallback(
-    async (text: string) => {
+  const speakSentence = useCallback(
+    (text: string) => {
       const token = getToken();
       if (!token) return;
-      try {
-        await playWav(await synthesize(text, token));
-      } catch (err) {
+      enqueueSpeech(text, token, voiceLangRef.current, (err) => {
         if (err instanceof VoiceAuthError) return; // the WS close path handles unpairing
+        if (ttsErrorShownRef.current) return; // one warning per turn, not per sentence
+        ttsErrorShownRef.current = true;
         append({ role: "system", text: "⚠ Sin voz: fallo al sintetizar la respuesta." });
-      }
+      });
     },
     [append],
   );
@@ -107,26 +112,39 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
           break;
         case "token":
           appendChunk(event.text);
+          // Functional set: returning the same null skips the re-render.
+          setActivity((prev) => (prev === null ? prev : null));
+          if (voiceTurnRef.current) {
+            const { sentences, rest } = extractSentences(ttsBufRef.current + event.text);
+            ttsBufRef.current = rest;
+            for (const s of sentences) speakSentence(s);
+          }
           break;
         case "done": {
           setStreaming(false);
           setConfirm(null);
-          const reply = replyBufRef.current;
-          replyBufRef.current = "";
+          setActivity(null);
+          const rest = ttsBufRef.current.trim();
+          ttsBufRef.current = "";
           if (voiceTurnRef.current) {
             voiceTurnRef.current = false;
-            if (reply) void speakReply(reply);
+            if (rest) speakSentence(rest); // trailing partial sentence
           }
           break;
         }
+        case "tool_call":
+          setActivity(`Ejecutando ${event.tool}…`);
+          break;
         case "confirm_request":
           setConfirm(event);
           break;
         case "error":
           setStreaming(false);
           setConfirm(null);
+          setActivity(null);
           voiceTurnRef.current = false;
-          replyBufRef.current = "";
+          ttsBufRef.current = "";
+          clearSpeech();
           append({ role: "system", text: `⚠ ${event.message}` });
           break;
       }
@@ -136,6 +154,7 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
       wsRef.current = null;
       setStreaming(false);
       setConfirm(null);
+      setActivity(null);
       // 1008 = the Hub rejected the token (revoked?) — back to pairing.
       if (ev.code === 1008) {
         clearToken();
@@ -145,7 +164,7 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
       setStatus("offline");
       retryRef.current = setTimeout(connect, 3000);
     };
-  }, [append, appendChunk, onUnpaired, speakReply]);
+  }, [append, appendChunk, onUnpaired, speakSentence]);
 
   useEffect(() => {
     connect();
@@ -164,9 +183,11 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
       const ws = wsRef.current;
       if (!text || !ws || ws.readyState !== WebSocket.OPEN) return false;
       append({ role: "user", text });
-      replyBufRef.current = "";
+      ttsBufRef.current = "";
+      ttsErrorShownRef.current = false;
       voiceTurnRef.current = viaVoice;
       setStreaming(true);
+      setActivity("Pensando…");
       ws.send(JSON.stringify({ type: "chat", text, session_id: getSessionId() }));
       return true;
     },
@@ -199,8 +220,9 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
         return;
       }
       try {
-        const text = await transcribe(blob, token);
+        const { text, language } = await transcribe(blob, token);
         if (text) {
+          voiceLangRef.current = language;
           sendText(text, true);
         } else {
           append({ role: "system", text: "No le he entendido, señor." });
@@ -226,9 +248,9 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
     if (status !== "online" || streaming || voiceState !== "idle") return;
     pressedRef.current = true;
     // Unlock the shared audio element inside the gesture (iOS requirement)
-    // and cut any reply still playing.
+    // and cut any reply still playing (pending sentences included).
     primeAudio();
-    stopPlayback();
+    clearSpeech();
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -268,6 +290,9 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
   }, []);
 
   useEffect(() => {
+    // Ask for the mic once at app open (standalone only) instead of at the
+    // first PTT — iOS re-prompts every launch and would eat the recording.
+    void primeMicPermission();
     return () => {
       if (recorderRef.current?.state === "recording") recorderRef.current.stop();
     };
@@ -307,6 +332,8 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
         )}
         <div ref={bottomRef} />
       </section>
+
+      {streaming && activity && <div style={styles.activity}>{activity}</div>}
 
       {confirm && (
         <div style={styles.confirmBox}>
@@ -418,6 +445,13 @@ const styles: Record<string, React.CSSProperties> = {
     padding: "1rem",
   },
   empty: { color: "var(--muted)", textAlign: "center", marginTop: "40%" },
+  activity: {
+    padding: "0 1rem 0.4rem",
+    color: "var(--muted)",
+    fontSize: "0.8rem",
+    fontStyle: "italic",
+    textAlign: "center",
+  },
   bubble: {
     maxWidth: "85%",
     padding: "0.7rem 0.9rem",

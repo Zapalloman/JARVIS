@@ -258,6 +258,36 @@ def test_chat_ws_confirm_denied(gateway_env: Path) -> None:
     assert fake.approved is False
 
 
+class _ToolCallingOrchestrator(_FakeOrchestrator):
+    """Streams a turn that reports tool activity mid-stream (4.2.1)."""
+
+    async def begin_stream(self, text: str, **kwargs: Any) -> _FakeHandle:
+        from jarvis_core.tools.activity import notify_tool_activity
+
+        async def _gen() -> AsyncGenerator[str, None]:
+            yield "Un momento. "
+            await notify_tool_activity("web_search")
+            yield "Listo, señor."
+
+        handle = _FakeHandle([])
+        handle._iter = _gen()
+        return handle
+
+
+def test_chat_ws_emits_tool_call_events(gateway_env: Path) -> None:
+    app = create_app()
+    app.state.orchestrator = _ToolCallingOrchestrator()
+    with TestClient(app) as client:
+        _, token = app.state.device_store.create("test-node")
+        with client.websocket_connect(f"/v1/chat?token={token}") as ws:
+            ws.send_json({"type": "chat", "text": "busca algo"})
+            assert ws.receive_json()["type"] == "session"
+            assert ws.receive_json() == {"type": "token", "text": "Un momento. "}
+            assert ws.receive_json() == {"type": "tool_call", "tool": "web_search"}
+            assert ws.receive_json() == {"type": "token", "text": "Listo, señor."}
+            assert ws.receive_json()["type"] == "done"
+
+
 @pytest.mark.asyncio
 async def test_confirm_provider_denies_without_channel() -> None:
     tool = SimpleNamespace(name="gmail_send", sensitivity="dangerous")

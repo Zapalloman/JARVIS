@@ -95,6 +95,22 @@ async def test_transcribe_defaults_language_to_spanish() -> None:
 
 
 @pytest.mark.asyncio
+async def test_transcribe_guesses_language_from_text_without_hint() -> None:
+    # 4.2.1 #1: no recognizer tag + no caller hint → stopword guess over the
+    # transcript, so the PWA gets the real language for TTS voice parity.
+    engine = _engine(_FakeRecognizer(text="Please tell me three facts about Mars"))
+    result = await engine.transcribe(_wav_bytes(_tone(8_000)), language=None)
+    assert result.language == "en"
+
+
+@pytest.mark.asyncio
+async def test_transcribe_hint_beats_text_guess() -> None:
+    engine = _engine(_FakeRecognizer(text="Please tell me three facts about Mars"))
+    result = await engine.transcribe(_wav_bytes(_tone(8_000)), language="es")
+    assert result.language == "es"
+
+
+@pytest.mark.asyncio
 async def test_transcribe_prefers_detected_language_tag() -> None:
     # A recognizer-reported tag ("<|en|>" style or plain) beats the caller hint.
     engine = _engine(_FakeRecognizer(lang="<|en|>"))
