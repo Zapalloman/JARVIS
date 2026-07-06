@@ -41,6 +41,7 @@ async def _reset_session() -> AsyncGenerator[None, None]:
     sess_mod._current_page = None
     sess_mod._dialect = "new"
     sess_mod._lock = asyncio.Lock()
+    sess_mod._SHOT_SETTLE_SECONDS = 0.0  # don't sleep in tests
     yield
     sess_mod._session = None
     sess_mod._current_page = None

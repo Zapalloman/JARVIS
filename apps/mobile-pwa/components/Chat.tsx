@@ -48,6 +48,8 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
   const [streaming, setStreaming] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
+  // Tapped screenshot shown full-screen (4.2.3) — null = closed.
+  const [lightbox, setLightbox] = useState<string | null>(null);
   // "Pensando…" / "Ejecutando <tool>…" while the model works silently.
   const [activity, setActivity] = useState<string | null>(null);
   // Owner-pinned language (4.2.2): auto = detect; es/en pins STT + TTS + reply.
@@ -371,7 +373,13 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
           m.image ? (
             <div key={i} style={{ ...styles.bubble, ...bubbleStyle(m.role), ...styles.shotBubble }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={m.image} alt="Captura del navegador de Jarvis" style={styles.shot} />
+              <img
+                src={m.image}
+                alt="Captura del navegador de Jarvis"
+                style={styles.shot}
+                onClick={() => setLightbox(m.image ?? null)}
+              />
+              <span style={styles.shotHint}>Toca para ampliar</span>
             </div>
           ) : (
             <div key={i} style={{ ...styles.bubble, ...bubbleStyle(m.role) }}>
@@ -445,6 +453,31 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
           </button>
         </div>
       </footer>
+
+      {lightbox && (
+        <div style={styles.lightbox} onClick={() => setLightbox(null)}>
+          <div style={styles.lightboxBar} onClick={(e) => e.stopPropagation()}>
+            <a
+              href={lightbox}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={styles.lightboxLink}
+            >
+              Abrir / guardar
+            </a>
+            <button style={styles.lightboxClose} onClick={() => setLightbox(null)}>
+              ✕
+            </button>
+          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={lightbox}
+            alt="Captura del navegador de Jarvis"
+            style={styles.lightboxImg}
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
     </main>
   );
 }
@@ -634,5 +667,56 @@ const styles: Record<string, React.CSSProperties> = {
     color: "#fff",
   },
   shotBubble: { padding: "0.35rem", maxWidth: "92%" },
-  shot: { display: "block", maxWidth: "100%", borderRadius: 10 },
+  shot: { display: "block", maxWidth: "100%", borderRadius: 10, cursor: "pointer" },
+  shotHint: {
+    display: "block",
+    textAlign: "center",
+    color: "var(--muted)",
+    fontSize: "0.7rem",
+    paddingTop: "0.3rem",
+  },
+  lightbox: {
+    position: "fixed",
+    inset: 0,
+    zIndex: 50,
+    background: "rgba(0,0,0,0.92)",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: "env(safe-area-inset-top) 0.5rem calc(0.5rem + env(safe-area-inset-bottom))",
+  },
+  lightboxBar: {
+    position: "absolute",
+    top: "calc(0.5rem + env(safe-area-inset-top))",
+    right: "0.5rem",
+    left: "0.5rem",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "0.6rem",
+  },
+  lightboxLink: {
+    color: "var(--accent)",
+    fontSize: "0.9rem",
+    textDecoration: "none",
+    padding: "0.5rem 0.9rem",
+    border: "1px solid var(--accent)",
+    borderRadius: 999,
+  },
+  lightboxClose: {
+    width: 40,
+    height: 40,
+    borderRadius: "50%",
+    border: "1px solid rgba(255,255,255,0.3)",
+    background: "rgba(0,0,0,0.4)",
+    color: "#fff",
+    fontSize: "1.1rem",
+  },
+  lightboxImg: {
+    maxWidth: "100%",
+    maxHeight: "100%",
+    objectFit: "contain",
+    borderRadius: 6,
+  },
 };

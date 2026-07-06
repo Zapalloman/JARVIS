@@ -646,6 +646,19 @@ skipped when the tool already delivered one this turn (no duplicate). On
 surfaces with no channel (CLI/TUI) the tool reports non-delivery instead of
 failing. Live e2e: "mándame una foto" → browser_screenshot → attachment
 mid-turn → media 200, and the automatic shot did not fire twice.
+**Polish 2026-07-06 (owner feedback on the iPhone):** (1) the shot caught only
+Gmail's top bar because the on-demand tool captured instantly, before the SPA
+painted — the settle now lives in `screenshot_page` itself (default 1.5s,
+`JARVIS_BROWSER_SHOT_SETTLE`), so both the tool and the auto path wait; the
+duplicate settle in the gateway was removed. (2) `fullPage` was re-tested and
+**confirmed dead** on this BrowserOS (returns metadata, no image block), so a
+shot is bounded by the browser window — a half-screen tiled BrowserOS yields a
+half-screen shot; documented, no backend lever to force a viewport size.
+(3) The image bubble is now tap-to-expand: a full-screen lightbox with
+pinch-zoom and an "Abrir / guardar" link (opens the media URL in a tab so iOS
+long-press can save it). *Not re-validated e2e this session — repeated service
+restarts left the local BrowserOS MCP flapping (503); `screenshot_page` with
+settle verified directly (11.7 KB) and unit tests green.*
 
 ### 4.2.4 — PWA mic icon redesign (S) — ✅ SHIPPED 2026-07-06
 Owner feedback (2026-07-05): the 🎙 emoji on the PTT button reads generic.

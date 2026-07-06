@@ -74,6 +74,11 @@ _LAUNCH_POLL_INTERVAL: float = 0.5
 _CALL_TIMEOUT_SECONDS: float = float(os.environ.get("JARVIS_BROWSEROS_CALL_TIMEOUT", "45"))
 # Ceiling on opening + initializing the MCP connection (separate from per-call).
 _CONNECT_TIMEOUT_SECONDS: float = float(os.environ.get("JARVIS_BROWSEROS_CONNECT_TIMEOUT", "20"))
+# Beat to wait before a screenshot so async SPA content (Gmail's inbox, an
+# opened message) has painted — a shot taken the instant a page "loads" catches
+# only the static chrome (top bar). BrowserOS exposes no load/idle signal and
+# its fullPage capture returns no image, so a fixed settle is the lever we have.
+_SHOT_SETTLE_SECONDS: float = float(os.environ.get("JARVIS_BROWSER_SHOT_SETTLE", "1.5"))
 
 # `tabs` (action=list) prints one page per line: `[3] https://mail.google.com/… (Title)`.
 _PAGE_ID_RE = re.compile(r"^\s*\[(\d+)\]")
@@ -483,16 +488,21 @@ async def fill_ref(page: int, ref: str, value: str) -> str:
     return await snapshot_page(page)
 
 
-async def screenshot_page(page: int) -> tuple[bytes, str]:
+async def screenshot_page(page: int, *, settle: bool = True) -> tuple[bytes, str]:
     """Capture a screenshot of a page; returns ``(image_bytes, mime_type)``.
 
     JPEG at moderate quality — these shots travel to the owner's phone over
     the tailnet (4.2.3 supervision), so size beats fidelity. Unlike the other
     operations this needs the raw MCP image block (base64 ``data``), which
     ``call_tool``'s text flattening would drop.
+
+    Waits ``_SHOT_SETTLE_SECONDS`` first so async page content has painted; set
+    ``settle=False`` to capture immediately (the caller already waited).
     """
     import base64
 
+    if settle and _SHOT_SETTLE_SECONDS > 0:
+        await asyncio.sleep(_SHOT_SETTLE_SECONDS)
     sess = await get_session()
     tool = "screenshot" if _active_dialect() == "new" else "take_screenshot"
     args = {"page": page, "format": "jpeg", "quality": 60}
