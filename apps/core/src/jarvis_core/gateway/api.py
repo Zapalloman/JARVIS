@@ -31,6 +31,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import os
 import secrets
 from typing import Annotated, Any
 
@@ -155,6 +156,16 @@ async def chat_ws(
 # Strong refs so fire-and-forget tasks aren't garbage-collected mid-flight.
 _background_tasks: set[asyncio.Task[None]] = set()
 
+# Settle delay before the supervision screenshot (4.2.3). `done` fires when the
+# model finished *speaking*, which for a browser turn can be before the page
+# finished painting: Gmail and other SPAs render the static chrome (top bar)
+# immediately and stream the real content (inbox, an opened message) in async,
+# so a shot taken at `done` catches only the bar. BrowserOS exposes no
+# load/network-idle signal and its fullPage capture hangs, so we wait a fixed
+# beat first. This runs in the background after `done`, so it never adds turn
+# latency — only delays the image bubble slightly.
+_SHOT_SETTLE_SECONDS: float = float(os.environ.get("JARVIS_BROWSER_SHOT_SETTLE", "2.0"))
+
 
 def _spawn_background(coro: Any) -> None:
     task = asyncio.create_task(coro)
@@ -174,6 +185,8 @@ async def _send_browser_screenshot(websocket: WebSocket) -> None:
     if not browser_session.is_session_active():
         return
     try:
+        if _SHOT_SETTLE_SECONDS > 0:
+            await asyncio.sleep(_SHOT_SETTLE_SECONDS)  # let async SPA content paint
         page = await browser_session.get_current_page()
         data, mime = await browser_session.screenshot_page(page)
         cache = websocket.app.state.media_cache

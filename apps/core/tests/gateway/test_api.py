@@ -379,6 +379,7 @@ def test_chat_ws_browser_turn_attaches_screenshot(gateway_env: Path) -> None:
     app = create_app()
     app.state.orchestrator = _BrowserTurnOrchestrator()
     with (
+        patch("jarvis_core.gateway.api._SHOT_SETTLE_SECONDS", 0.0),
         patch.object(browser_session, "is_session_active", return_value=True),
         patch.object(browser_session, "get_current_page", new=AsyncMock(return_value=3)),
         patch.object(

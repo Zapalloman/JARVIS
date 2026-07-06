@@ -629,6 +629,12 @@ disk — D4) served by `GET /v1/media/{id}` behind `require_device`; the PWA
 renders an image bubble (client appends its own `?token=`). Never (re)launches
 the browser just for a shot; failures are silent. Smoke live e2e: natural
 phrase → browser_open → attachment → media 200 / anon 401.
+**Fix 2026-07-06 (settle):** the first shots of Gmail caught only the top bar
+— `done` fires when the model stops *speaking*, before an SPA streams its
+async content in. BrowserOS has no load/idle signal and its `fullPage` capture
+hangs the MCP call, so the background shot now waits a fixed beat
+(`JARVIS_BROWSER_SHOT_SETTLE`, default 2s) before capturing; being post-`done`
+this adds no turn latency. If a heavy page still lands mid-render, raise it.
 
 ### 4.2.4 — PWA mic icon redesign (S) — ✅ SHIPPED 2026-07-06
 Owner feedback (2026-07-05): the 🎙 emoji on the PTT button reads generic.
