@@ -14,13 +14,21 @@ confirmación, Docker) y hacer el smoke test live que nunca se hizo.
 
 ## What was done
 - **Investigación OpenClaw** (petición de Javier): cómo logra "control total
-  del PC". Hallazgos: shell sin sandbox por defecto + confirmaciones
-  opcionales (costo: CVE-2026-25253, RCE de un click, CVSS 8.8); apps de
-  escritorio via skill `desktop-control` (pyautogui + screenshots + OpenCV).
-  Conclusión: NO copiamos la postura del shell; SÍ registramos la idea
-  `desktop_use` (ver→actuar nativo, análogo a BrowserOS) como **3a.1 FUTURE**
-  en el roadmap — en Wayland/Hyprland sería `grim` + `ydotool`/`wtype` +
-  `hyprctl`. Tareas pesadas siguen en `coding_agent` (opencode).
+  del PC". Verificado contra el repo oficial (github.com/openclaw/openclaw):
+  las tools corren en el host con acceso completo por defecto en la sesión
+  principal (Docker sandbox opt-in) y confirmaciones opcionales (costo:
+  CVE-2026-25253, RCE de un click, CVSS 8.8). El control de escritorio
+  pixel-level NO es core: es skill comunitaria de directorios tipo ClawHub
+  (pyautogui + screenshots + OpenCV). Conclusión: NO copiamos la postura del
+  shell; SÍ registramos la idea `desktop_use` (ver→actuar nativo, análogo a
+  BrowserOS) como **3a.1 FUTURE** — en Wayland/Hyprland sería `grim` +
+  `ydotool`/`wtype` + `hyprctl`. Tareas pesadas siguen en `coding_agent`.
+  **Aviso del dueño (post-sesión):** los sitios "directorio de skills" de
+  OpenClaw son no-oficiales y con reportes de ciberataques — la
+  investigación inicial tocó uno (openclawdir.com); los hallazgos quedaron
+  re-verificados contra el repo oficial y así anotados en el roadmap.
+  Regla para el futuro: fuentes oficiales primero, jamás código de
+  directorios comunitarios.
 - **Workspace fuera del repo**: default de `settings.workspace` →
   `~/JarvisWorkspace` (era `<repo>/workspace`); contenido migrado y el dir
   del repo eliminado. *Futuro (petición del dueño):* el nombre/ubicación debe

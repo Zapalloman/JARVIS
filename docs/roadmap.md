@@ -344,14 +344,21 @@ Sandboxed shell tool, file read/write within a configured workspace, app launch.
 
 #### 3a.1 — Desktop app use (`desktop_use`) — FUTURE (idea registered 2026-07-06)
 OpenClaw-inspired: after launching an app, *operate* it — the native-desktop
-analog of the BrowserOS loop (see→act). OpenClaw does this with a
-`desktop-control` skill (pyautogui + screenshots + OpenCV template matching,
-X11/Windows). On the Hub (Wayland/Hyprland) the stack would be `grim` (capture)
-+ `ydotool`/`wtype` (synthetic input) + `hyprctl` (window management), driven by
+analog of the BrowserOS loop (see→act). Verified against the official repo
+(github.com/openclaw/openclaw): OpenClaw core runs tools **on the host with
+full access by default** for the main session (Docker sandbox is opt-in);
+pixel-level desktop control is NOT core — it's a *community skill* on
+ClawHub-style directories (pyautogui + screenshots + OpenCV, X11/Windows).
+On the Hub (Wayland/Hyprland) the stack would be `grim` (capture) +
+`ydotool`/`wtype` (synthetic input) + `hyprctl` (window management), driven by
 a vision-capable model. What we deliberately do NOT copy from OpenClaw: its
-unsandboxed default shell and optional confirmations (CVE-2026-25253, one-click
+full-host-access default and opt-in confirmations (CVE-2026-25253, one-click
 RCE, CVSS 8.8 — the cost of that posture). Jarvis keeps deny-by-default +
 human-in-the-loop; heavy multi-step tasks stay on `coding_agent` (opencode).
+> Source hygiene (owner warning 2026-07-06): community OpenClaw "skill
+> directory" sites are unofficial and have been flagged for malicious
+> content/cyberattacks. Anything built here gets designed from the official
+> repo + our own stack, never from directory-site code.
 
 ### 3b — Browser automation (L)
 Split into two sub-phases:
