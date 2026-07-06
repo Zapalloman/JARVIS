@@ -660,6 +660,25 @@ long-press can save it). *Not re-validated e2e this session — repeated service
 restarts left the local BrowserOS MCP flapping (503); `screenshot_page` with
 settle verified directly (11.7 KB) and unit tests green.*
 
+### 4.2.3a — Dedicated Hyprland workspace for BrowserOS (S) — NEXT SESSION
+Owner's fix for the half-screen-shot problem (2026-07-06): BrowserOS opens on
+**whatever Hyprland workspace is active**, so if the owner is tiling another
+app there, BrowserOS gets half the screen and the screenshot is half-width.
+Idea: launch/pin BrowserOS on a workspace the owner never uses (9 or 10) so it
+always gets the full screen, out of the way. Options to evaluate next session:
+- **Hyprland window rule** (cleanest, no code): a `windowrule`/`windowrulev2`
+  in `hyprland.conf` matching BrowserOS's class → `workspace 10`, plus maybe
+  `fullscreen`/`maximize`. Jarvis doesn't need to know; the WM handles it.
+  Need BrowserOS's window class (`hyprctl clients` while it runs).
+- **Launch-time assignment**: have Jarvis's auto-launch (`_spawn_detached` in
+  `browser/session.py`) start it on workspace 10 (e.g. `hyprctl dispatch
+  exec "[workspace 10 silent] <bin>"`), keeping the WM-specific bit isolated
+  and opt-in via env (portability — D wayland-only, gate behind a setting).
+Preference: try the window rule first (zero code, owner-owned config); fall
+back to launch-time only if the rule can't catch the class reliably. This does
+**not** fix the `fullPage` gap — it just guarantees a full-screen window to
+shoot. Cross-ref [[project_browseros_eval]], [[reference_browseros_launch]].
+
 ### 4.2.4 — PWA mic icon redesign (S) — ✅ SHIPPED 2026-07-06
 Owner feedback (2026-07-05): the 🎙 emoji on the PTT button reads generic.
 Shipped: inline thin-stroke SVG mic (capsule + cradle) standing on a solid
