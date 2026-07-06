@@ -17,6 +17,10 @@ WS /v1/chat protocol (JSON messages):
 
 Turns are sequential per connection: a new "chat" is read only after the
 previous turn finished. Confirmations fail closed on timeout or disconnect.
+
+Consent memory (3a follow-up): the first approved confirm_request for a
+`confirm` tool is remembered for the rest of the connection — no further
+prompts for that tool on this socket. `dangerous` tools re-prompt every call.
 """
 
 from __future__ import annotations
@@ -37,6 +41,7 @@ from jarvis_core.orchestrator import Orchestrator
 from jarvis_core.router.router import ConsentRequiredError, RouterError
 from jarvis_core.tools.activity import reset_activity_notifier, set_activity_notifier
 from jarvis_core.tools.base import Tool, ToolContext
+from jarvis_core.tools.session_consent import SessionConsentCache
 
 from .auth import require_device
 from .confirm import reset_confirmer, set_confirmer
@@ -111,6 +116,9 @@ async def chat_ws(
 
     log.info("chat WS open: device %s (%s)", device.name, device.device_id)
     session_id: str | None = None
+    # One consent cache per connection: the first "yes" for a `confirm` tool
+    # holds until this socket closes (dangerous tools still re-prompt).
+    consent_cache = SessionConsentCache()
     try:
         while True:
             msg = await _receive_json(websocket)
@@ -132,6 +140,7 @@ async def chat_ws(
                 consent_granted=consent_granted,
                 confirm_timeout=settings.gateway_confirm_timeout,
                 reply_language=language if language in ("es", "en") else None,
+                consent_cache=consent_cache,
             )
     except WebSocketDisconnect:
         log.info("chat WS closed: device %s", device.device_id)
@@ -167,6 +176,7 @@ async def _handle_turn(
     consent_granted: bool,
     confirm_timeout: float,
     reply_language: str | None = None,
+    consent_cache: SessionConsentCache | None = None,
 ) -> str | None:
     """Run one turn, streaming tokens (and confirm requests) to the client.
 
@@ -214,7 +224,9 @@ async def _handle_turn(
         # notify_tool_activity — activity is observability only.
         await websocket.send_json({"type": "tool_call", "tool": tool_name})
 
-    confirm_token = set_confirmer(_ws_confirm)
+    confirm_token = set_confirmer(
+        consent_cache.wrap(_ws_confirm) if consent_cache is not None else _ws_confirm
+    )
     activity_token = set_activity_notifier(_ws_tool_activity)
     try:
         handle = await orch.begin_stream(

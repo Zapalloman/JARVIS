@@ -317,9 +317,41 @@ The host PC's mic/speaker tied to the orchestrator. `apps/host-client/` (Python 
 
 Subdivides into roughly independent tracks. Each is a sub-phase or two. Order is negotiable; pick what's most useful.
 
-### 3a — OS control (M) ✅ (done 2026-05-10)
+### 3a — OS control (M) ✅ (done 2026-05-10 · smoke-tested live 2026-07-06)
 Sandboxed shell tool, file read/write within a configured workspace, app launch.
 `ShellRunTool`, `FileReadTool`, `FileWriteTool`, `AppLaunchTool`. 316 tests green.
+
+> **Live smoke + scope session (2026-07-06).** All four tools validated for real,
+> both directly and e2e through the production gateway with natural-language turns
+> (write→read roundtrip, path-traversal denied, `ls` via shell, blocklist rejects
+> `sudo rm -rf /`, kitty launched, disallowed app denied). Changes from the scope
+> discussion with the owner:
+> - **Workspace moved out of the repo** → `~/JarvisWorkspace` (D10 spirit).
+>   *Future:* the folder name/location must be user-chosen (rebrand-safe), not
+>   hardcoded "Jarvis" — revisit with 6.5 multi-OS distribution.
+> - **`app_launch` map is now per-host config**: `JARVIS_APP_COMMANDS` (JSON
+>   alias→argv) overrides the built-in defaults, which were Debian/GNOME-only and
+>   failed on the Hub (Arch/Hyprland: `terminal→kitty`, `files→thunar` in `.env`).
+>   `allowed_apps` default trimmed to `terminal,files` (no `browser` alias — web
+>   goes through BrowserOS).
+> - **Session-scoped consent** (`tools/session_consent.py`): the first approved
+>   confirmation for a `confirm` tool is remembered for the rest of the session
+>   (WS connection / TUI run / CLI run); `dangerous` tools re-prompt every call.
+>   Owner UX ask: one popup per session, not per call.
+> - **`code_run` parked**: Docker daemon stays off on the Hub; the tool fails with
+>   a clear actionable error. Enable docker.socket (or a demo flag) only when
+>   sandboxed demos are actually wanted.
+
+#### 3a.1 — Desktop app use (`desktop_use`) — FUTURE (idea registered 2026-07-06)
+OpenClaw-inspired: after launching an app, *operate* it — the native-desktop
+analog of the BrowserOS loop (see→act). OpenClaw does this with a
+`desktop-control` skill (pyautogui + screenshots + OpenCV template matching,
+X11/Windows). On the Hub (Wayland/Hyprland) the stack would be `grim` (capture)
++ `ydotool`/`wtype` (synthetic input) + `hyprctl` (window management), driven by
+a vision-capable model. What we deliberately do NOT copy from OpenClaw: its
+unsandboxed default shell and optional confirmations (CVE-2026-25253, one-click
+RCE, CVSS 8.8 — the cost of that posture). Jarvis keeps deny-by-default +
+human-in-the-loop; heavy multi-step tasks stay on `coding_agent` (opencode).
 
 ### 3b — Browser automation (L)
 Split into two sub-phases:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import logging
 from functools import lru_cache
 from pathlib import Path
 
@@ -196,14 +198,27 @@ class Settings(BaseSettings):
 
     # ── OS tools ──────────────────────────────────────────────────
     workspace: Path = Field(
-        default=REPO_ROOT / "workspace",
+        # Owner data lives outside the code repo (D10). The folder name is
+        # hardcoded for now; making it user-chosen is a future roadmap item.
+        default=Path.home() / "JarvisWorkspace",
         validation_alias="JARVIS_WORKSPACE",
         description="Root directory for shell/file tools. All tool I/O is sandboxed here.",
     )
     allowed_apps: str = Field(
-        default="browser,terminal,files,calculator,editor",
+        # NOTE: no "browser" alias — web navigation goes through the
+        # browser_* tools (BrowserOS), never a raw desktop browser.
+        default="terminal,files",
         validation_alias="JARVIS_ALLOWED_APPS",
         description="Comma-separated app aliases AppLaunchTool may launch.",
+    )
+    app_commands: str = Field(
+        default="",
+        validation_alias="JARVIS_APP_COMMANDS",
+        description=(
+            "JSON object mapping app alias -> argv list, extending/overriding "
+            'AppLaunchTool defaults per host. Example: {"terminal": ["kitty"], '
+            '"files": ["thunar"]}.'
+        ),
     )
 
     # ── Knowledge / ingest ────────────────────────────────────────────
@@ -300,6 +315,39 @@ class Settings(BaseSettings):
     def resolved_lancedb_path(self) -> Path:
         """Default to data_dir/lancedb if not set."""
         return self.lancedb_path or (self.data_dir / "lancedb")
+
+    def parsed_app_commands(self) -> dict[str, list[str]]:
+        """Parse JARVIS_APP_COMMANDS (JSON alias -> argv list) for AppLaunchTool.
+
+        Malformed JSON or entries degrade to {} / are skipped with a warning —
+        a bad .env line must not take the 24/7 service down.
+        """
+        raw = self.app_commands.strip()
+        if not raw:
+            return {}
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            logging.getLogger(__name__).warning(
+                "JARVIS_APP_COMMANDS is not valid JSON — ignoring app command overrides"
+            )
+            return {}
+        if not isinstance(data, dict):
+            logging.getLogger(__name__).warning(
+                "JARVIS_APP_COMMANDS must be a JSON object — ignoring app command overrides"
+            )
+            return {}
+        parsed: dict[str, list[str]] = {}
+        for alias, argv in data.items():
+            if isinstance(argv, list) and argv and all(isinstance(part, str) for part in argv):
+                parsed[alias.strip().lower()] = argv
+            else:
+                logging.getLogger(__name__).warning(
+                    "JARVIS_APP_COMMANDS entry %r must map to a non-empty list "
+                    "of strings — skipped",
+                    alias,
+                )
+        return parsed
 
 
 @lru_cache(maxsize=1)

@@ -1,1 +1,1 @@
-2026-07-05-phase-4.2.1-voice-polish.md
+2026-07-06-phase-3a-os-tools-smoke.md

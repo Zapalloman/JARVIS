@@ -653,12 +653,19 @@ class JarvisApp(App[None]):
                 cipher=cipher,
             )
 
-            dispatcher = ToolDispatcher(confirmation_provider=self._tui_confirm)
+            from jarvis_core.tools.session_consent import SessionConsentCache
+
+            # First "yes" per `confirm` tool holds for this TUI run.
+            dispatcher = ToolDispatcher(
+                confirmation_provider=SessionConsentCache().wrap(self._tui_confirm)
+            )
             dispatcher.register(GetTimeTool())
             dispatcher.register(RecallTool())
             dispatcher.register(FileReadTool(workspace=settings.workspace))
             dispatcher.register(FileWriteTool(workspace=settings.workspace))
-            dispatcher.register(AppLaunchTool(allowed=allowed))
+            dispatcher.register(
+                AppLaunchTool(allowed=allowed, extra_map=settings.parsed_app_commands())
+            )
             dispatcher.register(KnowledgeSearchTool(store=knowledge_store))
             dispatcher.register(CodingAgentTool())
             dispatcher.register(CodingAgentStatusTool())

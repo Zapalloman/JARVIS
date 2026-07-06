@@ -155,15 +155,16 @@ class _ArgsModel(BaseModel):
 class _ConfirmingOrchestrator(_FakeOrchestrator):
     """Streams one chunk whose production requires a tool confirmation."""
 
-    def __init__(self) -> None:
+    def __init__(self, sensitivity: str = "dangerous") -> None:
         super().__init__()
         self.approved: bool | None = None
+        self._sensitivity = sensitivity
 
     async def begin_stream(self, text: str, **kwargs: Any) -> _FakeHandle:
         outer = self
 
         async def _gen() -> AsyncGenerator[str, None]:
-            tool = SimpleNamespace(name="gmail_send", sensitivity="dangerous")
+            tool = SimpleNamespace(name="gmail_send", sensitivity=outer._sensitivity)
             outer.approved = await contextual_confirmation_provider(
                 tool,  # type: ignore[arg-type]
                 _ArgsModel(),
@@ -258,6 +259,46 @@ def test_chat_ws_confirm_denied(gateway_env: Path) -> None:
             ws.send_json({"type": "confirm_response", "id": req["id"], "approved": False})
             assert ws.receive_json() == {"type": "token", "text": "denegado"}
     assert fake.approved is False
+
+
+def test_chat_ws_confirm_remembered_within_connection(gateway_env: Path) -> None:
+    """A `confirm` tool approved once is not re-asked on the same socket."""
+    app = create_app()
+    fake = _ConfirmingOrchestrator(sensitivity="confirm")
+    app.state.orchestrator = fake
+    with TestClient(app) as client:
+        _, token = app.state.device_store.create("test-node")
+        with client.websocket_connect(f"/v1/chat?token={token}") as ws:
+            ws.send_json({"type": "chat", "text": "ejecuta el comando"})
+            assert ws.receive_json()["type"] == "session"
+            req = ws.receive_json()
+            assert req["type"] == "confirm_request"
+            ws.send_json({"type": "confirm_response", "id": req["id"], "approved": True})
+            assert ws.receive_json() == {"type": "token", "text": "enviado"}
+            assert ws.receive_json()["type"] == "done"
+            # Second turn, same tool: no confirm_request — grant remembered.
+            ws.send_json({"type": "chat", "text": "ejecútalo otra vez"})
+            assert ws.receive_json()["type"] == "session"
+            assert ws.receive_json() == {"type": "token", "text": "enviado"}
+    assert fake.approved is True
+
+
+def test_chat_ws_dangerous_reprompts_within_connection(gateway_env: Path) -> None:
+    """A `dangerous` tool re-asks on every turn even after an approval."""
+    app = create_app()
+    fake = _ConfirmingOrchestrator(sensitivity="dangerous")
+    app.state.orchestrator = fake
+    with TestClient(app) as client:
+        _, token = app.state.device_store.create("test-node")
+        with client.websocket_connect(f"/v1/chat?token={token}") as ws:
+            for _ in range(2):
+                ws.send_json({"type": "chat", "text": "envía el correo"})
+                assert ws.receive_json()["type"] == "session"
+                req = ws.receive_json()
+                assert req["type"] == "confirm_request"
+                ws.send_json({"type": "confirm_response", "id": req["id"], "approved": True})
+                assert ws.receive_json() == {"type": "token", "text": "enviado"}
+                assert ws.receive_json()["type"] == "done"
 
 
 def test_chat_ws_forwards_pinned_language(

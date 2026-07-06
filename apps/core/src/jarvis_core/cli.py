@@ -83,6 +83,7 @@ from jarvis_core.tools.builtins import (
     WebSearchTool,
 )
 from jarvis_core.tools.dispatcher import ToolDispatcher
+from jarvis_core.tools.session_consent import SessionConsentCache
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 
@@ -177,7 +178,7 @@ def _build_dispatcher(confirm_provider: ConfirmationProvider | None) -> ToolDisp
     d.register(ShellRunTool(workspace=settings.workspace))
     d.register(FileReadTool(workspace=settings.workspace))
     d.register(FileWriteTool(workspace=settings.workspace))
-    d.register(AppLaunchTool(allowed=allowed))
+    d.register(AppLaunchTool(allowed=allowed, extra_map=settings.parsed_app_commands()))
     d.register(WebFetchTool())
     d.register(WebSearchTool())
     d.register(KnowledgeSearchTool(store=knowledge_store))
@@ -349,7 +350,8 @@ async def _run(
         audit_sink=audit_sink,
         redactor=Redactor(),
     )
-    dispatcher = _build_dispatcher(make_cli_confirm())
+    # First "yes" per `confirm` tool holds for this CLI run (session consent).
+    dispatcher = _build_dispatcher(SessionConsentCache().wrap(make_cli_confirm()))
     orch = Orchestrator(
         memory=memory,
         router=router,

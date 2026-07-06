@@ -4,70 +4,52 @@
 Asistente personal IA 24/7, multi-LLM, multi-dispositivo. Roadmap en `docs/roadmap.md`.
 
 ## Current phase / status
-Roadmap **Phase 4 — Ecosystem**. **4.2 (PWA) cerrada** — chat, voz PTT y
-shell validados desde el iPhone (ST-22/23/24 ✅, HTTPS vía Tailscale
-Serve). **4.2.1 voice polish shipped 2026-07-05** y validado e2e con
-browser real contra el gateway de producción: idioma STT→TTS de punta a
-punta (con guess ES/EN de servidor — Parakeet no trae tag), TTS streaming
-por oraciones con cola ordenada (destapó y se arregló que kokoro-onnx no
-es thread-safe → lock), evento WS `tool_call` + indicador
-"Pensando…/Ejecutando <tool>…", onboarding de mic en standalone.
-Handoff completo: `docs/sessions/2026-07-05-phase-4.2.1-voice-polish.md` (= `latest.md`).
+Roadmap **Phase 4 — Ecosystem** (4.2 PWA cerrada y pulida). **Sesión
+2026-07-06: Phase 3a (OS tools) cerrada de verdad** — alcance definido con
+el dueño y smoke test live (directo + e2e gateway producción) que nunca se
+había hecho. Handoff: `docs/sessions/2026-07-06-phase-3a-os-tools-smoke.md`
+(= `latest.md`).
 
-## Done (sesión 2026-07-05, 7ª — 4.2.1)
-- PWA: `lib/voice.ts` (cola de oraciones, idioma, `primeMicPermission`),
-  `Chat.tsx` (troceo de tokens, indicador de actividad), `gateway.ts`
-  (evento `tool_call`).
-- Core: `stt/language.py` (guess ES/EN stopwords) + fallback en
-  `parakeet.py`; lock anti-carrera en `tts/kokoro_engine.py`; seam
-  `tools/activity.py` + notificación en dispatcher + reenvío WS en
-  `gateway/api.py`.
-- Tests: core **824 passed** (+14) · ruff/mypy verdes · `tsc` + `next
-  build` limpios. Servicio `jarvis-core` redeployado y validado live.
-
-**4.2.2 shipped misma sesión** (feedback en vivo): pill Auto/ES/EN que
-fija STT + voz + idioma de respuesta (le gana a todos los espejos de
-idioma: regla de hora KI-39, acks, inyección realtime — validado e2e en
-ambos sentidos), PTT redondo grande centrado (fuera del gesto iOS).
-KI-40/KI-41 registrados; 4.2.3 (screenshots browser→PWA) en roadmap.
+## Done (sesión 2026-07-06, 8ª — 3a alcance + smoke)
+- Investigación OpenClaw → NO copiar shell sin gates (CVE-2026-25253);
+  idea `desktop_use` registrada como 3a.1 FUTURE (grim+ydotool+hyprctl en
+  Wayland); tareas pesadas siguen en `coding_agent`.
+- Workspace → `~/JarvisWorkspace` (fuera del repo; rename configurable =
+  futuro). `app_launch` con `JARVIS_APP_COMMANDS` por host (Hub:
+  kitty/thunar; el mapa viejo era Debian y nunca funcionó en Arch).
+- **Consent por sesión** (`tools/session_consent.py`): primer "sí" por tool
+  `confirm` vale toda la sesión (WS/TUI/CLI); `dangerous` re-pregunta.
+- `code_run` aparcado (Docker off, error claro). Core **846** tests, +14.
+- Smoke: 7/7 directo; e2e con frases naturales OK, confirm una-vez validado
+  live, dispositivo revocado.
 
 ## Next (por orden)
-1. **Re-test desde el iPhone**: voz EN/ES con y sin pin, PTT nuevo,
-   multi-oración, indicador de tools, prompt de mic al abrir.
-   (~~Keyring~~ ✅ 2026-07-05: Javier corrió el script y "abre mi email"
-   funcionó desde el móvil — 15-20s el primer turno (~10s = cold start
-   de BrowserOS con APPIMAGE_EXTRACT_AND_RUN), follow-up casi instantáneo.)
-2. Decidir siguiente fase: **5.0 Router v2** (KI-28) vs **4.2.3
-   screenshots**. (4.3 Raspberry → FUTURE, Javier no tiene hardware.)
-3. **Smoke test + alcance de las tools de OS (3a) — nunca probadas live**
-   (detectado por Javier 2026-07-05): `file_read`, `file_write`,
-   `app_launch` (+ `code_run`). Sesión corta: discutir alcance primero
-   (rutas permitidas, apps lanzables, gates de confirmación) y luego
-   probarlas por voz/PWA según el protocolo de testing (Claude automatiza,
-   Javier hace las reales supervisado).
-4. Pendientes chicos: **4.2.4 icono del mic** (SVG minimalista/tech en vez
-   del emoji 🎙, detalle en roadmap); cold start de BrowserOS (pre-extraer
-   AppImage / prewarm al arrancar el servicio).
-5. Backlog: cancel de turno por WS, KI-36 (eco), KI-41 (bind al boot),
-   wake-word cp312, borrar rama remota `hub-2026-07-03`.
+1. **Re-test desde el iPhone** (Javier): voz EN/ES con/sin pin, PTT,
+   multi-oración, indicador tools, mic standalone + **confirm
+   una-vez-por-sesión con shell_run/file_write desde la PWA**.
+2. Decidir siguiente fase: **5.0 Router v2** (KI-28, dolor #1) vs **4.2.3
+   screenshots browser→PWA**.
+3. Pendientes chicos: 4.2.4 icono mic (SVG), prewarm/pre-extract BrowserOS.
+4. Backlog: cancel de turno por WS, KI-36 (eco), KI-40, KI-41 (bind al
+   boot — ojo: gateway escucha SOLO en la IP de Tailscale), wake-word
+   cp312, borrar rama remota `hub-2026-07-03`.
 
 ## Artifacts & paths
 | Archivo | Contenido |
 |---|---|
-| `apps/core/src/jarvis_core/stt/language.py` | guess ES/EN por stopwords (nuevo) |
-| `apps/core/src/jarvis_core/tools/activity.py` | seam ContextVar de actividad de tools (nuevo) |
-| `apps/core/src/jarvis_core/tts/kokoro_engine.py` | lock de síntesis (kokoro-onnx no thread-safe) |
-| `apps/core/src/jarvis_core/gateway/api.py` | protocolo WS + evento `tool_call` |
-| `apps/mobile-pwa/lib/voice.ts` | cola de oraciones + idioma + onboarding mic |
-| `apps/mobile-pwa/components/Chat.tsx` | troceo por oraciones + indicador actividad |
-| `docs/sessions/2026-07-05-phase-4.2.1-voice-polish.md` | handoff completo |
+| `apps/core/src/jarvis_core/tools/session_consent.py` | cache de consentimiento por sesión (nuevo) |
+| `apps/core/src/jarvis_core/config.py` | workspace `~/JarvisWorkspace`, `JARVIS_APP_COMMANDS` |
+| `apps/core/src/jarvis_core/gateway/api.py` | consent cache por conexión WS + protocolo |
+| `apps/tui/src/jarvis_tui/app.py`, `apps/core/src/jarvis_core/cli.py` | wiring extra_map + consent |
+| `docs/roadmap.md` | 3a smoke-tested, 3a.1 desktop_use FUTURE |
+| `docs/sessions/2026-07-06-phase-3a-os-tools-smoke.md` | handoff completo |
 
 ## How to resume
 ```bash
 cd /home/javier/coding/jarvis && cat docs/sessions/latest.md   # handoff completo
-# Tests: core 824 ✅ · tsc/next build ✅ · servicio jarvis-core redeployado
-# Siguiente: re-test iPhone (4.2.1) → decidir 4.3 vs Router v2.
+# Tests: core 846 ✅ · smoke 3a live ✅ · servicio jarvis-core redeployado
+# Siguiente: re-test iPhone → decidir Router v2 vs 4.2.3.
 ```
 
 ---
-Last updated: 2026-07-05 15:35 (4.2.1 + 4.2.2 shipped y validados e2e; pendientes de Javier: keyring + re-test iPhone).
+Last updated: 2026-07-06 03:05 (3a alcance + smoke live; pendiente de Javier: re-test iPhone).
