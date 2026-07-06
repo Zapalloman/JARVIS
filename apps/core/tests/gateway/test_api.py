@@ -6,6 +6,7 @@ from collections.abc import AsyncGenerator, Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -353,6 +354,94 @@ def test_chat_ws_emits_tool_call_events(gateway_env: Path) -> None:
             assert ws.receive_json() == {"type": "tool_call", "tool": "web_search"}
             assert ws.receive_json() == {"type": "token", "text": "Listo, señor."}
             assert ws.receive_json()["type"] == "done"
+
+
+class _BrowserTurnOrchestrator(_FakeOrchestrator):
+    """Streams a turn that drives a browser tool (4.2.3 screenshot trigger)."""
+
+    async def begin_stream(self, text: str, **kwargs: Any) -> _FakeHandle:
+        from jarvis_core.tools.activity import notify_tool_activity
+
+        async def _gen() -> AsyncGenerator[str, None]:
+            await notify_tool_activity("browser_open")
+            yield "Abierto, señor."
+
+        handle = _FakeHandle([])
+        handle._iter = _gen()
+        return handle
+
+
+def test_chat_ws_browser_turn_attaches_screenshot(gateway_env: Path) -> None:
+    """A turn that used browser_* tools pushes an attachment after done, and
+    the media id it references serves the screenshot bytes."""
+    import jarvis_core.tools.builtins.browser.session as browser_session
+
+    app = create_app()
+    app.state.orchestrator = _BrowserTurnOrchestrator()
+    with (
+        patch.object(browser_session, "is_session_active", return_value=True),
+        patch.object(browser_session, "get_current_page", new=AsyncMock(return_value=3)),
+        patch.object(
+            browser_session,
+            "screenshot_page",
+            new=AsyncMock(return_value=(b"fake-jpeg", "image/jpeg")),
+        ) as shot,
+        TestClient(app) as client,
+    ):
+        _, token = app.state.device_store.create("test-node")
+        with client.websocket_connect(f"/v1/chat?token={token}") as ws:
+            ws.send_json({"type": "chat", "text": "abre gmail"})
+            assert ws.receive_json()["type"] == "session"
+            assert ws.receive_json() == {"type": "tool_call", "tool": "browser_open"}
+            assert ws.receive_json()["type"] == "token"
+            assert ws.receive_json()["type"] == "done"
+            attachment = ws.receive_json()
+            assert attachment["type"] == "attachment"
+            assert attachment["kind"] == "image"
+            assert attachment["path"].startswith("/v1/media/")
+        shot.assert_awaited_once_with(3)
+        resp = client.get(attachment["path"], headers={"Authorization": f"Bearer {token}"})
+        assert resp.status_code == 200
+        assert resp.content == b"fake-jpeg"
+
+
+def test_chat_ws_no_screenshot_without_browser_session(gateway_env: Path) -> None:
+    """No open BrowserOS session → no attachment (and no browser launch)."""
+    import jarvis_core.tools.builtins.browser.session as browser_session
+
+    app = create_app()
+    app.state.orchestrator = _BrowserTurnOrchestrator()
+    with (
+        patch.object(browser_session, "is_session_active", return_value=False),
+        patch.object(browser_session, "get_session") as get_session,
+        TestClient(app) as client,
+    ):
+        _, token = app.state.device_store.create("test-node")
+        with client.websocket_connect(f"/v1/chat?token={token}") as ws:
+            ws.send_json({"type": "chat", "text": "abre gmail"})
+            while ws.receive_json()["type"] != "done":
+                pass
+            # A second turn proves nothing was queued between turns.
+            ws.send_json({"type": "chat", "text": "abre gmail"})
+            assert ws.receive_json()["type"] == "session"
+        get_session.assert_not_called()
+
+
+def test_chat_ws_non_browser_turn_sends_no_attachment(gateway_env: Path) -> None:
+    import jarvis_core.tools.builtins.browser.session as browser_session
+
+    app = create_app()
+    app.state.orchestrator = _ToolCallingOrchestrator()  # web_search, not browser_*
+    with (
+        patch.object(browser_session, "is_session_active", return_value=True) as active,
+        TestClient(app) as client,
+    ):
+        _, token = app.state.device_store.create("test-node")
+        with client.websocket_connect(f"/v1/chat?token={token}") as ws:
+            ws.send_json({"type": "chat", "text": "busca algo"})
+            while ws.receive_json()["type"] != "done":
+                pass
+        active.assert_not_called()
 
 
 @pytest.mark.asyncio

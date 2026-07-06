@@ -8,8 +8,10 @@
 # - Named jarvis-core.service (the ADR predates the multi-app split; the
 #   host voice loop is a separate concern).
 #
-# If JARVIS_HOST is a tailnet IP, the first bind can fail until tailscaled
-# is up — Restart=on-failure + RestartSec retries until it is.
+# If JARVIS_HOST is a tailnet IP, the first bind fails until tailscaled is up
+# (KI-41). A user unit cannot be ordered After= the system tailscaled.service,
+# so ExecStartPre waits for the address instead; Restart=on-failure stays as
+# the safety net.
 
 [Unit]
 Description=Jarvis Core gateway (Hub orchestrator + STT/TTS + pairing)
@@ -18,6 +20,7 @@ After=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=%h/coding/jarvis/apps/core
+ExecStartPre=%h/coding/jarvis/scripts/systemd/wait-for-host-ip.sh %h/coding/jarvis/.env 90
 ExecStart=%h/coding/jarvis/apps/core/.venv/bin/jarvis-core
 Restart=on-failure
 RestartSec=5

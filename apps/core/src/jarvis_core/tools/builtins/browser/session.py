@@ -133,18 +133,40 @@ def is_session_supervised() -> bool:
 # ── Auto-launch ──────────────────────────────────────────────────────────
 
 
+def _resolve_appimage(path: Path) -> str:
+    """Prefer a pre-extracted AppImage over the AppImage itself.
+
+    ``APPIMAGE_EXTRACT_AND_RUN=1`` re-extracts the whole image to /tmp on every
+    launch (several seconds of cold-start). ``scripts/extract-browseros.sh``
+    extracts it once to ``<name>.extracted/squashfs-root/`` next to the file;
+    when that extraction exists and is at least as new as the AppImage (a
+    stale one would run an outdated browser after an update), launch its
+    ``AppRun`` directly and skip the per-launch extraction entirely.
+    """
+    if path.suffix != ".AppImage":
+        return str(path)
+    apprun = path.with_suffix(".extracted") / "squashfs-root" / "AppRun"
+    try:
+        if apprun.is_file() and apprun.stat().st_mtime >= path.stat().st_mtime:
+            return str(apprun)
+    except OSError:
+        pass
+    return str(path)
+
+
 def _find_browseros_bin() -> str | None:
     """Locate the BrowserOS executable: env override, PATH, then known paths."""
     env = os.environ.get("JARVIS_BROWSEROS_BIN")
     if env:
-        return env if Path(env).expanduser().is_file() else None
+        p = Path(env).expanduser()
+        return _resolve_appimage(p) if p.is_file() else None
     on_path = shutil.which("browseros")
     if on_path:
         return on_path
     for cand in _BIN_CANDIDATES:
         p = Path(cand).expanduser()
         if p.is_file():
-            return str(p)
+            return _resolve_appimage(p)
     return None
 
 
@@ -153,6 +175,7 @@ def _spawn_detached(binary: str) -> None:
 
     For ``.AppImage`` binaries we set ``APPIMAGE_EXTRACT_AND_RUN=1`` so they run
     on hosts that ship FUSE3 but not the libfuse2 AppImages need (e.g. Arch).
+    Pre-extracted installs (see ``_resolve_appimage``) skip that cost.
     """
     env = os.environ.copy()
     if binary.endswith(".AppImage"):
@@ -458,6 +481,35 @@ async def fill_ref(page: int, ref: str, value: str) -> str:
         return await call_tool("act", {"page": page, "kind": "fill", "ref": ref, "value": value})
     await call_tool("fill", {"page": page, "element": _ref_to_int(ref), "text": value})
     return await snapshot_page(page)
+
+
+async def screenshot_page(page: int) -> tuple[bytes, str]:
+    """Capture a screenshot of a page; returns ``(image_bytes, mime_type)``.
+
+    JPEG at moderate quality — these shots travel to the owner's phone over
+    the tailnet (4.2.3 supervision), so size beats fidelity. Unlike the other
+    operations this needs the raw MCP image block (base64 ``data``), which
+    ``call_tool``'s text flattening would drop.
+    """
+    import base64
+
+    sess = await get_session()
+    tool = "screenshot" if _active_dialect() == "new" else "take_screenshot"
+    args = {"page": page, "format": "jpeg", "quality": 60}
+    try:
+        result = await asyncio.wait_for(sess.session.call_tool(tool, args), _CALL_TIMEOUT_SECONDS)
+    except TimeoutError as exc:
+        raise RuntimeError(
+            f"browser tool {tool!r} timed out after {_CALL_TIMEOUT_SECONDS:.0f}s "
+            "(BrowserOS did not respond)"
+        ) from exc
+    if getattr(result, "isError", False):
+        raise RuntimeError(_flatten(result) or f"{tool} failed")
+    for block in getattr(result, "content", []) or []:
+        data = getattr(block, "data", None)
+        if data:
+            return base64.b64decode(data), getattr(block, "mimeType", None) or "image/jpeg"
+    raise RuntimeError(f"{tool} returned no image block")
 
 
 async def read_page(page: int, selector: str | None = None) -> str:

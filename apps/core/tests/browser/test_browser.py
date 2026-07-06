@@ -9,7 +9,9 @@ that fake, so the tools are exercised end-to-end.
 from __future__ import annotations
 
 import asyncio
+import os
 from collections.abc import AsyncGenerator
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -528,6 +530,101 @@ async def test_ensure_running_disabled_skips_launch(monkeypatch: pytest.MonkeyPa
     ):
         assert await sess_mod._ensure_browseros_running() is False
         popen.assert_not_called()
+
+
+# ── screenshot_page (4.2.3 supervision shots) ──────────────────────────────
+
+
+def _image_result(data_b64: str, mime: str = "image/jpeg") -> MagicMock:
+    block = MagicMock()
+    block.text = None
+    block.data = data_b64
+    block.mimeType = mime
+    result = MagicMock()
+    result.content = [block]
+    result.isError = False
+    return result
+
+
+async def test_screenshot_page_decodes_image_block() -> None:
+    import base64
+
+    payload = base64.b64encode(b"jpeg-bytes").decode()
+    fake = _seed_session(overrides={"screenshot": lambda n, a: _image_result(payload)})
+    data, mime = await sess_mod.screenshot_page(2)
+    assert (data, mime) == (b"jpeg-bytes", "image/jpeg")
+    fake.session.call_tool.assert_awaited_once_with(
+        "screenshot", {"page": 2, "format": "jpeg", "quality": 60}
+    )
+
+
+async def test_screenshot_page_old_dialect_uses_take_screenshot() -> None:
+    import base64
+
+    payload = base64.b64encode(b"png-bytes").decode()
+    fake = _seed_session(
+        overrides={"take_screenshot": lambda n, a: _image_result(payload, "image/png")}
+    )
+    sess_mod._dialect = "old"
+    data, mime = await sess_mod.screenshot_page(1)
+    assert (data, mime) == (b"png-bytes", "image/png")
+    assert fake.session.call_tool.await_args.args[0] == "take_screenshot"
+
+
+async def test_screenshot_page_raises_without_image_block() -> None:
+    def _text_only(name: str, args: dict[str, Any]) -> MagicMock:
+        result = _fake_result("just text, no image")
+        result.content[0].data = None
+        return result
+
+    _seed_session(overrides={"screenshot": _text_only})
+    with pytest.raises(RuntimeError, match="no image block"):
+        await sess_mod.screenshot_page(1)
+
+
+# ── Pre-extracted AppImage preference (skip per-launch extraction) ─────────
+
+
+def _make_appimage(tmp_path: Path) -> Path:
+    appimage = tmp_path / "BrowserOS.AppImage"
+    appimage.write_bytes(b"fake")
+    return appimage
+
+
+def test_resolve_appimage_prefers_fresh_extraction(tmp_path: Path) -> None:
+    appimage = _make_appimage(tmp_path)
+    apprun = tmp_path / "BrowserOS.extracted" / "squashfs-root" / "AppRun"
+    apprun.parent.mkdir(parents=True)
+    apprun.write_bytes(b"run")
+    os.utime(apprun, (appimage.stat().st_mtime + 10,) * 2)
+    assert sess_mod._resolve_appimage(appimage) == str(apprun)
+
+
+def test_resolve_appimage_ignores_stale_extraction(tmp_path: Path) -> None:
+    """An extraction older than the AppImage would run an outdated browser."""
+    appimage = _make_appimage(tmp_path)
+    apprun = tmp_path / "BrowserOS.extracted" / "squashfs-root" / "AppRun"
+    apprun.parent.mkdir(parents=True)
+    apprun.write_bytes(b"run")
+    os.utime(apprun, (appimage.stat().st_mtime - 10,) * 2)
+    assert sess_mod._resolve_appimage(appimage) == str(appimage)
+
+
+def test_resolve_appimage_no_extraction_falls_back(tmp_path: Path) -> None:
+    appimage = _make_appimage(tmp_path)
+    assert sess_mod._resolve_appimage(appimage) == str(appimage)
+
+
+def test_find_bin_env_override_resolves_extraction(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    appimage = _make_appimage(tmp_path)
+    apprun = tmp_path / "BrowserOS.extracted" / "squashfs-root" / "AppRun"
+    apprun.parent.mkdir(parents=True)
+    apprun.write_bytes(b"run")
+    os.utime(apprun, (appimage.stat().st_mtime + 10,) * 2)
+    monkeypatch.setenv("JARVIS_BROWSEROS_BIN", str(appimage))
+    assert sess_mod._find_browseros_bin() == str(apprun)
 
 
 # ── Dialect detection + old-dialect mapping (BrowserOS API flip-flops) ─────

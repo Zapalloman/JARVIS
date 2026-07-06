@@ -7,6 +7,7 @@ import {
   getLangPref,
   getSessionId,
   getToken,
+  mediaUrl,
   setLangPref,
   setSessionId,
   type LangPref,
@@ -26,6 +27,8 @@ import {
 interface Message {
   role: "user" | "assistant" | "system";
   text: string;
+  // Authenticated media URL (4.2.3): browser screenshot bubbles.
+  image?: string;
 }
 
 interface ConfirmRequest {
@@ -72,7 +75,9 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
   const appendChunk = useCallback((chunk: string) => {
     setMessages((prev) => {
       const last = prev[prev.length - 1];
-      if (last?.role === "assistant") {
+      // Never merge text into a screenshot bubble (a late attachment can land
+      // mid-stream) — start a fresh assistant bubble instead.
+      if (last?.role === "assistant" && !last.image) {
         return [...prev.slice(0, -1), { ...last, text: last.text + chunk }];
       }
       return [...prev, { role: "assistant", text: chunk }];
@@ -141,6 +146,14 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
         case "tool_call":
           setActivity(`Ejecutando ${event.tool}…`);
           break;
+        case "attachment": {
+          // Post-turn browser screenshot — what Jarvis saw, for supervision.
+          const token = getToken();
+          if (event.kind === "image" && token) {
+            append({ role: "assistant", text: "", image: mediaUrl(event.path, token) });
+          }
+          break;
+        }
         case "confirm_request":
           setConfirm(event);
           break;
@@ -354,11 +367,18 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
         {messages.length === 0 && (
           <p style={styles.empty}>A sus órdenes, señor.</p>
         )}
-        {messages.map((m, i) => (
-          <div key={i} style={{ ...styles.bubble, ...bubbleStyle(m.role) }}>
-            {m.text}
-          </div>
-        ))}
+        {messages.map((m, i) =>
+          m.image ? (
+            <div key={i} style={{ ...styles.bubble, ...bubbleStyle(m.role), ...styles.shotBubble }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={m.image} alt="Captura del navegador de Jarvis" style={styles.shot} />
+            </div>
+          ) : (
+            <div key={i} style={{ ...styles.bubble, ...bubbleStyle(m.role) }}>
+              {m.text}
+            </div>
+          ),
+        )}
         {streaming && messages[messages.length - 1]?.role !== "assistant" && (
           <div style={{ ...styles.bubble, ...bubbleStyle("assistant") }}>…</div>
         )}
@@ -401,10 +421,11 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
           onPointerCancel={stopPtt}
           onPointerLeave={stopPtt}
           onContextMenu={(e) => e.preventDefault()}
+          className={voiceState === "recording" ? "ptt-pulse" : undefined}
           disabled={status !== "online" || streaming || voiceState === "transcribing"}
           aria-label="Mantén pulsado para hablar"
         >
-          {voiceState === "transcribing" ? "…" : "🎙"}
+          {voiceState === "transcribing" ? "…" : <MicIcon />}
         </button>
         <div style={styles.inputRow}>
           <input
@@ -425,6 +446,29 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
         </div>
       </footer>
     </main>
+  );
+}
+
+// Thin-stroke mic mark (4.2.4): capsule + cradle on a ◆ base echoing the
+// brand mark. Inherits currentColor — accent when idle, white while recording.
+function MicIcon() {
+  return (
+    <svg
+      width={30}
+      height={30}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x={9} y={3} width={6} height={10} rx={3} />
+      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" />
+      <path d="M12 18v2" />
+      <path d="M12 20l1.5 1.5L12 23l-1.5-1.5z" fill="currentColor" stroke="none" />
+    </svg>
   );
 }
 
@@ -574,9 +618,12 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: "50%",
     border: "1px solid var(--border)",
     background: "var(--bg)",
-    color: "var(--text)",
+    color: "var(--accent)",
     fontSize: "1.7rem",
     lineHeight: 1,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
     touchAction: "none",
     userSelect: "none",
     WebkitUserSelect: "none",
@@ -586,4 +633,6 @@ const styles: Record<string, React.CSSProperties> = {
     borderColor: "var(--danger)",
     color: "#fff",
   },
+  shotBubble: { padding: "0.35rem", maxWidth: "92%" },
+  shot: { display: "block", maxWidth: "100%", borderRadius: 10 },
 };

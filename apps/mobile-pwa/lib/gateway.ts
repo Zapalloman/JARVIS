@@ -6,6 +6,7 @@ export type ServerEvent =
   | { type: "token"; text: string }
   | { type: "tool_call"; tool: string }
   | { type: "done"; session_id: string; provider: string; model: string | null }
+  | { type: "attachment"; kind: string; path: string }
   | {
       type: "confirm_request";
       id: string;
@@ -76,4 +77,10 @@ export async function pairDevice(code: string, name: string): Promise<PairResult
 export function chatWsUrl(token: string): string {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   return `${proto}//${location.host}/v1/chat?token=${encodeURIComponent(token)}`;
+}
+
+// Media attachments (4.2.3): <img> can't send headers, so auth rides the query
+// string (require_device accepts ?token=, same as the chat WS).
+export function mediaUrl(path: string, token: string): string {
+  return `${path}?token=${encodeURIComponent(token)}`;
 }

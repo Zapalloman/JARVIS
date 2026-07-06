@@ -12,6 +12,8 @@ WS /v1/chat protocol (JSON messages):
     {"type": "token", "text": "..."}                # streaming response chunk
     {"type": "tool_call", "tool": "..."}            # a tool started executing
     {"type": "done", "session_id", "provider", "model"}
+    {"type": "attachment", "kind": "image", "path": "/v1/media/..."}
+        # post-turn browser screenshot (4.2.3); client appends its own ?token=
     {"type": "confirm_request", "id", "tool", "sensitivity", "args"}
     {"type": "error", "code": "...", "message": "..."}
 
@@ -150,6 +152,39 @@ async def chat_ws(
             await websocket.close(code=1011)
 
 
+# Strong refs so fire-and-forget tasks aren't garbage-collected mid-flight.
+_background_tasks: set[asyncio.Task[None]] = set()
+
+
+def _spawn_background(coro: Any) -> None:
+    task = asyncio.create_task(coro)
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
+
+
+async def _send_browser_screenshot(websocket: WebSocket) -> None:
+    """Capture what Jarvis saw in the browser and push it as an attachment.
+
+    Best-effort supervision (4.2.3): any failure is logged and dropped — a
+    missing screenshot must never break the conversation. Only runs against
+    an already-open BrowserOS session; it will not (re)launch the browser.
+    """
+    from jarvis_core.tools.builtins.browser import session as browser_session
+
+    if not browser_session.is_session_active():
+        return
+    try:
+        page = await browser_session.get_current_page()
+        data, mime = await browser_session.screenshot_page(page)
+        cache = websocket.app.state.media_cache
+        media_id = cache.put(data, mime)
+        await websocket.send_json(
+            {"type": "attachment", "kind": "image", "path": f"/v1/media/{media_id}"}
+        )
+    except Exception:
+        log.debug("post-turn browser screenshot failed (ignored)", exc_info=True)
+
+
 async def _receive_json(websocket: WebSocket) -> dict[str, Any] | None:
     raw = await websocket.receive_text()
     try:
@@ -218,10 +253,15 @@ async def _handle_turn(
             log.warning("confirmation for tool %r timed out — denied", tool.name)
             return False
 
+    browser_used = False
+
     async def _ws_tool_activity(tool_name: str) -> None:
         # The tool loop runs inside the handle iteration below (same task),
         # so this send never races a token send. Failures are swallowed by
         # notify_tool_activity — activity is observability only.
+        nonlocal browser_used
+        if tool_name.startswith("browser_"):
+            browser_used = True
         await websocket.send_json({"type": "tool_call", "tool": tool_name})
 
     confirm_token = set_confirmer(
@@ -247,6 +287,11 @@ async def _handle_turn(
                 "model": handle.decision.primary.model,
             }
         )
+        if browser_used:
+            # After `done` so the screenshot round-trip never adds turn
+            # latency (4.2.3); a WS message is one frame, so this send can't
+            # corrupt a later turn's stream even if it lands mid-turn.
+            _spawn_background(_send_browser_screenshot(websocket))
         return handle.session_id
     except ConsentRequiredError as exc:
         await _send_error(

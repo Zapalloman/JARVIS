@@ -19,6 +19,8 @@ from jarvis_core.config import REPO_ROOT, get_settings
 from jarvis_core.gateway.api import router as gateway_router
 from jarvis_core.gateway.auth import require_device
 from jarvis_core.gateway.devices import DeviceStore, PairingCodes
+from jarvis_core.gateway.media import MediaCache
+from jarvis_core.gateway.media import router as media_router
 from jarvis_core.stt.api import router as stt_router
 from jarvis_core.tts.api import router as tts_router
 
@@ -29,6 +31,7 @@ log = logging.getLogger(__name__)
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     app.state.device_store = DeviceStore(settings.data_dir / "devices.json")
+    app.state.media_cache = MediaCache()
     app.state.pairing_codes = PairingCodes(
         settings.data_dir / "pairing_code.json",
         ttl_seconds=settings.pairing_ttl_seconds,
@@ -62,6 +65,8 @@ def create_app() -> FastAPI:
     # HTTP and WS routes alike (HTTPConnection), so it covers /v1/stt/stream too.
     app.include_router(stt_router, dependencies=[Depends(require_device)])
     app.include_router(tts_router, dependencies=[Depends(require_device)])
+    # Browser-action screenshots (4.2.3) — same paired-device gate as voice.
+    app.include_router(media_router, dependencies=[Depends(require_device)])
     # Mobile PWA (4.2, ADR 0006): static Next.js export served at /app when
     # built (`npm run build` in apps/mobile-pwa). Unauthenticated on purpose —
     # it IS the pairing screen; the gateway is tailnet-only (ADR 0007) and

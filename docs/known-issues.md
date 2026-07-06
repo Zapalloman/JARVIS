@@ -37,12 +37,16 @@ hay mezcla posible.
 **Pendiente:** mejorar el modo auto (¿idioma del *turno* propagado también a la directiva de
 respuesta? ¿histéresis de idioma por sesión?). Baja prioridad mientras el pin funcione.
 
-### KI-41 — jarvis-core muere al boot si arranca antes que Tailscale asigne la IP 🔵 ABIERTO (Baja)
+### KI-41 — jarvis-core muere al boot si arranca antes que Tailscale asigne la IP ✅ RESUELTO (2026-07-06, pendiente validar en un boot real)
 **Síntoma (logs 2026-07-05 10:07):** `[Errno 99] cannot assign requested address` al bindear
-`100.100.149.17:8765` → el servicio cae al arrancar el PC y systemd lo relevanta después.
-**Fix candidato:** `After=tailscaled.service` + `Restart=on-failure` con backoff en la unit
-(`scripts/systemd/`), o bindear `0.0.0.0` y dejar el aislamiento a la tailnet/firewall.
-**Prioridad:** Baja (se auto-recupera), pero ensucia el boot y puede dejar ventana sin gateway.
+`100.100.149.17:8765` → el servicio caía al arrancar el PC y systemd lo relevantaba después.
+**Fix (2026-07-06):** el candidato `After=tailscaled.service` NO aplica — la unit es *user* y no
+puede ordenarse contra units del sistema. En su lugar, `ExecStartPre=scripts/systemd/
+wait-for-host-ip.sh` espera (≤90s) a que la IP de `JARVIS_HOST` exista en alguna interfaz antes
+de arrancar el gateway; wildcard/loopback/hostname salen inmediato, y el timeout degrada a
+arrancar igual (mismo comportamiento que antes, con `Restart=on-failure` de red de seguridad).
+Unit reinstalada y validada con restart en caliente (ExecStartPre `status=0`); falta verlo en un
+boot real del PC.
 
 ### ~~KI-31 — Primer turno tarda ~30s (cold-load del detector semántico de browser)~~ ✅ RESUELTO (validado live 2026-06-27)
 **Validación live (Javier, 2026-06-27):** "el hola ahora es mucho más rápido". Log confirma ~1.6s

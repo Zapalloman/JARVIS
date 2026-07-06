@@ -616,21 +616,26 @@ reply language (new `language` field on the WS `chat` message → persona
 `REPLY_LANGUAGE_DIRECTIVES`); PTT is now a large round button centered
 above the input row. TUI language toggle deferred (config-forced today).
 
-### 4.2.3 — Browser action screenshots in the PWA (M) — NOT STARTED
-Owner request: when Jarvis operates the browser (or later a desktop app)
-from a mobile turn, attach a screenshot of what Jarvis saw to the PWA chat
-so the owner can supervise remotely. Sketch: BrowserOS-MCP screenshot after
-action turns → new WS event (`attachment`?) with an authenticated media URL
-→ image bubble in `Chat.tsx`. Needs care with size/PII (D4) and turn
-latency (send async after `done`).
+### 4.2.3 — Browser action screenshots in the PWA (M) — ✅ SHIPPED 2026-07-06
+Owner request: when Jarvis operates the browser from a mobile turn, attach a
+screenshot of what Jarvis saw to the PWA chat for remote supervision.
+Shipped: `screenshot_page` in the browser session layer (BrowserOS
+`take_screenshot`/`screenshot` per dialect, JPEG q60, raw image block —
+verified live against the MCP server); gateway tracks `browser_*` usage per
+turn via the activity notifier and, **after `done`** (zero turn latency),
+captures + pushes `{"type":"attachment","kind":"image","path":"/v1/media/…"}`;
+blobs live only in an in-memory `MediaCache` (LRU 16, TTL 10 min, never on
+disk — D4) served by `GET /v1/media/{id}` behind `require_device`; the PWA
+renders an image bubble (client appends its own `?token=`). Never (re)launches
+the browser just for a shot; failures are silent. Smoke live e2e: natural
+phrase → browser_open → attachment → media 200 / anon 401.
 
-### 4.2.4 — PWA mic icon redesign (S) — NOT STARTED
+### 4.2.4 — PWA mic icon redesign (S) — ✅ SHIPPED 2026-07-06
 Owner feedback (2026-07-05): the 🎙 emoji on the PTT button reads generic.
-Replace with an inline SVG mark — minimalist/tech, movie-Jarvis aesthetic,
-consistent with the ◆ brand mark and the neural-orb identity (see
-`project_ui_direction`): thin strokes, accent color `var(--accent)`, subtle
-glow/pulse while recording (reuse the existing recording state), no emoji
-fonts. Same asset should later serve the TUI/web orb family.
+Shipped: inline thin-stroke SVG mic (capsule + cradle) standing on a solid
+◆ base echoing the brand mark; idle in `var(--accent)`, recording turns the
+button red with a soft ripple pulse + icon glow (CSS `ptt-ripple`). No emoji
+fonts. Same asset can later serve the TUI/web orb family.
 
 ### 4.3 — Raspberry Pi node (M) — FUTURE (deferred 2026-07-05: no hardware)
 `apps/raspberry-node/` Python client, mic + speaker + LEDs, wake word local, all reasoning at Hub.
