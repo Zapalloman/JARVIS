@@ -9,6 +9,7 @@ from jarvis_core.tools.builtins.browser import (
     BrowserExtractTool,
     BrowserFillTool,
     BrowserOpenTool,
+    BrowserScreenshotTool,
     BrowserSnapshotTool,
 )
 from jarvis_core.tools.builtins.code_run import CodeRunTool
@@ -46,6 +47,7 @@ __all__ = [
     "BrowserExtractTool",
     "BrowserFillTool",
     "BrowserOpenTool",
+    "BrowserScreenshotTool",
     "BrowserSnapshotTool",
     "CalendarCreateEventTool",
     "CalendarListEventsTool",

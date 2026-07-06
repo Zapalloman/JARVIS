@@ -582,6 +582,52 @@ async def test_screenshot_page_raises_without_image_block() -> None:
         await sess_mod.screenshot_page(1)
 
 
+# ── BrowserScreenshotTool (on-demand "send me a photo") ─────────────────────
+
+
+async def test_browser_screenshot_delivers_via_attachment_sink() -> None:
+    import base64
+
+    from jarvis_core.tools import attachment as attach_mod
+    from jarvis_core.tools.builtins.browser.screenshot import BrowserScreenshotTool
+
+    payload = base64.b64encode(b"jpeg-bytes").decode()
+    _seed_session(overrides={"screenshot": lambda n, a: _image_result(payload)})
+    received: list[tuple[bytes, str]] = []
+
+    async def _sink(data: bytes, mime: str) -> bool:
+        received.append((data, mime))
+        return True
+
+    tool = BrowserScreenshotTool()
+    token = attach_mod.set_attachment_sink(_sink)
+    try:
+        result = await tool.execute(tool.args_schema(), CTX)
+    finally:
+        attach_mod.reset_attachment_sink(token)
+    assert result["delivered"] is True
+    assert received == [(b"jpeg-bytes", "image/jpeg")]
+
+
+async def test_browser_screenshot_reports_when_no_channel() -> None:
+    import base64
+
+    from jarvis_core.tools.builtins.browser.screenshot import BrowserScreenshotTool
+
+    payload = base64.b64encode(b"jpeg-bytes").decode()
+    _seed_session(overrides={"screenshot": lambda n, a: _image_result(payload)})
+    # No sink attached (CLI/TUI): the tool reports non-delivery, doesn't raise.
+    tool = BrowserScreenshotTool()
+    result = await tool.execute(tool.args_schema(), CTX)
+    assert result["delivered"] is False
+
+
+async def test_browser_screenshot_sensitivity_is_safe() -> None:
+    from jarvis_core.tools.builtins.browser.screenshot import BrowserScreenshotTool
+
+    assert BrowserScreenshotTool.sensitivity == "safe"
+
+
 # ── Pre-extracted AppImage preference (skip per-launch extraction) ─────────
 
 

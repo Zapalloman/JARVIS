@@ -43,6 +43,7 @@ from jarvis_core.config import get_settings
 from jarvis_core.orchestrator import Orchestrator
 from jarvis_core.router.router import ConsentRequiredError, RouterError
 from jarvis_core.tools.activity import reset_activity_notifier, set_activity_notifier
+from jarvis_core.tools.attachment import reset_attachment_sink, set_attachment_sink
 from jarvis_core.tools.base import Tool, ToolContext
 from jarvis_core.tools.session_consent import SessionConsentCache
 
@@ -173,6 +174,18 @@ def _spawn_background(coro: Any) -> None:
     task.add_done_callback(_background_tasks.discard)
 
 
+async def _push_image_attachment(websocket: WebSocket, data: bytes, mime: str) -> None:
+    """Cache an image and tell the client where to fetch it (4.2.3).
+
+    Shared by the automatic post-turn shot and the on-demand browser_screenshot
+    tool so both deliver images the same way.
+    """
+    media_id = websocket.app.state.media_cache.put(data, mime)
+    await websocket.send_json(
+        {"type": "attachment", "kind": "image", "path": f"/v1/media/{media_id}"}
+    )
+
+
 async def _send_browser_screenshot(websocket: WebSocket) -> None:
     """Capture what Jarvis saw in the browser and push it as an attachment.
 
@@ -189,11 +202,7 @@ async def _send_browser_screenshot(websocket: WebSocket) -> None:
             await asyncio.sleep(_SHOT_SETTLE_SECONDS)  # let async SPA content paint
         page = await browser_session.get_current_page()
         data, mime = await browser_session.screenshot_page(page)
-        cache = websocket.app.state.media_cache
-        media_id = cache.put(data, mime)
-        await websocket.send_json(
-            {"type": "attachment", "kind": "image", "path": f"/v1/media/{media_id}"}
-        )
+        await _push_image_attachment(websocket, data, mime)
     except Exception:
         log.debug("post-turn browser screenshot failed (ignored)", exc_info=True)
 
@@ -267,6 +276,7 @@ async def _handle_turn(
             return False
 
     browser_used = False
+    attachment_sent = False
 
     async def _ws_tool_activity(tool_name: str) -> None:
         # The tool loop runs inside the handle iteration below (same task),
@@ -277,10 +287,19 @@ async def _handle_turn(
             browser_used = True
         await websocket.send_json({"type": "tool_call", "tool": tool_name})
 
+    async def _ws_attachment_sink(data: bytes, mime: str) -> bool:
+        # On-demand path: browser_screenshot captured an image and wants it in
+        # the chat. Same media cache + event as the automatic post-turn shot.
+        nonlocal attachment_sent
+        await _push_image_attachment(websocket, data, mime)
+        attachment_sent = True
+        return True
+
     confirm_token = set_confirmer(
         consent_cache.wrap(_ws_confirm) if consent_cache is not None else _ws_confirm
     )
     activity_token = set_activity_notifier(_ws_tool_activity)
+    attachment_token = set_attachment_sink(_ws_attachment_sink)
     try:
         handle = await orch.begin_stream(
             text,
@@ -300,10 +319,11 @@ async def _handle_turn(
                 "model": handle.decision.primary.model,
             }
         )
-        if browser_used:
+        if browser_used and not attachment_sent:
             # After `done` so the screenshot round-trip never adds turn
             # latency (4.2.3); a WS message is one frame, so this send can't
-            # corrupt a later turn's stream even if it lands mid-turn.
+            # corrupt a later turn's stream even if it lands mid-turn. Skip when
+            # browser_screenshot already delivered one on demand this turn.
             _spawn_background(_send_browser_screenshot(websocket))
         return handle.session_id
     except ConsentRequiredError as exc:
@@ -324,5 +344,6 @@ async def _handle_turn(
         await _send_error(websocket, "internal_error", "Turn failed — see Hub logs.")
         return session_id
     finally:
+        reset_attachment_sink(attachment_token)
         reset_activity_notifier(activity_token)
         reset_confirmer(confirm_token)

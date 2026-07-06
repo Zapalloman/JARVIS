@@ -635,6 +635,17 @@ async content in. BrowserOS has no load/idle signal and its `fullPage` capture
 hangs the MCP call, so the background shot now waits a fixed beat
 (`JARVIS_BROWSER_SHOT_SETTLE`, default 2s) before capturing; being post-`done`
 this adds no turn latency. If a heavy page still lands mid-render, raise it.
+**On-demand shot 2026-07-06:** the owner also wanted to *ask* for a picture
+("mándame una foto de la pantalla"), but the shot was only ever automatic —
+there was no tool the model could call, so it answered it couldn't. Added
+`browser_screenshot` (sensitivity=safe): captures the current page and pushes
+it through a new per-turn attachment channel (`tools/attachment.py`, a
+ContextVar sink mirroring the activity/confirm seams) that the gateway maps to
+the same `MediaCache` + `attachment` event. The auto post-`done` shot is
+skipped when the tool already delivered one this turn (no duplicate). On
+surfaces with no channel (CLI/TUI) the tool reports non-delivery instead of
+failing. Live e2e: "mándame una foto" → browser_screenshot → attachment
+mid-turn → media 200, and the automatic shot did not fire twice.
 
 ### 4.2.4 — PWA mic icon redesign (S) — ✅ SHIPPED 2026-07-06
 Owner feedback (2026-07-05): the 🎙 emoji on the PTT button reads generic.

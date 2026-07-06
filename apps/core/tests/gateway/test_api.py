@@ -428,6 +428,57 @@ def test_chat_ws_no_screenshot_without_browser_session(gateway_env: Path) -> Non
         get_session.assert_not_called()
 
 
+class _OnDemandScreenshotOrchestrator(_FakeOrchestrator):
+    """Streams a turn that invokes browser_screenshot (on-demand image)."""
+
+    async def begin_stream(self, text: str, **kwargs: Any) -> _FakeHandle:
+        from jarvis_core.tools.activity import notify_tool_activity
+        from jarvis_core.tools.attachment import send_attachment
+
+        async def _gen() -> AsyncGenerator[str, None]:
+            await notify_tool_activity("browser_screenshot")
+            delivered = await send_attachment(b"ondemand-jpeg", "image/jpeg")
+            yield "Aquí tiene, señor." if delivered else "No pude mostrarla."
+
+        handle = _FakeHandle([])
+        handle._iter = _gen()
+        return handle
+
+
+def test_chat_ws_on_demand_screenshot_attaches_and_skips_auto(gateway_env: Path) -> None:
+    """browser_screenshot delivers an image mid-turn via the attachment sink,
+    and the automatic post-done shot is skipped (no duplicate)."""
+    import jarvis_core.tools.builtins.browser.session as browser_session
+
+    app = create_app()
+    app.state.orchestrator = _OnDemandScreenshotOrchestrator()
+    with (
+        # If the auto path ran it would call these — assert it did not.
+        patch.object(browser_session, "is_session_active", return_value=True) as active,
+        patch.object(browser_session, "screenshot_page", new=AsyncMock()) as auto_shot,
+        TestClient(app) as client,
+    ):
+        _, token = app.state.device_store.create("test-node")
+        with client.websocket_connect(f"/v1/chat?token={token}") as ws:
+            ws.send_json({"type": "chat", "text": "mándame una foto"})
+            assert ws.receive_json()["type"] == "session"
+            assert ws.receive_json() == {"type": "tool_call", "tool": "browser_screenshot"}
+            attachment = ws.receive_json()
+            assert attachment["type"] == "attachment"
+            assert attachment["path"].startswith("/v1/media/")
+            assert ws.receive_json()["type"] == "token"
+            assert ws.receive_json()["type"] == "done"
+            # Second turn to drain any stray background attachment.
+            ws.send_json({"type": "chat", "text": "hola"})
+            assert ws.receive_json()["type"] == "session"
+        # Auto post-done shot must not have fired (on-demand already delivered).
+        active.assert_not_called()
+        auto_shot.assert_not_awaited()
+        resp = client.get(attachment["path"], headers={"Authorization": f"Bearer {token}"})
+        assert resp.status_code == 200
+        assert resp.content == b"ondemand-jpeg"
+
+
 def test_chat_ws_non_browser_turn_sends_no_attachment(gateway_env: Path) -> None:
     import jarvis_core.tools.builtins.browser.session as browser_session
 
