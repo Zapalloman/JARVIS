@@ -666,8 +666,21 @@ const styles: Record<string, React.CSSProperties> = {
     borderColor: "var(--danger)",
     color: "#fff",
   },
-  shotBubble: { padding: "0.35rem", maxWidth: "92%" },
-  shot: { display: "block", maxWidth: "100%", borderRadius: 10, cursor: "pointer" },
+  shotBubble: { padding: "0.35rem", maxWidth: "100%", width: "100%" },
+  shot: {
+    display: "block",
+    width: "100%",
+    maxWidth: "100%",
+    // Browser shots are wide desktop viewports; on a phone they scale down to a
+    // short strip. Give the thumbnail a floor and a frame so it reads as a whole
+    // image (never a "header-only" sliver) while it streams in over the tailnet.
+    // The lightbox holds the full-res, zoomable version.
+    minHeight: 120,
+    objectFit: "contain",
+    background: "var(--bg)",
+    borderRadius: 10,
+    cursor: "pointer",
+  },
   shotHint: {
     display: "block",
     textAlign: "center",

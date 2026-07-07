@@ -753,6 +753,27 @@ por ahora.
 **Pendiente:** revalidar live que ahora los follow-ups van directo al navegador sin repetir. El turno **inicial** sin cue sigue dependiendo de la lista de cues (no hay sesión todavía) — si molesta, ampliar cues o sesgar el primer turno.
 **Prioridad:** era Alta (UX del flujo real). Resuelto; pendiente smoke live.
 
+### KI-42 — El agente no abre el correo pedido: devuelve la bandeja y agota el tool-loop 🔴 ABIERTO (Alta — 2026-07-07)
+**Síntoma (2026-07-07, PWA en iPhone):** "muéstrame el último correo" → Jarvis
+abre Gmail pero **se queda en la bandeja de entrada**; no abre el mensaje
+concreto. En el log del core aparece `tool-call loop exhausted 5 rounds;
+forcing plain reply` (repetido). El screenshot que llega es la bandeja, no el
+correo. Relacionado pero distinto de [[KI-25]] (esa es *latencia* del tool-loop;
+esta es *no completar* la tarea) y de [[KI-28]] (esa es no *entrar* al browser;
+esta es entrar pero no *navegar* al objetivo).
+**Segunda cara del mismo turno ([[KI-28]] / [[KI-20]]):** cuando el dueño dijo
+"ahora sí hazlo" (anáfora, sin cue explícito ni la palabra "correo"), el router
+no reconoció la intención de browser y respondió "déjame verificarlo" sin
+llamar tool; hubo que repetir el pedido textual. Confirma que la detección de
+entrada por cues-substring sigue siendo el agujero (se cierra con Router v2, 5.0).
+**Hipótesis a diagnosticar:** el agente hace snapshot de la bandeja pero no
+emite el click-by-id sobre el primer mensaje (o lo emite mal y reintenta hasta
+agotar las 5 rondas). Falta logging detallado de qué tools intenta en cada
+ronda. **Siguiente paso:** subir verbosidad del tool-loop del browser y capturar
+un turno real para ver si es un click que falla (quick win) o falta de
+capacidad de planificación (→ Router v2 / mejor modelo para pasos mecánicos).
+**Prioridad:** Alta — es el uso #1 real del navegador por voz.
+
 ---
 
 ## Verificar antes de cada avance de fase

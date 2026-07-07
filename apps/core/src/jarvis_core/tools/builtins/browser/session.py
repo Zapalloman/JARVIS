@@ -181,12 +181,22 @@ def _spawn_detached(binary: str) -> None:
     For ``.AppImage`` binaries we set ``APPIMAGE_EXTRACT_AND_RUN=1`` so they run
     on hosts that ship FUSE3 but not the libfuse2 AppImages need (e.g. Arch).
     Pre-extracted installs (see ``_resolve_appimage``) skip that cost.
+
+    ``--password-store=basic`` keeps BrowserOS off the system keyring (gnome-
+    keyring / KWallet). Jarvis drives the browser headlessly on behalf of a
+    remote PWA client, so a "unlock keyring" GUI dialog on the Hub is a hard
+    stop no one can answer from a phone — and while it's locked Chromium can't
+    decrypt saved cookies, so the Gmail session is lost every launch and the
+    user is asked to log in again. With ``basic`` the profile stores its own
+    key (this is a dedicated automation profile living under the user's local
+    data dir, so file-permission protection is acceptable): no dialog, and the
+    session persists across restarts.
     """
     env = os.environ.copy()
     if binary.endswith(".AppImage"):
         env["APPIMAGE_EXTRACT_AND_RUN"] = "1"
     subprocess.Popen(
-        [binary],
+        [binary, "--password-store=basic"],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

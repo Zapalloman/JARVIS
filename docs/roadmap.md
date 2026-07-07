@@ -660,24 +660,49 @@ long-press can save it). *Not re-validated e2e this session — repeated service
 restarts left the local BrowserOS MCP flapping (503); `screenshot_page` with
 settle verified directly (11.7 KB) and unit tests green.*
 
-### 4.2.3a — Dedicated Hyprland workspace for BrowserOS (S) — NEXT SESSION
-Owner's fix for the half-screen-shot problem (2026-07-06): BrowserOS opens on
-**whatever Hyprland workspace is active**, so if the owner is tiling another
-app there, BrowserOS gets half the screen and the screenshot is half-width.
-Idea: launch/pin BrowserOS on a workspace the owner never uses (9 or 10) so it
-always gets the full screen, out of the way. Options to evaluate next session:
-- **Hyprland window rule** (cleanest, no code): a `windowrule`/`windowrulev2`
-  in `hyprland.conf` matching BrowserOS's class → `workspace 10`, plus maybe
-  `fullscreen`/`maximize`. Jarvis doesn't need to know; the WM handles it.
-  Need BrowserOS's window class (`hyprctl clients` while it runs).
-- **Launch-time assignment**: have Jarvis's auto-launch (`_spawn_detached` in
-  `browser/session.py`) start it on workspace 10 (e.g. `hyprctl dispatch
-  exec "[workspace 10 silent] <bin>"`), keeping the WM-specific bit isolated
-  and opt-in via env (portability — D wayland-only, gate behind a setting).
-Preference: try the window rule first (zero code, owner-owned config); fall
-back to launch-time only if the rule can't catch the class reliably. This does
-**not** fix the `fullPage` gap — it just guarantees a full-screen window to
-shoot. Cross-ref [[project_browseros_eval]], [[reference_browseros_launch]].
+### 4.2.3a — Dedicated Hyprland workspace for BrowserOS (S) — ✅ SHIPPED 2026-07-07
+Owner's fix for the half-screen-shot problem: BrowserOS opened on **whatever
+Hyprland workspace was active**, so if the owner was tiling another app there,
+BrowserOS got half the screen and the screenshot was half-width. Solved with a
+**Hyprland window rule** (zero code in the repo — owner-owned config), plus two
+supporting fixes that fell out of live testing on the iPhone PWA:
+
+- **Window rule** (`~/.config/hypr/hyprland.conf`): pins BrowserOS to workspace
+  10, full-screen, silent (no focus steal). Verified on a cold start → window
+  opens at 1920×1080 on ws10 while the active workspace stays put.
+  ```
+  windowrule = match:class chromium-browser, workspace 10 silent
+  windowrule = match:class chromium-browser, fullscreen on
+  workspace = 10, monitor:DP-1
+  ```
+  **Gotcha (cost most of the session):** Hyprland **0.53+ reworked the
+  windowrule syntax** (breaking). The old `windowrule = float, class:^(x)$`
+  form — and `windowrulev2` — now error `invalid field … missing a value`. New
+  form is `match:<field> <regex>` matchers (space-separated, **no comma between
+  matchers**), a comma, then the rule. Matchers are **fullmatch**, so `class`
+  works but a bare `BrowserOS` in `initialtitle` needs `.*BrowserOS.*`.
+  **`match:initialtitle` is useless for workspace rules anyway**: the window
+  title isn't set yet when Hyprland maps the window and evaluates the static
+  rule, so it never fires — matched on `class` only (safe here: Chrome is
+  `google-chrome`, Brave is `brave-browser`, no plain Chromium installed).
+- **Keyboard access**: activated `bind = $mainMod, 0, workspace, 10` (was
+  commented) so the owner can reach ws10 with `SUPER+0` to supervise — his
+  binds only went to 9. This was the actual "I don't see BrowserOS" bug.
+- **Keyring** (D11): BrowserOS (Chromium) hit the system
+  gnome-keyring on launch and popped a local "unlock keyring" dialog nobody can
+  answer from a phone; while locked it couldn't decrypt saved cookies, so the
+  Gmail session was lost every launch. Fixed by launching with
+  `--password-store=basic` (`_spawn_detached` in `browser/session.py`): no
+  dialog, session persists. One-time cost: cookies encrypted under the old
+  keyring key are dropped once (owner re-logs in).
+- **PWA thumbnail**: wide desktop shots scaled to a short strip in the chat
+  bubble and read as "header only"; the thumbnail now fills the bubble width
+  with a min-height and frame (full-res, zoomable version still in the
+  lightbox). `components/Chat.tsx`.
+
+This does **not** fix the `fullPage` gap — it just guarantees a full-screen
+window to shoot. Cross-ref [[project_browseros_dedicated_workspace]],
+[[project_browseros_eval]], [[reference_browseros_launch]].
 
 ### 4.2.4 — PWA mic icon redesign (S) — ✅ SHIPPED 2026-07-06
 Owner feedback (2026-07-05): the 🎙 emoji on the PTT button reads generic.

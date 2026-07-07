@@ -1,1 +1,1 @@
-2026-07-06-phase-4.2.3-screenshot-followups.md
+2026-07-07-phase-4.2.3a-workspace-keyring.md
