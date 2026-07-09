@@ -135,6 +135,40 @@ async def test_close_session_returns_false_when_none() -> None:
     assert await sess_mod.close_session() is False
 
 
+async def test_connect_fails_fast_when_endpoint_never_comes_up() -> None:
+    """A failed launch must raise a clear error, not hang on initialize()."""
+    with (
+        patch.object(sess_mod, "_ensure_browseros_running", new=AsyncMock(return_value=False)),
+        pytest.raises(RuntimeError, match="not reachable"),
+    ):
+        await sess_mod._connect()
+
+
+def test_graphical_env_noop_when_display_present(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Inside a graphical session we inherit as-is — discover nothing."""
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-1")
+    assert sess_mod._graphical_env() == {}
+
+
+def test_graphical_env_discovers_from_runtime_dir(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """With no display in env, discover the live session from XDG_RUNTIME_DIR."""
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    # Wayland socket + its lock sidecar (which must be ignored).
+    (tmp_path / "wayland-1").touch()
+    (tmp_path / "wayland-1.lock").touch()
+    # Hyprland instance dir.
+    (tmp_path / "hypr" / "SIG123").mkdir(parents=True)
+
+    env = sess_mod._graphical_env()
+    assert env["WAYLAND_DISPLAY"] == "wayland-1"
+    assert env["HYPRLAND_INSTANCE_SIGNATURE"] == "SIG123"
+    assert env["XDG_CURRENT_DESKTOP"] == "Hyprland"
+
+
 async def test_is_session_supervised_tracks_active() -> None:
     assert not sess_mod.is_session_supervised()
     _seed_session()

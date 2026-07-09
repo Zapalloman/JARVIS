@@ -776,6 +776,40 @@ capacidad de planificación (→ Router v2 / mejor modelo para pasos mecánicos)
 
 ---
 
+### KI-43 — BrowserOS no arranca desde el servicio systemd: sin `WAYLAND_DISPLAY`/`DISPLAY` ✅ RESUELTO (2026-07-09)
+**Síntoma (2026-07-09, PWA en iPhone):** "muéstrame el correo" → Jarvis solo
+dice "enseguida señor" y no pasa nada; BrowserOS nunca abre. En el journal:
+`[browser] BrowserOS launched but its MCP endpoint never answered`, seguido de
+un traceback largo en `session.initialize()` y el WebSocket del PWA cerrándose.
+**Enmascaraba a [[KI-42]]:** el turno ni siquiera llegaba a navegar — fallaba en
+el arranque del navegador, así que KI-42 (no abre el correo concreto) no se
+reprodujo esta vez y sigue sin confirmar en vivo.
+**Causa raíz:** `jarvis-core` corre como **systemd user service** iniciado en
+boot (antes del login gráfico) y Hyprland **no importa** su entorno gráfico a
+`systemd --user`. Resultado: el proceso del servicio no tiene `WAYLAND_DISPLAY`
+ni `DISPLAY`. Al lanzar BrowserOS (Chromium) heredando ese entorno sin display,
+Chromium no puede pintar ventana → su servidor MCP (atado al navegador vía CDP)
+nunca levanta. Funcionaba al probar manualmente porque la terminal sí tenía el
+display. Diagnóstico: el mismo binario lanzado desde un shell con display da
+MCP 200 en ~12s; el entorno del PID del servicio no tenía las vars de display.
+**Fix (`browser/session.py`):**
+1. `_graphical_env()` — descubre `WAYLAND_DISPLAY` (socket en `$XDG_RUNTIME_DIR`),
+   `DISPLAY` (socket X en `/tmp/.X11-unix`) y `HYPRLAND_INSTANCE_SIGNATURE`
+   (dir más reciente en `$XDG_RUNTIME_DIR/hypr`) de la sesión gráfica **viva al
+   momento del spawn**, e inyecta solo lo que falte en el env del hijo BrowserOS.
+   No-op si el proceso ya tiene display. `jarvis-core` sigue headless 24/7; solo
+   el hijo GUI obtiene display, y el que existe *ahora* (correcto: BrowserOS se
+   lanza on-demand, ya con el usuario logueado).
+2. Fail-fast en `_connect`: si `_ensure_browseros_running()` devuelve False,
+   levanta un `RuntimeError` accionable en vez de colgar `_CONNECT_TIMEOUT_SECONDS`
+   en `initialize()` con un traceback feo.
+**Validación:** E2E real con el entorno despojado de display (idéntico al de
+systemd) → `_graphical_env` descubrió las 4 vars, BrowserOS levantó, MCP 200 en
+7s. Tests nuevos (discovery + no-op + fail-fast). Suite core 871 passed.
+**Prioridad:** Alta (bloqueaba todo el navegador por voz desde la PWA).
+
+---
+
 ## Verificar antes de cada avance de fase
 
 - [ ] `uv run pytest -q` en `apps/core/` → 633+ passed

@@ -175,12 +175,59 @@ def _find_browseros_bin() -> str | None:
     return None
 
 
+def _graphical_env() -> dict[str, str]:
+    """Discover the live graphical session's display vars, best-effort.
+
+    Jarvis runs as a ``systemd --user`` service (ADR 0008) that starts at boot,
+    before the graphical login, so its environment has **no** ``WAYLAND_DISPLAY``
+    / ``DISPLAY`` — and Hyprland does not import them into the systemd manager.
+    A child Chromium spawned with that bare env can't open a window, so its MCP
+    server (bound to the live browser via CDP) never comes up and the launch
+    looks like "MCP never answered". We fix it here rather than coupling the
+    whole service's lifecycle to the graphical session: only the GUI child needs
+    a display, and it needs the display that exists *right now* at spawn time.
+
+    Returns the subset of display vars that are missing from ``os.environ`` and
+    discoverable from ``$XDG_RUNTIME_DIR`` (empty when the process already has a
+    display, or when the host is genuinely headless — in which case the launch
+    is expected to fail and the caller reports it).
+    """
+    if os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"):
+        return {}  # already inside a graphical session — inherit as-is
+    runtime = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+    found: dict[str, str] = {}
+    # Wayland socket: $XDG_RUNTIME_DIR/wayland-N (skip the .lock sidecar).
+    with suppress(OSError):
+        sockets = sorted(p.name for p in runtime.glob("wayland-*") if not p.name.endswith(".lock"))
+        if sockets:
+            found["WAYLAND_DISPLAY"] = sockets[0]
+    # X / Xwayland socket: /tmp/.X11-unix/XN → DISPLAY=:N (Chromium uses Xwayland
+    # unless told --ozone-platform=wayland, so this is usually the critical one).
+    with suppress(OSError):
+        x_sockets = sorted(Path("/tmp/.X11-unix").glob("X*"))
+        if x_sockets:
+            found["DISPLAY"] = ":" + x_sockets[0].name[1:]
+    # Hyprland instance signature: newest dir under $XDG_RUNTIME_DIR/hypr.
+    with suppress(OSError):
+        instances = sorted(
+            (runtime / "hypr").iterdir(), key=lambda p: p.stat().st_mtime, reverse=True
+        )
+        if instances:
+            found["HYPRLAND_INSTANCE_SIGNATURE"] = instances[0].name
+            found.setdefault("XDG_CURRENT_DESKTOP", "Hyprland")
+    return found
+
+
 def _spawn_detached(binary: str) -> None:
     """Launch the browser fully detached from this process (fire-and-forget).
 
     For ``.AppImage`` binaries we set ``APPIMAGE_EXTRACT_AND_RUN=1`` so they run
     on hosts that ship FUSE3 but not the libfuse2 AppImages need (e.g. Arch).
     Pre-extracted installs (see ``_resolve_appimage``) skip that cost.
+
+    A display is injected via ``_graphical_env`` when this process lacks one (the
+    normal case under systemd) so the headed Chromium can actually paint a window
+    and bring up its MCP server.
 
     ``--password-store=basic`` keeps BrowserOS off the system keyring (gnome-
     keyring / KWallet). Jarvis drives the browser headlessly on behalf of a
@@ -195,6 +242,10 @@ def _spawn_detached(binary: str) -> None:
     env = os.environ.copy()
     if binary.endswith(".AppImage"):
         env["APPIMAGE_EXTRACT_AND_RUN"] = "1"
+    display = _graphical_env()
+    if display:
+        _log.info("[browser] injecting graphical env for launch: %s", sorted(display))
+        env.update(display)
     subprocess.Popen(
         [binary, "--password-store=basic"],
         stdin=subprocess.DEVNULL,
@@ -292,7 +343,17 @@ async def _connect() -> _McpBrowser:
     except ImportError as exc:
         raise ImportError(_MISSING_MSG) from exc
 
-    await _ensure_browseros_running()
+    if not await _ensure_browseros_running():
+        # BrowserOS is down and either auto-launch is off or the freshly-spawned
+        # process never brought up its MCP endpoint (e.g. no graphical session to
+        # paint into). Fail fast with an actionable message instead of hanging
+        # _CONNECT_TIMEOUT_SECONDS on an initialize() that can't complete.
+        raise RuntimeError(
+            "BrowserOS MCP endpoint is not reachable at "
+            f"{MCP_URL}. It may have failed to launch (is a graphical session "
+            "active on the Hub?) or its MCP server is disabled "
+            "(enable it once at chrome://browseros/mcp)."
+        )
 
     stack = AsyncExitStack()
     try:
