@@ -1,1 +1,1 @@
-2026-07-09-ki43-browseros-display-env.md
+2026-07-12-ki44-ki45-browser-resilience.md

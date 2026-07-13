@@ -753,7 +753,7 @@ por ahora.
 **Pendiente:** revalidar live que ahora los follow-ups van directo al navegador sin repetir. El turno **inicial** sin cue sigue dependiendo de la lista de cues (no hay sesión todavía) — si molesta, ampliar cues o sesgar el primer turno.
 **Prioridad:** era Alta (UX del flujo real). Resuelto; pendiente smoke live.
 
-### KI-42 — El agente no abre el correo pedido: devuelve la bandeja y agota el tool-loop 🔴 ABIERTO (Alta — 2026-07-07)
+### KI-42 — El agente no abre el correo pedido: devuelve la bandeja y agota el tool-loop 🟢 NO REPRODUCIDO (2026-07-12)
 **Síntoma (2026-07-07, PWA en iPhone):** "muéstrame el último correo" → Jarvis
 abre Gmail pero **se queda en la bandeja de entrada**; no abre el mensaje
 concreto. En el log del core aparece `tool-call loop exhausted 5 rounds;
@@ -773,6 +773,13 @@ ronda. **Siguiente paso:** subir verbosidad del tool-loop del browser y capturar
 un turno real para ver si es un click que falla (quick win) o falta de
 capacidad de planificación (→ Router v2 / mejor modelo para pasos mecánicos).
 **Prioridad:** Alta — es el uso #1 real del navegador por voz.
+**Reprueba en vivo (2026-07-12, PWA iPhone, post-fix KI-43):** "muéstrame el
+correo" → BrowserOS arrancó, abrió Gmail **y navegó al mensaje concreto** (título
+de ventana = asunto del correo; screenshot servido a la PWA ~22s tras el STT).
+No reproducido. Se deja en observación: si reaparece, el siguiente paso sigue
+siendo subir la verbosidad del tool-loop (args + preview de resultado por ronda
+en `orchestrator.py::_execute_tool_call`). La *segunda cara* (anáfora "ahora sí
+hazlo" sin cue) sigue abierta como [[KI-28]]/[[KI-20]] → Router v2 (5.0).
 
 ---
 
@@ -806,7 +813,50 @@ MCP 200 en ~12s; el entorno del PID del servicio no tenía las vars de display.
 **Validación:** E2E real con el entorno despojado de display (idéntico al de
 systemd) → `_graphical_env` descubrió las 4 vars, BrowserOS levantó, MCP 200 en
 7s. Tests nuevos (discovery + no-op + fail-fast). Suite core 871 passed.
+**Confirmado en vivo (2026-07-12):** turno por voz desde la PWA con el servicio
+arrancado en boot (sin display en su env) → BrowserOS abrió y navegó. Cerrado.
 **Prioridad:** Alta (bloqueaba todo el navegador por voz desde la PWA).
+
+---
+
+### KI-44 — Windowrule de ws10 no dispara: BrowserOS corre en XWayland y la clase va capitalizada ✅ RESUELTO (2026-07-12)
+**Síntoma (2026-07-12, reprueba de KI-43):** BrowserOS abrió en el workspace
+activo del dueño, no en el ws10 dedicado (4.2.3a), y sin fullscreen.
+**Causa raíz:** la windowrule de `hyprland.conf` matcheaba `chromium-browser`
+en minúscula. El casing de la clase depende del backend: en Wayland nativo el
+`app_id` es `chromium-browser`, pero BrowserOS lanzado por `jarvis-core` (sin
+flags ozone) usa **XWayland**, donde `WM_CLASS` se reporta `Chromium-browser`.
+El regex de la regla es case-sensitive → nunca disparó para la ventana real.
+**Fix:** `(?i)` en ambas reglas de `~/.config/hypr/hyprland.conf` (config fuera
+del repo, como el resto de 4.2.3a):
+`windowrule = match:class (?i)chromium-browser, workspace 10 silent` (+ fullscreen).
+Cubre ambos backends; si algún día se lanza con `--ozone-platform=wayland`
+sigue funcionando. Verificado con `hyprctl reload` + ventana movida a ws10
+fullscreen. Backup previo en `hyprland.conf.bak-ki44`.
+
+---
+
+### KI-45 — Sesión MCP cacheada queda muerta si BrowserOS muere: el browser entero se atasca ✅ FIX APLICADO — smoke en vivo pendiente (2026-07-12)
+**Síntoma (2026-07-12):** tras cerrar BrowserOS externamente (kill / el dueño
+cierra la ventana / crash), el siguiente turno por voz devuelve "el navegador
+tiene problemas técnicos" y no hace nada. En el journal:
+`anyio.ClosedResourceError` en `send_request` (también en el screenshot
+post-turno: `post-turn browser screenshot failed`). El estado persiste: **todos**
+los turnos de browser fallan hasta reiniciar el servicio.
+**Causa raíz:** `get_session()` (`browser/session.py`) devolvía la sesión MCP
+cacheada del singleton sin comprobar que su transporte siguiera vivo. Si el
+proceso BrowserOS moría debajo, la sesión quedaba zombie y nada la invalidaba.
+**Fix (`browser/session.py`):** `_call_raw()` — helper compartido por
+`call_tool` y `screenshot_page` — captura errores de transporte muerto
+(`anyio.ClosedResourceError`/`BrokenResourceError`/`ConnectionError`), descarta
+la sesión cacheada (`_drop_session`, identity-guarded, aclose con timeout 2s) y
+**reintenta una vez**: `get_session()` reconecta y relanza BrowserOS si hace
+falta. Reintentar es seguro: transporte muerto ⇒ la llamada nunca llegó a un
+navegador vivo. Si el reintento también falla → `RuntimeError` limpio, no
+traceback crudo.
+**Validación:** 2 tests nuevos (reconexión + error limpio en doble fallo);
+suite core 873 passed. **Smoke en vivo pendiente** (ver handoff 2026-07-12).
+**Prioridad:** Alta — escenario cotidiano (el dueño puede cerrar el navegador).
 
 ---
 
