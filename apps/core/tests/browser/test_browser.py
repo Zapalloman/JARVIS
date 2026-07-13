@@ -213,6 +213,41 @@ async def test_call_tool_times_out_instead_of_hanging(monkeypatch: pytest.Monkey
         await sess_mod.call_tool("take_snapshot", {"page": 1})
 
 
+async def test_call_tool_reconnects_when_transport_dead() -> None:
+    """A dead cached session must be dropped and the call retried once (KI-45).
+
+    BrowserOS dying under us (crash, owner closes the window) used to wedge the
+    whole browser layer: every call hit anyio.ClosedResourceError until the
+    gateway restarted.
+    """
+    import anyio
+
+    dead = _seed_session()
+    dead.session.call_tool = AsyncMock(side_effect=anyio.ClosedResourceError())
+    fresh = _make_fake_session()
+    with patch.object(sess_mod, "_connect", new=AsyncMock(return_value=fresh)):
+        result = await sess_mod.call_tool("snapshot", {"page": 1})
+    assert result == _RESPONSES["snapshot"]
+    assert sess_mod._session is fresh
+    dead.stack.aclose.assert_awaited_once()
+
+
+async def test_call_tool_raises_clean_error_when_retry_also_dead() -> None:
+    """If the reconnected session is dead too, surface a RuntimeError, not a raw
+    transport traceback."""
+    import anyio
+
+    dead = _seed_session()
+    dead.session.call_tool = AsyncMock(side_effect=anyio.ClosedResourceError())
+    also_dead = _make_fake_session()
+    also_dead.session.call_tool = AsyncMock(side_effect=anyio.BrokenResourceError())
+    with (
+        patch.object(sess_mod, "_connect", new=AsyncMock(return_value=also_dead)),
+        pytest.raises(RuntimeError, match="connection lost"),
+    ):
+        await sess_mod.call_tool("snapshot", {"page": 1})
+
+
 async def test_get_current_page_defaults_to_first_tab() -> None:
     _seed_session()
     assert await sess_mod.get_current_page() == 1

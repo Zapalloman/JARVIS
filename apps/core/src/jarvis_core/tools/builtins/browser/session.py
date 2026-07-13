@@ -408,6 +408,34 @@ def is_session_active() -> bool:
     return _session is not None
 
 
+def _dead_transport_errors() -> tuple[type[BaseException], ...]:
+    """Exception types that mean the MCP transport under us is gone."""
+    try:
+        import anyio
+    except ImportError:  # pragma: no cover - anyio ships with mcp
+        return (ConnectionError,)
+    return (anyio.ClosedResourceError, anyio.BrokenResourceError, ConnectionError)
+
+
+async def _drop_session(dead: _McpBrowser) -> None:
+    """Forget a session whose transport died so the next call reconnects.
+
+    Identity-guarded: a concurrent caller may have already dropped it and
+    reconnected, and we must not clobber the fresh session.
+    """
+    global _session, _current_page
+    async with _lock:
+        if _session is not dead:
+            return
+        with suppress(Exception):
+            # Bounded: closing a transport whose server vanished can hang.
+            async with asyncio.timeout(2):
+                await dead.stack.aclose()
+        _session = None
+        _current_page = None
+        _log.info("[browser] dropped dead BrowserOS MCP session")
+
+
 # ── Page-view formatting ─────────────────────────────────────────────────
 
 # A page view (accessibility snapshot) can be large (a Gmail inbox is tens of
@@ -448,15 +476,19 @@ def _flatten(result: Any) -> str:
     return "\n".join(parts) if parts else ""
 
 
-async def call_tool(name: str, arguments: dict[str, Any]) -> str:
-    """Call a BrowserOS MCP tool and return its flattened text content.
+async def _call_raw(name: str, arguments: dict[str, Any]) -> Any:
+    """Call an MCP tool and return the raw result, reviving a dead session once.
 
-    Raises RuntimeError if the MCP server reports a tool error (`isError`), so
-    callers can surface it as a ToolError. Connects the session if needed.
+    BrowserOS can die under the cached session — a crash, or the owner simply
+    closes the window. Every later call then fails with a closed-transport
+    error and the whole browser layer stays wedged until the gateway restarts
+    (KI-45). On such an error we drop the cached session and retry once:
+    get_session() reconnects, auto-relaunching BrowserOS if needed. Safe to
+    retry — a dead transport means the call never reached a live browser.
     """
     sess = await get_session()
     try:
-        result = await asyncio.wait_for(
+        return await asyncio.wait_for(
             sess.session.call_tool(name, arguments), _CALL_TIMEOUT_SECONDS
         )
     except TimeoutError as exc:
@@ -464,6 +496,36 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> str:
             f"browser tool {name!r} timed out after {_CALL_TIMEOUT_SECONDS:.0f}s "
             "(BrowserOS did not respond)"
         ) from exc
+    except _dead_transport_errors() as exc:
+        _log.warning(
+            "[browser] MCP transport dead (%s); reconnecting to retry %r",
+            type(exc).__name__,
+            name,
+        )
+        await _drop_session(sess)
+        sess = await get_session()
+        try:
+            return await asyncio.wait_for(
+                sess.session.call_tool(name, arguments), _CALL_TIMEOUT_SECONDS
+            )
+        except TimeoutError as retry_exc:
+            raise RuntimeError(
+                f"browser tool {name!r} timed out after {_CALL_TIMEOUT_SECONDS:.0f}s "
+                "(BrowserOS did not respond)"
+            ) from retry_exc
+        except _dead_transport_errors() as retry_exc:
+            raise RuntimeError(
+                "browser connection lost: BrowserOS died and the reconnected " "session failed too"
+            ) from retry_exc
+
+
+async def call_tool(name: str, arguments: dict[str, Any]) -> str:
+    """Call a BrowserOS MCP tool and return its flattened text content.
+
+    Raises RuntimeError if the MCP server reports a tool error (`isError`), so
+    callers can surface it as a ToolError. Connects the session if needed.
+    """
+    result = await _call_raw(name, arguments)
     text = _flatten(result)
     if getattr(result, "isError", False):
         raise RuntimeError(text or f"{name} failed")
@@ -574,16 +636,9 @@ async def screenshot_page(page: int, *, settle: bool = True) -> tuple[bytes, str
 
     if settle and _SHOT_SETTLE_SECONDS > 0:
         await asyncio.sleep(_SHOT_SETTLE_SECONDS)
-    sess = await get_session()
     tool = "screenshot" if _active_dialect() == "new" else "take_screenshot"
     args = {"page": page, "format": "jpeg", "quality": 60}
-    try:
-        result = await asyncio.wait_for(sess.session.call_tool(tool, args), _CALL_TIMEOUT_SECONDS)
-    except TimeoutError as exc:
-        raise RuntimeError(
-            f"browser tool {tool!r} timed out after {_CALL_TIMEOUT_SECONDS:.0f}s "
-            "(BrowserOS did not respond)"
-        ) from exc
+    result = await _call_raw(tool, args)
     if getattr(result, "isError", False):
         raise RuntimeError(_flatten(result) or f"{tool} failed")
     for block in getattr(result, "content", []) or []:
