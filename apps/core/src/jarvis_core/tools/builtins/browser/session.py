@@ -57,10 +57,15 @@ _AUTOLAUNCH: bool = os.environ.get("JARVIS_BROWSEROS_AUTOLAUNCH", "1").lower() n
     "no",
 )
 _BIN_CANDIDATES: tuple[str, ...] = (
+    # Linux — AppImage installs (legacy `~/apps`, and the extraction the repo
+    # used before the owner moved to /Applications).
     "~/apps/BrowserOS.AppImage",
     "~/Applications/BrowserOS.AppImage",
     "~/.local/bin/browseros",
     "/opt/BrowserOS/browseros",
+    # macOS — .app bundles from the official .dmg.
+    "/Applications/BrowserOS.app",
+    "~/Applications/BrowserOS.app",
 )
 # BrowserOS + its MCP server take a few seconds to come up after a cold launch.
 _LAUNCH_WAIT_SECONDS: float = 30.0
@@ -159,12 +164,32 @@ def _resolve_appimage(path: Path) -> str:
     return str(path)
 
 
+def _resolve_bundle(path: Path) -> str:
+    """Resolve a macOS ``.app`` bundle to its inner executable.
+
+    The official BrowserOS .dmg installs to ``/Applications/BrowserOS.app``;
+    the launchable binary lives at ``Contents/MacOS/<Name>``. We exec that
+    binary directly (the same way ``open -a`` would) so the MCP server comes
+    up on the same process tree and env we control.
+    """
+    if path.suffix != ".app" or not path.is_dir():
+        return str(path)
+    candidates = sorted(path.glob("Contents/MacOS/*"))
+    if candidates:
+        return str(candidates[0])
+    return str(path)
+
+
 def _find_browseros_bin() -> str | None:
     """Locate the BrowserOS executable: env override, PATH, then known paths."""
     env = os.environ.get("JARVIS_BROWSEROS_BIN")
     if env:
         p = Path(env).expanduser()
-        return _resolve_appimage(p) if p.is_file() else None
+        if p.is_file():
+            return _resolve_appimage(p)
+        if p.is_dir() and p.suffix == ".app":
+            return _resolve_bundle(p)
+        return None
     on_path = shutil.which("browseros")
     if on_path:
         return on_path
@@ -172,6 +197,8 @@ def _find_browseros_bin() -> str | None:
         p = Path(cand).expanduser()
         if p.is_file():
             return _resolve_appimage(p)
+        if p.is_dir() and p.suffix == ".app":
+            return _resolve_bundle(p)
     return None
 
 

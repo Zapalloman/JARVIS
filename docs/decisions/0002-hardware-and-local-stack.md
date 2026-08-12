@@ -1,7 +1,7 @@
-# ADR 0002 — Local model stack for GTX 1650 Super 4GB
+# ADR 0002 — Local model stack (hardware baseline)
 
 - **Date:** 2026-04-28
-- **Status:** Accepted
+- **Status:** Accepted · **Updated 2026-08-11** (hub migrado a macOS)
 
 ## Context
 
@@ -20,6 +20,30 @@ Host hardware: NVIDIA GTX 1650 Super (4 GB GDDR6 VRAM), 16 GB DDR4, AMD Ryzen 7 
 | Speaker verification | **SpeechBrain ECAPA-TDNN** | ~25 MB |
 
 Only one large LLM is loaded at a time; the classifier swaps with the executor when VRAM is tight.
+
+## Update 2026-08-11 — Hub on macOS (Apple M4 Pro)
+
+The owner's primary machine is now a MacBook Pro **M4 Pro / 24 GB unified memory**
+(arm64, Metal GPU + 16-core Neural Engine, ~120 GB/s bandwidth). The Arch desktop
+(GTX 1650 Super 4 GB / 16 GB RAM) is **demoted to a spare/recovery node**. This
+changes the binding constraint:
+
+- **Before:** VRAM 4 GB was the limit — one small LLM loaded at a time, CPU offload
+  for 7B, only-on-demand medium models.
+- **Now:** 24 GB unified RAM, Metal/NPU acceleration. The local model ceiling rises
+  to comfortably hosting a **7B–14B Q4_K_M** alongside the classifier/embedder
+  resident. STT (faster-whisper / Parakeet via sherpa-onnx) and TTS (Kokoro) all run
+  on the same Metal-backed pool — no more swapping.
+- **Ollama stays** as the LLM runtime (arm64/MLX backend, `brew services`).
+- **`_graphical_env` / display handling:** macOS GUI apps don't need
+  WAYLAND_DISPLAY/DISPLAY injection; the launchd agent runs in the user's login
+  session and Chromium-forks (BrowserOS) open on the Aqua session directly.
+
+Consequences of the hardware change:
+- The ADR's "VRAM is the binding constraint" sentence no longer applies to the hub;
+  it applies only to the retired desktop. Re-benchmark model picks if a 14B proves
+  too slow for the always-on classifier on the M4 Pro.
+- Model paths under `data/`/`models/` remain outside the repo (D10) — unchanged.
 
 ## Alternatives considered
 

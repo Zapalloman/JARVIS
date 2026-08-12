@@ -1,1 +1,1 @@
-2026-08-11-portability-mac-os.md
+docs/sessions/2026-08-11-mac-as-hub.md

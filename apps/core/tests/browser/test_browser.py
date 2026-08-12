@@ -743,6 +743,51 @@ def test_find_bin_env_override_resolves_extraction(
     assert sess_mod._find_browseros_bin() == str(apprun)
 
 
+# ── macOS .app bundle resolution (D1 — macOS hub) ─────────────────────────
+
+
+def _make_bundle(tmp_path: Path) -> Path:
+    bundle = tmp_path / "BrowserOS.app"
+    executable = bundle / "Contents" / "MacOS" / "BrowserOS"
+    executable.parent.mkdir(parents=True)
+    executable.write_bytes(b"fake")
+    return bundle
+
+
+def test_resolve_bundle_returns_inner_executable(tmp_path: Path) -> None:
+    bundle = _make_bundle(tmp_path)
+    resolved = sess_mod._resolve_bundle(bundle)
+    assert resolved == str(bundle / "Contents" / "MacOS" / "BrowserOS")
+
+
+def test_resolve_bundle_passthrough_for_plain_dir(tmp_path: Path) -> None:
+    plain = tmp_path / "BrowserOS"
+    plain.mkdir()
+    assert sess_mod._resolve_bundle(plain) == str(plain)
+
+
+def test_find_bin_macos_bundle_in_candidates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bundle = _make_bundle(tmp_path)
+    monkeypatch.setattr(
+        sess_mod, "_BIN_CANDIDATES", (str(bundle),)
+    )
+    assert sess_mod._find_browseros_bin() == str(
+        bundle / "Contents" / "MacOS" / "BrowserOS"
+    )
+
+
+def test_find_bin_env_override_resolves_macos_bundle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bundle = _make_bundle(tmp_path)
+    monkeypatch.setenv("JARVIS_BROWSEROS_BIN", str(bundle))
+    assert sess_mod._find_browseros_bin() == str(
+        bundle / "Contents" / "MacOS" / "BrowserOS"
+    )
+
+
 # ── Dialect detection + old-dialect mapping (BrowserOS API flip-flops) ─────
 
 _OLD_RESPONSES: dict[str, str] = {
