@@ -1,1 +1,1 @@
-2026-07-12-ki44-ki45-browser-resilience.md
+2026-08-11-closeout-ki42-tool-loop-instrumentation.md

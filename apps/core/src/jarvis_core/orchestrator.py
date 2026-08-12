@@ -1063,16 +1063,23 @@ class Orchestrator:
 
         Errors are caught and returned as an error description so the LLM can
         reason about what went wrong rather than the whole turn failing.
+
+        KI-42 diagnostics: each call is logged with its args and a truncated
+        result preview so a real browser turn shows *what* the model tried and
+        *what came back* (e.g. inbox vs the opened message) round by round.
         """
         try:
             args = json.loads(tc.arguments)
         except json.JSONDecodeError as e:
             return f"error: could not parse tool arguments: {e}"
+        _log.info("tool-call %s args=%s", tc.name, _truncate(tc.arguments, 200))
         try:
             result = await self._dispatcher.dispatch(tc.name, args, ctx)
-            return json.dumps(result, default=str, ensure_ascii=False)
+            rendered = json.dumps(result, default=str, ensure_ascii=False)
+            _log.info("tool-call %s result=%s", tc.name, _truncate(rendered, 200))
+            return rendered
         except Exception as e:
-            _log.debug("tool %r raised: %s", tc.name, e)
+            _log.info("tool %r raised: %s", tc.name, e)
             return f"error: {e}"
 
     async def persist_heavy_response(self, session_id: str, response: ChatResponse) -> None:
@@ -1134,6 +1141,18 @@ def _str_or_none(v: Any) -> str | None:
     if v is None:
         return None
     return str(v)
+
+
+def _truncate(text: str, limit: int) -> str:
+    """Shorten *text* for log previews, marking truncation (KI-42 diagnostics).
+
+    Browser tool results (page snapshots) can be tens of thousands of chars;
+    a 200-char preview shows *what* the tool returned without dumping personal
+    page content into the logs (D4).
+    """
+    if len(text) <= limit:
+        return text
+    return text[:limit] + f"…[{len(text) - limit} chars más]"
 
 
 def _compact_detail(data: dict[str, Any]) -> str | None:

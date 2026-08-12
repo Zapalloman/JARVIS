@@ -780,6 +780,13 @@ No reproducido. Se deja en observación: si reaparece, el siguiente paso sigue
 siendo subir la verbosidad del tool-loop (args + preview de resultado por ronda
 en `orchestrator.py::_execute_tool_call`). La *segunda cara* (anáfora "ahora sí
 hazlo" sin cue) sigue abierta como [[KI-28]]/[[KI-20]] → Router v2 (5.0).
+**Instrumentación SHIPPED (2026-08-11):** `_execute_tool_call` ahora loguea
+`tool-call <name> args=…` y `tool-call <name> result=…` (preview truncado a 200
+chars, `_truncate`) para cada tool call, y el error del dispatch sube de DEBUG a
+INFO. Con esto, la próxima vez que aparezca "tool-call loop exhausted" el journal
+muestra exactamente qué args mandó el modelo y qué devolvió cada ronda (bandeja
+vs mensaje abierto). 2 tests nuevos en `tests/test_tool_loop.py`. La confirmación
+**en vivo sigue pendiente** (hub apagado).
 
 ---
 
@@ -855,7 +862,8 @@ falta. Reintentar es seguro: transporte muerto ⇒ la llamada nunca llegó a un
 navegador vivo. Si el reintento también falla → `RuntimeError` limpio, no
 traceback crudo.
 **Validación:** 2 tests nuevos (reconexión + error limpio en doble fallo);
-suite core 873 passed. **Smoke en vivo pendiente** (ver handoff 2026-07-12).
+suite core 873 passed. **Smoke en vivo pendiente** (ver handoff 2026-07-12;
+hub apagado 2026-08-11, instrucciones en `docs/smoke-test-diary.md` ST-25/ST-26).
 **Prioridad:** Alta — escenario cotidiano (el dueño puede cerrar el navegador).
 
 ---

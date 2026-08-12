@@ -661,6 +661,8 @@ cd apps/tui && uv run jarvis-tui
 | ST-20 | Parakeet-TDT STT local (Fase B) | voz B | ST-15 | ✅ Hub 2026-07-03 (integración + voz live de Javier) |
 | ST-21 | Gateway desde el tailnet (iPhone) | 4.1 | — | ✅ 2026-07-03 — healthz OK desde el iPhone vía tailnet (Safari, `100.x` del Hub); bind solo-tailnet verificado (localhost/LAN no responden). Pairing+auth+WS ya validados e2e en hub; el turno real desde el teléfono lo ejercitará la PWA (4.2). |
 | ST-22 | PWA desde el iPhone: pairing + chat en Safari (`http://100.100.149.17:8765/app/`) | 4.2 s1 | ST-21 | ✅ 2026-07-03 — Javier emparejó y chateó desde el iPhone. Destapó el bug de timezone (server mode respondía la hora en UTC → fix `JARVIS_TIMEZONE` en core Settings, validado live: "21:50, señor."). |
+| ST-25 | Browser por voz: arranque en frío con BrowserOS cerrado (KI-44/KI-42) | 4.2.3a | ST-22 | ⬜ Pendiente (hub apagado) — ver abajo |
+| ST-26 | Browser por voz: relanzar tras muerte externa de BrowserOS (KI-45) | browser | ST-25 | ⬜ Pendiente (hub apagado) — ver abajo |
 
 ### ST-18 / ST-19 — cómo correrlos en el Hub
 
@@ -723,6 +725,45 @@ curl -SL https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sher
    instala el build `+cuda` de sherpa-onnx (ver https://k2-fsa.github.io/sherpa/onnx/cuda.html)
    y pon `JARVIS_PARAKEET_PROVIDER=cuda`. Vigilar VRAM: conviven el embedder KI-28 y Kokoro
    (CPU) — presupuesto en `docs/research/voice-stack-2026.md` §2.
+
+---
+
+### ST-25 / ST-26 — Browser por voz: gate de cierre KI-44/KI-45 (cómo correrlos en el Hub)
+
+Gate del handoff 2026-07-12 (sesión 13). Validan el carril de navegador por
+voz desde la PWA del iPhone, la pieza más Linux-bound antes de la portabilidad
+a Mac. **Requisitos:** hub Arch encendido, `systemctl --user status jarvis-core`
+activo, Tailscale up, PWA accesible, BrowserOS **cerrado** al empezar.
+
+```bash
+# Pre-checks desde el hub:
+systemctl --user status jarvis-core          # servicio activo (RAM/journal)
+curl -s http://localhost:9000/ >/dev/null    # sin respuesta ⇒ BrowserOS cerrado ✓
+```
+
+**ST-25 — arranque en frío (valida KI-44 + KI-42 no reproducido):**
+1. Desde la PWA del iPhone (o navegador con mic en el tailnet), turno por voz:
+   **"muéstrame el correo"** con BrowserOS cerrado.
+2. Gate: (a) BrowserOS se auto-lanza; (b) la ventana cae en **ws10 fullscreen**
+   (verificar con `SUPER+0`; si no, `hyprctl clients -j | grep -i chrom` y mirar
+   workspace); (c) llega screenshot del **correo concreto** a la PWA (no la bandeja).
+3. Diagnóstico si falla: `journalctl --user -u jarvis-core -f` — ahora con la
+   instrumentación KI-42 (2026-08-11) el journal muestra `tool-call browser_click
+   args=…` y `result=…` por ronda; si el loop agota rondas sin abrir el mensaje,
+   pegar a Claude las líneas `tool-call …` para ver si el click falla o falta
+   planificación (→ 5.0 Router v2).
+
+**ST-26 — relanzar tras muerte externa (valida el retry de KI-45):**
+1. Con BrowserOS ya abierto **y usado** por Jarvis, cerrarlo a mano (kill o la
+   ventana) **sin** reiniciar el servicio.
+2. Repetir el turno por voz ("muéstrame el correo").
+3. Gate: Jarvis responde (no "problemas técnicos") y relanza BrowserOS. En el
+   journal debe verse `[browser] MCP transport dead … reconnecting`.
+4. Doble fallo (relanzado y vuelve a morir) ⇒ `RuntimeError` limpio en el journal,
+   no traceback crudo.
+
+**Resultado:** reportar a Claude con el formato de abajo; si ambos pasan, cerrar
+KI-45 en `known-issues.md` y marcar el carril KI-42/43/44/45 como completo.
 
 ---
 

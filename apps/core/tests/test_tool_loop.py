@@ -347,6 +347,47 @@ async def test_tool_call_id_wired_in_result_message(memory: MemoryManager) -> No
     assert tool_msgs[0].tool_call_id == "call_xyz"
 
 
+async def test_tool_call_logs_args_and_result(
+    memory: MemoryManager, caplog: pytest.LogCaptureFixture
+) -> None:
+    """KI-42 diagnostics: each tool call logs its args and a truncated result
+    preview so a browser turn shows what the model tried and what came back."""
+    provider = _ScriptedProvider(
+        "local",
+        responses=[
+            _tool_call_response("echo", {"message": "mundo"}),
+            _plain_response("eco recibido"),
+        ],
+    )
+    orch = _make_orch(provider, memory, tools=[_EchoTool()])
+    with caplog.at_level("INFO", logger="jarvis_core.orchestrator"):
+        await orch.process_text("ejecuta diag test")
+
+    messages = [rec.getMessage() for rec in caplog.records]
+    assert any("tool-call echo args=" in m and '"mundo"' in m for m in messages)
+    assert any("tool-call echo result=" in m and "echoed: mundo" in m for m in messages)
+
+
+async def test_tool_call_logs_error(
+    memory: MemoryManager, caplog: pytest.LogCaptureFixture
+) -> None:
+    """KI-42 diagnostics: a failing tool call logs the error at INFO too."""
+    provider = _ScriptedProvider(
+        "local",
+        responses=[
+            _tool_call_response("always_error", {}),
+            _plain_response("entendido, hubo un error"),
+        ],
+    )
+    orch = _make_orch(provider, memory, tools=[_AlwaysErrorTool()])
+    with caplog.at_level("INFO", logger="jarvis_core.orchestrator"):
+        await orch.process_text("ejecuta fallo diag")
+
+    messages = [rec.getMessage() for rec in caplog.records]
+    assert any("tool-call always_error args=" in m for m in messages)
+    assert any("tool 'always_error' raised" in m and "simulated failure" in m for m in messages)
+
+
 async def test_pure_chat_skips_tool_loop_entirely(memory: MemoryManager) -> None:
     """Regression: pure-chat queries must NOT see tool schemas, even when tools
     are registered. Passing schemas to Scout/Llama-4 triggers phantom

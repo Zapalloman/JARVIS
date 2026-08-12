@@ -4,50 +4,44 @@
 Asistente personal IA 24/7, multi-LLM, multi-dispositivo. Roadmap en `docs/roadmap.md`.
 
 ## Current phase / status
-Roadmap **Phase 4 — Ecosystem**, 4.2.3 (screenshots browser→PWA): pulido en
-vivo. **Sesión 2026-07-06 (10ª)**: settle en la captura, tool a demanda
-`browser_screenshot`, y lightbox tap-to-expand. Handoff:
-`docs/sessions/2026-07-06-phase-4.2.3-screenshot-followups.md` (= `latest.md`).
+Cierre del carril del navegador por voz (KI-42/43/44/45) previo a la
+portabilidad a Mac (roadmap §6.5). **Sesión 2026-08-11 (14ª, Mac; hub apagado)**:
+instrumentación de KI-42 shipped (args+resultado por ronda en el tool-loop) y
+smoke A/B documentado en el smoke-test-diary (ST-25/ST-26). Handoff:
+`docs/sessions/2026-08-11-closeout-ki42-tool-loop-instrumentation.md` (= `latest.md`).
 
-## Done (sesión 2026-07-06, 10ª — follow-ups de 4.2.3)
-- **`browser_screenshot` a demanda** (`f30448f`): el modelo puede sacar la foto
-  cuando se la piden ("mándame una foto"). Canal de attachment por turno nuevo
-  (`tools/attachment.py`). No duplica la automática. E2E live OK.
-- **Settle en la primitiva `screenshot_page`** (`e2e7f73`): ambos paths esperan
-  ~1.5s a que la SPA pinte (`JARVIS_BROWSER_SHOT_SETTLE`). Evita capturas
-  vacías (solo la barra de Gmail).
-- **Lightbox en la PWA** (`e2e7f73`): la captura es tap-to-expand (pantalla
-  completa, pinch-zoom) + "Abrir / guardar".
-- **`fullPage` reconfirmado muerto** en este BrowserOS (sin bloque de imagen).
-- Core **868** tests. `screenshot_page`+settle verificado directo (11.7 KB).
+## Done (sesión 2026-08-11, 14ª — close-out KI-42/44/45)
+- **Instrumentación KI-42** (`orchestrator.py::_execute_tool_call`): loguea
+  `tool-call <name> args=…` y `result=…` (truncado 200 chars) por cada tool call;
+  error del dispatch sube a INFO. Si KI-42 reaparece, el journal ya distingue
+  click-que-falla vs falta-de-planificación.
+- **2 tests** nuevos (`tests/test_tool_loop.py`, con caplog): args+resultado y
+  error logueados.
+- **Docs:** ST-25/ST-26 en `smoke-test-diary.md` (procedimiento exacto del
+  gate), KI-42/KI-45 actualizados en `known-issues.md`, handoff nuevo.
 
 ## Next (por orden)
-1. **4.2.3a — workspace dedicado de Hyprland para BrowserOS** (idea del dueño):
-   lanzarlo en workspace 9/10 (que nunca usa) para pantalla completa y no
-   depender del layout. Probar window rule en `hyprland.conf` primero. Detalle
-   en roadmap §4.2.3a.
-2. Con BrowserOS estable: cerrar re-validación e2e del settle + ver lightbox en
-   el iPhone (esta sesión el MCP quedó en 503 por reinicios).
-3. **5.0 Router v2** (KI-28, dolor #1) como siguiente fase grande.
+1. **Smoke en vivo ST-25/ST-26 cuando el hub vuelva** (gate del carril browser;
+   instrucciones en `docs/smoke-test-diary.md`).
+2. **Portabilidad a Mac** (objetivo del dueño, roadmap §6.5): primer paso
+   `make install` + `make check` en `apps/core` desde el Mac.
+3. **5.0 Router v2** (KI-28, dolor #1) como siguiente fase grande — puro Python
+   portable, se puede arrancar en Mac.
 
 ## Artifacts & paths
 | Archivo | Contenido |
 |---|---|
-| `apps/core/src/jarvis_core/tools/attachment.py` | canal de attachment por turno (nuevo) |
-| `apps/core/src/jarvis_core/tools/builtins/browser/screenshot.py` | tool browser_screenshot (nuevo) |
-| `apps/core/src/jarvis_core/tools/builtins/browser/session.py` | screenshot_page + settle |
-| `apps/core/src/jarvis_core/gateway/api.py` | sink de attachment + skip de duplicado |
-| `apps/mobile-pwa/components/Chat.tsx` | lightbox tap-to-expand |
-| `docs/roadmap.md` §4.2.3 / §4.2.3a | pulido + idea del workspace Hyprland |
-| `docs/sessions/2026-07-06-phase-4.2.3-screenshot-followups.md` | handoff completo |
+| `apps/core/src/jarvis_core/orchestrator.py` | `_execute_tool_call` + `_truncate` (instrumentación KI-42) |
+| `apps/core/tests/test_tool_loop.py` | 2 tests caplog de la instrumentación |
+| `docs/smoke-test-diary.md` §ST-25/ST-26 | procedimiento del smoke del browser (gate) |
+| `docs/sessions/2026-08-11-closeout-ki42-tool-loop-instrumentation.md` | handoff completo |
 
 ## How to resume
 ```bash
-cd /home/javier/coding/jarvis && cat docs/sessions/latest.md   # handoff completo
-# Tests: core 868 ✅ · e2e tool a-demanda live ✅ · settle-en-primitiva NO re-validado e2e (BrowserOS MCP 503)
-# Siguiente: 4.2.3a workspace Hyprland → cerrar e2e → 5.0 Router v2.
-# OJO: si BrowserOS quedó en 503, reiniciarlo una vez (Jarvis lo auto-lanza).
+cd /Users/javier/JARVIS && cat docs/sessions/latest.md   # handoff completo
+# Tests: core <n> · instrumentación KI-42 shipped · smoke ST-25/ST-26 pendiente (hub apagado)
+# Siguiente: correr ST-25/26 cuando el hub vuelva → portabilidad a Mac (make install + make check) → 5.0 Router v2.
 ```
 
 ---
-Last updated: 2026-07-06 17:55 (follow-ups 4.2.3: settle+tool+lightbox; pendiente 4.2.3a workspace Hyprland).
+Last updated: 2026-08-11 (close-out KI-42/44/45: instrumentación tool-loop + smoke ST-25/26 documentado).
