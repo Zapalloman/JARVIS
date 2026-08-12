@@ -859,19 +859,38 @@ Watchdog timeouts in systemd, graceful degradation when cloud is unreachable, lo
 
 **Phase 6 exit:** the system can survive a week unattended.
 
-### 6.5 — Multi-OS support & distribution (L) — FUTURE (owner goal 2026-07-05: anyone can run Jarvis on Windows/Linux/macOS)
-Today everything is built and validated on the owner's Arch box only. The
-architecture is already portable at its core (Python hub D1, PWA/Tauri
-clients, Tailscale on all three OSes, ONNX voice engines); what's
-Linux/Arch-bound is the integration layer. Deliverables:
-- **OS adapter layer**: service/autostart (systemd → launchd / Windows
-  service), secret storage (gnome-keyring → Keychain / Credential
-  Manager), browser launch (AppImage path → per-OS BrowserOS installs),
-  audio device discovery; bash scripts → cross-platform (Python or `just`).
-- **Packaging/installer**: one-command install of the hub (uv-based
-  bootstrap or container), signed client builds via Tauri.
-- **CI matrix** (linux/macos/windows) so portability regressions surface.
-- **Per-OS setup docs** replacing the Arch-specific ones.
+### 6.5 — Multi-OS support & distribution (L) — IN PROGRESS (owner goal 2026-07-05: anyone can run Jarvis on Windows/Linux/macOS)
+
+> **Estado (2026-08-11):** the portability goal was **achieved early and became the
+> owner's live setup**: the hub moved from the Arch box to the owner's **MacBook
+> (M4 Pro, 24 GB)** — ADR 0002 updated, all 3 apps (core/tui/host-client) pass
+> **1151 tests** on macOS arm64, backend runs 24/7-at-login via a **launchd
+> LaunchAgent** (`scripts/install-macos.sh`, ADR 0008), and BrowserOS runs local
+> with macOS `.app` bundle support in the browser session layer
+> (`_BIN_CANDIDATES` + `_resolve_bundle`). The Arch desktop is demoted to a spare
+> node. Windows remains unsupported (no work done).
+
+**Remaining deliverables** (integration layer is what's still OS-bound):
+- **OS adapter layer** (partially done → macOS shipped; rest pending):
+  - service/autostart: systemd ✅ → **launchd ✅ (2026-08-11)** / Windows service ⬜
+  - browser launch: AppImage ✅ → **macOS `.app` bundle ✅ (2026-08-11)** / Windows install ⬜
+  - secret storage: gnome-keyring ✅ → Keychain ⬜ / Credential Manager ⬜
+  - audio device discovery: PulseAudio/PipeWire ✅ → **CoreAudio ✅ (sounddevice,
+    validated live)** / Windows WASAPI ⬜
+  - `app_launch` `_MAC_OVERRIDES` (open + URL schemes) ⬜ — next sub-phase "I/O"
+  - bash scripts → cross-platform (Python or `just`) ⬜
+- **Packaging/installer**: one-command install of the hub (uv-based bootstrap
+  or container), signed client builds via Tauri. ⬜
+- **CI matrix** (linux/macos/windows) so portability regressions surface. ⬜
+- **Per-OS setup docs** replacing the Arch-specific ones. ⬜
+
+**Linked TO DO — dedicated 24/7 server (owner decision 2026-08-11):** the owner
+has a functional VPS he wants to repurpose as a **remote 24/7 Jarvis server**
+(hub: core + memoria + gateway; Mac/móvil as nodes via Tailscale, D7/4.1).
+NOT started — gate: Mac local hub tuned + VPS joined to the tailnet. Tracked
+in PROGRESS.md as TO DO; revisit once Phase 6 hardening lands (the VPS is the
+natural first "dedicated server" from ADR 0008).
+
 Fits after hardening: same MIT/open-source vision as D10.
 
 ---
