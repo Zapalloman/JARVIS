@@ -746,37 +746,37 @@ wheels = [
 
 [package.optional-dependencies]
 cublas = [
-    { name = "nvidia-cublas", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "nvidia-cublas" },
 ]
 cudart = [
-    { name = "nvidia-cuda-runtime", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "nvidia-cuda-runtime" },
 ]
 cufft = [
-    { name = "nvidia-cufft", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "nvidia-cufft" },
 ]
 cufile = [
-    { name = "nvidia-cufile", marker = "sys_platform == 'linux'" },
+    { name = "nvidia-cufile" },
 ]
 cupti = [
-    { name = "nvidia-cuda-cupti", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "nvidia-cuda-cupti" },
 ]
 curand = [
-    { name = "nvidia-curand", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "nvidia-curand" },
 ]
 cusolver = [
-    { name = "nvidia-cusolver", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "nvidia-cusolver" },
 ]
 cusparse = [
-    { name = "nvidia-cusparse", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "nvidia-cusparse" },
 ]
 nvjitlink = [
-    { name = "nvidia-nvjitlink", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "nvidia-nvjitlink" },
 ]
 nvrtc = [
-    { name = "nvidia-cuda-nvrtc", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "nvidia-cuda-nvrtc" },
 ]
 nvtx = [
-    { name = "nvidia-nvtx", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "nvidia-nvtx" },
 ]
 
 [[package]]
@@ -1536,11 +1536,14 @@ requires-dist = [
     { name = "ddgs", specifier = ">=9.0" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "faster-whisper", marker = "extra == 'audio'", specifier = ">=1.0" },
+    { name = "faster-whisper", marker = "extra == 'voice'", specifier = ">=1.0" },
     { name = "google-api-python-client", marker = "extra == 'google'", specifier = ">=2.100" },
     { name = "google-auth", marker = "extra == 'google'", specifier = ">=2.30" },
     { name = "google-auth-oauthlib", marker = "extra == 'google'", specifier = ">=1.2" },
     { name = "groq", marker = "extra == 'audio'", specifier = ">=0.9" },
+    { name = "groq", marker = "extra == 'voice'", specifier = ">=0.9" },
     { name = "httpx", specifier = ">=0.27" },
+    { name = "kokoro-onnx", marker = "extra == 'voice'", specifier = ">=0.4" },
     { name = "lancedb", specifier = ">=0.13" },
     { name = "mcp", marker = "extra == 'mcp'", specifier = ">=1.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.13" },
@@ -1548,6 +1551,7 @@ requires-dist = [
     { name = "openai", specifier = ">=1.40" },
     { name = "openwakeword", marker = "extra == 'audio'", specifier = ">=0.6" },
     { name = "piper-tts", marker = "extra == 'audio'", specifier = ">=0.0.4" },
+    { name = "piper-tts", marker = "extra == 'voice'", specifier = ">=1.4" },
     { name = "pyarrow", specifier = ">=17" },
     { name = "pydantic", specifier = ">=2.9" },
     { name = "pydantic-settings", specifier = ">=2.6" },
@@ -1561,7 +1565,9 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.7" },
     { name = "sentence-transformers", specifier = ">=3.0" },
     { name = "sherpa-onnx", marker = "extra == 'audio'", specifier = ">=1.10" },
+    { name = "sherpa-onnx", marker = "extra == 'voice'", specifier = ">=1.10" },
     { name = "sherpa-onnx-core", marker = "extra == 'audio'", specifier = ">=1.10" },
+    { name = "sherpa-onnx-core", marker = "extra == 'voice'", specifier = ">=1.10" },
     { name = "spacy", specifier = ">=3.7" },
     { name = "speechbrain", marker = "extra == 'audio'", specifier = ">=1.0" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0" },
@@ -1570,7 +1576,7 @@ requires-dist = [
     { name = "types-pyyaml", marker = "extra == 'dev'", specifier = ">=6" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
 ]
-provides-extras = ["audio", "google", "mcp", "dev"]
+provides-extras = ["audio", "voice", "google", "mcp", "dev"]
 
 [[package]]
 name = "jarvis-host"
