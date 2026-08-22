@@ -661,8 +661,9 @@ cd apps/tui && uv run jarvis-tui
 | ST-20 | Parakeet-TDT STT local (Fase B) | voz B | ST-15 | ✅ Hub 2026-07-03 (integración + voz live de Javier) |
 | ST-21 | Gateway desde el tailnet (iPhone) | 4.1 | — | ✅ 2026-07-03 — healthz OK desde el iPhone vía tailnet (Safari, `100.x` del Hub); bind solo-tailnet verificado (localhost/LAN no responden). Pairing+auth+WS ya validados e2e en hub; el turno real desde el teléfono lo ejercitará la PWA (4.2). |
 | ST-22 | PWA desde el iPhone: pairing + chat en Safari (`http://100.100.149.17:8765/app/`) | 4.2 s1 | ST-21 | ✅ 2026-07-03 — Javier emparejó y chateó desde el iPhone. Destapó el bug de timezone (server mode respondía la hora en UTC → fix `JARVIS_TIMEZONE` en core Settings, validado live: "21:50, señor."). |
-| ST-25 | Browser por voz: arranque en frío con BrowserOS cerrado (KI-44/KI-42) | 4.2.3a | ST-22 | ⬜ Pendiente (hub apagado) — ver abajo |
-| ST-26 | Browser por voz: relanzar tras muerte externa de BrowserOS (KI-45) | browser | ST-25 | ⬜ Pendiente (hub apagado) — ver abajo |
+| ST-25 | Browser por voz: arranque en frío con BrowserOS cerrado (KI-44/KI-42) | 4.2.3a | ST-22 | ⬜ Pendiente (Mac hub: ver §ST-25/ST-26 Mac) — ver abajo |
+| ST-26 | Browser por voz: relanzar tras muerte externa de BrowserOS (KI-45) | browser | ST-25 | ⬜ Pendiente (Mac hub: ver §ST-25/ST-26 Mac) — ver abajo |
+| ST-26m | Voz local en Mac: Parakeet + Kokoro sintético (sin mic) | voz Mac | — | ✅ 2026-08-22 Mac — Kokoro 88k/62k + Parakeet en/es exact + loopback Kokoro→Parakeet exacto (sin mic). ST-26 con mic real (2 min) aún ⬜ — ver handoff 2026-08-22-voice-local. |
 
 ### ST-18 / ST-19 — cómo correrlos en el Hub
 
@@ -732,14 +733,34 @@ curl -SL https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sher
 
 Gate del handoff 2026-07-12 (sesión 13). Validan el carril de navegador por
 voz desde la PWA del iPhone, la pieza más Linux-bound antes de la portabilidad
-a Mac. **Requisitos:** hub Arch encendido, `systemctl --user status jarvis-core`
+a Mac. **Requisitos (hub Arch, legacy):** hub Arch encendido, `systemctl --user status jarvis-core`
 activo, Tailscale up, PWA accesible, BrowserOS **cerrado** al empezar.
 
 ```bash
-# Pre-checks desde el hub:
+# Pre-checks desde el hub Arch:
 systemctl --user status jarvis-core          # servicio activo (RAM/journal)
 curl -s http://localhost:9000/ >/dev/null    # sin respuesta ⇒ BrowserOS cerrado ✓
 ```
+
+#### ST-25 / ST-26 en Mac hub (actual, 2026-08-22)
+
+**Mismo gate, adaptado a macOS (launchd + .app, sin Hyprland ws10):**
+
+```bash
+# Pre-checks desde el Mac hub:
+launchctl print gui/$(id -u)/com.jarvis.core | grep -E "state|pid"  # running
+curl -s http://127.0.0.1:8765/healthz                          # {"status":"ok"}
+curl -s http://127.0.0.1:9000 >/dev/null && echo "BrowserOS up" || echo "BrowserOS cerrado ✓"
+ls /Applications/BrowserOS.app >/dev/null && echo ".app presente" || echo "falta .dmg"
+# PWA: http://100.x.tailnet:8765/app/ (tailnet) o http://127.0.0.1:8765/app/ local
+```
+
+**Diferencias Mac vs Arch:**
+- Autostart: `launchd` (`~/Library/LaunchAgents/com.jarvis.core.plist`) + logs `~/Library/Logs/jarvis-core.{out,err}.log` (no `journalctl`).
+- BrowserOS: `/Applications/BrowserOS.app` (dmg arm64), binario interno `.app/Contents/MacOS/*` (auto-resuelto por `_BIN_CANDIDATES` + `_resolve_bundle`, `apps/core/src/jarvis_core/tools/builtins/browser/session.py:1`); no AppImage, no Hyprland ws10.
+- Logs: `tail -f ~/Library/Logs/jarvis-core.err.log` (buscar `tool-call browser_*` de KI-42).
+
+**ST-25m (voz sin mic, ya validado 2026-08-22):** Kokoro `en` 88108 bytes + Parakeet transcribe exacto — prólogo de ST-26 sin necesitar mic. ST-26 con mic real (2 min, decir "hello" en `jarvis-tui`/`jarvis-host`) sigue ⬜ — ver `docs/sessions/2026-08-22-voice-local.md`.
 
 **ST-25 — arranque en frío (valida KI-44 + KI-42 no reproducido):**
 1. Desde la PWA del iPhone (o navegador con mic en el tailnet), turno por voz:
