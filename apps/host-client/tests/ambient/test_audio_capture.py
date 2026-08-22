@@ -62,6 +62,32 @@ class TestFindMonitorDevice:
             result = AmbientCapture.find_monitor_device()
         assert result == 0
 
+    def test_autodetects_blackhole_by_name(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv("JARVIS_LOOPBACK_DEVICE_INDEX", raising=False)
+        devices = [
+            {"name": "Micrófono de MacBook Pro", "max_input_channels": 1},
+            {"name": "BlackHole 2ch", "max_input_channels": 2},
+            {"name": "Bocinas de MacBook Pro", "max_input_channels": 0},
+        ]
+        with patch("sounddevice.query_devices", return_value=devices):
+            result = AmbientCapture.find_monitor_device()
+        assert result == 1
+
+    def test_autodetects_soundflower_and_loopback(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv("JARVIS_LOOPBACK_DEVICE_INDEX", raising=False)
+        for name in ["Soundflower (2ch)", "Loopback Audio", "Black Hole 16ch"]:
+            devices = [{"name": name, "max_input_channels": 2}]
+            with patch("sounddevice.query_devices", return_value=devices):
+                result = AmbientCapture.find_monitor_device()
+            assert result == 0, f"failed for {name!r}"
+
+    def test_ignores_output_only_blackhole(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv("JARVIS_LOOPBACK_DEVICE_INDEX", raising=False)
+        devices = [{"name": "BlackHole 2ch", "max_input_channels": 0}]
+        with patch("sounddevice.query_devices", return_value=devices):
+            result = AmbientCapture.find_monitor_device()
+        assert result is None
+
 
 class TestAmbientCaptureProperties:
     def test_default_properties(self) -> None:

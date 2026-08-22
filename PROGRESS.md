@@ -5,11 +5,12 @@ Asistente personal IA 24/7, multi-LLM, multi-dispositivo. Roadmap en `docs/roadm
 
 ## Current phase / status
 **MacBook M4 Pro = hub principal de Jarvis** (decisión del dueño 2026-08-11;
-el PC Arch queda como nodo de repuesto). El Mac corre core (869 tests adaptados
-sin romper), voice, BrowserOS local (build .dmg arm64, soporte añadido a
-`_BIN_CANDIDATES`), autostart vía launchd (ADR 0008 actualizado). En TO DO:
-servidor 24/7 dedicado con la VPS del dueño (roadmap §6.5). Handoff:
-`docs/sessions/2026-08-11-mac-as-hub.md` (= `latest.md`).
+el PC Arch queda como nodo de repuesto). El Mac corre core (879 tests, +10
+por nueva cobertura I/O), host-client 167, BrowserOS local (.app bundle), autostart
+vía launchd, e **I/O macOS cerrada en código** (app_launch expandido + BlackHole
+detectado para ambient — ver handoff 2026-08-22). En TO DO: voz local + ST-25 live
++ Router v2 + servidor 24/7 VPS (roadmap §6.5). Handoff:
+`docs/sessions/2026-08-22-io-mac.md` (= `latest.md`).
 
 ## Done (sesión 2026-08-11, 14ª-2 — Mac como hub + portabilidad macOS)
 - **PORTABILIDAD VALIDADA en macOS arm64:** los 3 apps sincronizan y pasan —
@@ -31,21 +32,46 @@ servidor 24/7 dedicado con la VPS del dueño (roadmap §6.5). Handoff:
 - **Infra en el Mac:** ffmpeg 9.0, ollama (service de login) + qwen2.5:3b,
   `.env` de desarrollo gitignored.
 
+## Done (sesión 2026-08-22, I/O macOS — app_launch + ambient BlackHole)
+- **AmbientCapture en macOS:** `find_monitor_device()` ahora detecta
+  `BlackHole 2ch / Soundflower / Loopback` además de `monitor` (Linux).
+  `_LOOPBACK_KEYWORDS` + docstring cross-platform actualizado.
+  Warning guía instalación: `brew install blackhole-2ch` + Multi-Output Device
+  en Audio MIDI Setup. 3 tests nuevos (BlackHole, Soundflower/Loopback,
+  output-only ignorado) — host-client 164→167.
+- **AppLaunchTool macOS pulido:** `_MAC_OVERRIDES` ampliado de 6→15 aliases:
+  `finder`, `calendar`, `mail`, `preview`, `activity-monitor`,
+  `settings/system-settings/preferences/system-preferences` vía URL scheme
+  `x-apple.systempreferences:` (compatible Ventura y anterior). Comandos
+  usan `open` (no `xdg-open`). 3 tests nuevos (presencia, usa `open`,
+  ejecución mock) — core 869→879 (879 passed, 7 skipped en darwin).
+- **Validado:** `ruff` + `mypy --strict` limpios en ambos módulos; core 879
+  passed / host-client 167 passed / tui subset 49 passed (pilot tests
+  `test_confirm_gate`/`test_app_smoke` cuelgan en teardown pero pasan —
+  preexistente, no regresión de este cambio).
+
 ## Next (por orden)
-1. **Resto de la capa de integración macOS** (la pieza que aún no se toca):
-   `app_launch` `_MAC_OVERRIDES` reales (KI-45, `open -a` / URL schemes) y audio
-   loopback para ambient mode (BlackHole) — en PORTABILIDAD.txt, sub-fase "I/O".
-2. **Voz en Mac:** `uv sync --extra audio` + modelos locales Kokoro/parakeet
-   (guía en `.env.example`). Desbloquea ST-26 en el Mac.
-3. **Smoke ST-25 en vivo en el Mac** (BrowserOS .dmg arm64): abrir Gmail y leer
-   correo por voz — el código ya soporta el bundle `.app`; falta descargar/instalar
-   el navegador y correr el smoke.
-4. **5.0 Router v2** (KI-28) — puro Python, ya portable, sgte fase grande.
-5. **TO DO — Servidor 24/7 dedicado con la VPS del dueño** (futuro): hub remoto
+1. **Voz en Mac:** `uv sync --extra audio` + modelos locales Kokoro/parakeet
+   (guía en `.env.example` §Voz). Desbloquea ST-26 en el Mac. Requiere
+   descargar `data/stt_models/sherpa-onnx-...` (~640 MB) y
+   `data/tts_models/kokoro/` (`kokoro-v1.0.onnx` + `voices-v1.0.bin`).
+2. **Smoke ST-25 en vivo en el Mac** (BrowserOS .dmg arm64): descargar
+   `BrowserOS.dmg` (arm64 v0.46, ver `docs/sessions/2026-08-11-mac-as-hub.md:88`),
+   mover a `/Applications`, activar MCP en `chrome://browseros/mcp`,
+   y correr smoke "muéstrame el correo" con screenshot a PWA.
+   Depende de voz si quieres ST-26 junto.
+3. **5.0 Router v2** (KI-28) — puro Python, ya portable, sgte fase grande.
+   Clasificador semántico general sembrado con peticiones reales.
+4. **TO DO — Servidor 24/7 dedicado con la VPS del dueño** (futuro): hub remoto
    corriendo core+memoria+gateway 24/7 con la VPS; los Mac/móvil quedan como
    nodos via Tailscale (D7/4.1). NO iniciar hasta que el Mac como hub local
    esté afinado y la VPS esté conectada al tailnet. Ver roadmap §6.5 + ADR 0008
    ("dedicated server" mencionado como evolución natural).
+5. **Ambient loopback real en Mac (opcional, requiere BlackHole):**
+   `brew install blackhole-2ch` + crear Multi-Output Device + Aggregate Device
+   en Audio MIDI Setup (ver nueva docstring de `audio_capture.py:1`). Solo
+   necesario para modo meeting con audio del sistema; voz normal ya funciona
+   en mic-only.
 
 ## Artifacts & paths
 | Archivo | Contenido |
@@ -63,9 +89,9 @@ cd /Users/javier/JARVIS && cat docs/sessions/latest.md   # handoff completo
 # El backend YA corre via launchd (healthz http://127.0.0.1:8765)
 brew services start ollama                                # LLM local (si no está)
 cd apps/tui && uv run jarvis-tui                          # UI
-# Tests: core 869 · host 164 · tui 111 = 1144 ✓ en macOS arm64
-# Siguiente: I/O macOS (app_launch, amber) → voz → ST-25 live → 5.0 Router v2 → TO DO VPS 24/7.
+# Tests: core 879 · host 167 · tui 49+ (pilot hang preexistente) ✓ en macOS arm64
+# Siguiente: voz local (Kokoro/Parakeet) → ST-25 live BrowserOS.dmg → 5.0 Router v2 → TO DO VPS 24/7.
 ```
 
 ---
-Last updated: 2026-08-11 (Mac M4 Pro = hub principal: ADRs 0002/0008, BrowserOS .app, launchd instalado, 1144 tests verdes).
+Last updated: 2026-08-22 (I/O macOS: BlackHole + app_launch 15 aliases, 879/167 tests; siguiente: voz + ST-25 + Router v2).

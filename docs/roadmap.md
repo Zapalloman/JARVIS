@@ -877,7 +877,7 @@ Watchdog timeouts in systemd, graceful degradation when cloud is unreachable, lo
   - secret storage: gnome-keyring ✅ → Keychain ⬜ / Credential Manager ⬜
   - audio device discovery: PulseAudio/PipeWire ✅ → **CoreAudio ✅ (sounddevice,
     validated live)** / Windows WASAPI ⬜
-  - `app_launch` `_MAC_OVERRIDES` (open + URL schemes) ⬜ — next sub-phase "I/O"
+  - `app_launch` `_MAC_OVERRIDES` (open + URL schemes) ✅ **(2026-08-22: 15 aliases, `open` + `x-apple.systempreferences:` + tests)** / `find_monitor_device` BlackHole ✅ (code + tests; requiere `brew install blackhole-2ch` para uso real)
   - bash scripts → cross-platform (Python or `just`) ⬜
 - **Packaging/installer**: one-command install of the hub (uv-based bootstrap
   or container), signed client builds via Tauri. ⬜

@@ -1,8 +1,17 @@
 """AmbientCapture — captures system audio (loopback/monitor) + mic simultaneously.
 
-Auto-detects the PipeWire/PulseAudio monitor source: the first sounddevice
-input device whose name contains "monitor" (case-insensitive). Falls back
-to the JARVIS_LOOPBACK_DEVICE_INDEX env var if auto-detection fails.
+Auto-detects the system loopback/monitor source:
+
+* Linux (PipeWire/PulseAudio): first input device whose name contains
+  ``"monitor"`` (case-insensitive).
+* macOS (CoreAudio + BlackHole): first input device whose name contains
+  ``"monitor"``, ``"blackhole"``, ``"soundflower"`` or ``"loopback"``
+  (case-insensitive). Requires `BlackHole 2ch <https://github.com/ExistentialAudio/BlackHole>`_
+  installed via ``brew install blackhole-2ch`` and routed via a
+  Multi-Output Device + Aggregate Device in Audio MIDI Setup.
+
+Falls back to the ``JARVIS_LOOPBACK_DEVICE_INDEX`` env var if auto-detection
+fails.
 
 Both streams run at 16 kHz mono int16. A shared asyncio.Queue receives
 ``(source, chunk)`` tuples where *source* is ``"mic"`` or ``"monitor"``.
@@ -21,6 +30,18 @@ log = logging.getLogger(__name__)
 _DEFAULT_SAMPLE_RATE = 16_000
 _DEFAULT_CHUNK_SAMPLES = 1_280
 _QUEUE_MAXSIZE = 400  # ~16 s of audio at 80 ms chunks for both sources combined
+
+# Substrings that identify a loopback/monitor virtual device across platforms.
+# Linux: "monitor" (PipeWire/PulseAudio). macOS: "BlackHole", "Soundflower",
+# "Loopback" (Rogue Amoeba). Matched case-insensitive against the
+# sounddevice input name when max_input_channels > 0.
+_LOOPBACK_KEYWORDS: tuple[str, ...] = (
+    "monitor",
+    "blackhole",
+    "black hole",
+    "soundflower",
+    "loopback",
+)
 
 
 class AmbientCapture:
@@ -59,12 +80,18 @@ class AmbientCapture:
 
     @staticmethod
     def find_monitor_device() -> int | None:
-        """Return the device index of the first PipeWire/PulseAudio monitor source.
+        """Return the device index of the first loopback/monitor source.
+
+        Platform-aware search:
+
+        * Linux: PipeWire/PulseAudio monitor (``"monitor"``).
+        * macOS: BlackHole/Soundflower/Loopback virtual devices.
 
         Search order:
         1. ``JARVIS_LOOPBACK_DEVICE_INDEX`` env var (explicit override wins).
-        2. First sounddevice input device whose name contains ``"monitor"``
-           (case-insensitive).
+        2. First sounddevice input device whose name contains any of
+           ``_LOOPBACK_KEYWORDS`` (case-insensitive, requires
+           ``max_input_channels > 0``).
 
         Returns ``None`` if no monitor device is found; ambient mode is mic-only.
         """
@@ -86,11 +113,18 @@ class AmbientCapture:
             return None
 
         for idx, dev in enumerate(devices):
-            if dev.get("max_input_channels", 0) > 0 and "monitor" in dev.get("name", "").lower():
-                log.info("Auto-detected monitor device: [%d] %s", idx, dev["name"])
+            name_lower = dev.get("name", "").lower()
+            if dev.get("max_input_channels", 0) > 0 and any(
+                kw in name_lower for kw in _LOOPBACK_KEYWORDS
+            ):
+                log.info("Auto-detected loopback/monitor device: [%d] %s", idx, dev["name"])
                 return idx
 
-        log.warning("No monitor/loopback device found — ambient will be mic-only")
+        log.warning(
+            "No monitor/loopback device found — ambient will be mic-only "
+            "(Linux: PipeWire monitor; macOS: install BlackHole 2ch via "
+            "`brew install blackhole-2ch` and create a Multi-Output Device)"
+        )
         return None
 
     # ── sounddevice callbacks (C thread → asyncio) ─────────────────────────────

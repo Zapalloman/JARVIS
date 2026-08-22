@@ -253,6 +253,47 @@ async def test_app_launch_no_command_mapping_raises() -> None:
         await tool.execute(AppLaunchTool.args_schema(app="mystery"), CTX)
 
 
+def test_mac_overrides_contain_expected_aliases_and_use_open() -> None:
+    from jarvis_core.tools.builtins.app_launch import _MAC_OVERRIDES
+
+    # Core aliases that must be present on macOS (open -a / URL scheme)
+    expected = {
+        "terminal": ["open", "-a", "Terminal"],
+        "finder": ["open", "."],
+        "calendar": ["open", "-a", "Calendar"],
+        "mail": ["open", "-a", "Mail"],
+        "preview": ["open", "-a", "Preview"],
+        "settings": ["open", "x-apple.systempreferences:"],
+        "system-settings": ["open", "x-apple.systempreferences:"],
+    }
+    for alias, cmd in expected.items():
+        assert alias in _MAC_OVERRIDES, f"missing alias {alias!r} in _MAC_OVERRIDES"
+        assert _MAC_OVERRIDES[alias] == cmd
+
+
+def test_mac_overrides_uses_open_not_xdg() -> None:
+    from jarvis_core.tools.builtins.app_launch import _MAC_OVERRIDES
+
+    for alias, cmd in _MAC_OVERRIDES.items():
+        assert cmd[0] == "open", f"{alias!r} should use macOS open, got {cmd}"
+        assert "xdg-open" not in cmd and "gnome-calculator" not in cmd
+
+
+async def test_app_launch_mac_aliases_execute_with_open() -> None:
+    # Validate that the macOS aliases actually dispatch to `open` commands
+    # (mocked subprocess — no real app is launched).
+    tool = AppLaunchTool(
+        allowed={"calendar", "mail", "settings", "preview", "finder", "activity-monitor"}
+    )
+    for alias in ["calendar", "mail", "settings", "preview", "finder", "activity-monitor"]:
+        proc = _mock_proc()
+        proc.communicate = AsyncMock(side_effect=TimeoutError())
+        with patch("asyncio.create_subprocess_exec", return_value=proc) as mock_exec:
+            result = await tool.execute(AppLaunchTool.args_schema(app=alias), CTX)
+        assert result["launched"] == alias
+        assert mock_exec.call_args[0][0] == "open"
+
+
 # ── dispatcher integration ─────────────────────────────────────────────────────
 
 

@@ -1,1 +1,1 @@
-docs/sessions/2026-08-11-mac-as-hub.md
+2026-08-22-io-mac.md

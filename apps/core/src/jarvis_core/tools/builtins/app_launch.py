@@ -34,12 +34,26 @@ _LINUX_COMMANDS: dict[str, list[str]] = {
 }
 
 _MAC_OVERRIDES: dict[str, list[str]] = {
+    # Core (already validated on Linux, now with real macOS commands)
     "terminal": ["open", "-a", "Terminal"],
     "files": ["open", "."],
+    "finder": ["open", "."],
     "calculator": ["open", "-a", "Calculator"],
     "editor": ["open", "-a", "TextEdit"],
     "text-editor": ["open", "-a", "TextEdit"],
     "music": ["open", "-a", "Music"],
+    # macOS productivity (common voice requests — allowed via JARVIS_ALLOWED_APPS)
+    "calendar": ["open", "-a", "Calendar"],
+    "mail": ["open", "-a", "Mail"],
+    "preview": ["open", "-a", "Preview"],
+    "activity-monitor": ["open", "-a", "Activity Monitor"],
+    # System Settings via URL scheme (works on both Ventura+ "System Settings"
+    # and older "System Preferences"; `open -a "System Settings"` fails on old
+    # macOS, while the URL scheme is backwards-compatible).
+    "settings": ["open", "x-apple.systempreferences:"],
+    "system-settings": ["open", "x-apple.systempreferences:"],
+    "preferences": ["open", "x-apple.systempreferences:"],
+    "system-preferences": ["open", "x-apple.systempreferences:"],
 }
 
 _COMMAND_MAP: dict[str, list[str]] = _MAC_OVERRIDES if sys.platform == "darwin" else _LINUX_COMMANDS
