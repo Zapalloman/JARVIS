@@ -1,1 +1,1 @@
-2026-08-22-io-mac.md
+2026-08-22-voice-local.md
