@@ -1,1 +1,1 @@
-2026-08-22-voice-local.md
+2026-08-22-browseros-st25-mac.md
