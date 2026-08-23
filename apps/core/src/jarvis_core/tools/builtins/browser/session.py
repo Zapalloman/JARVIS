@@ -127,6 +127,21 @@ def _active_dialect() -> str:
     return _dialect or "old"
 
 
+async def _ensure_dialect() -> str:
+    """Ensure MCP dialect is detected; connects if needed.
+
+    The first browser operation in a fresh process has _dialect=None and
+    _active_dialect() defaults to "old", but the server may speak "new"
+    (observed with BrowserOS 0.47.18). Choosing the tool name before
+    connecting would then send the wrong name (e.g. list_pages vs tabs).
+    This helper forces a connection so _dialect is populated before the
+    caller picks a tool name.
+    """
+    if _dialect is None:
+        await get_session()
+    return _dialect or "old"
+
+
 # ── Supervised-mode shims (BrowserOS is always the owner's real browser) ──
 
 
@@ -579,7 +594,8 @@ def _ref_to_int(ref: str) -> int:
 
 
 async def _list_pages_text() -> str:
-    if _active_dialect() == "new":
+    dialect = await _ensure_dialect()
+    if dialect == "new":
         return await call_tool("tabs", {"action": "list"})
     return await call_tool("list_pages", {})
 
@@ -609,13 +625,15 @@ async def _list_pages_pairs() -> list[tuple[int, str]]:
 
 async def nav_page(page: int, url: str) -> str:
     """Navigate a page to a URL. The result auto-includes a fresh snapshot."""
-    tool = "navigate" if _active_dialect() == "new" else "navigate_page"
+    dialect = await _ensure_dialect()
+    tool = "navigate" if dialect == "new" else "navigate_page"
     return await call_tool(tool, {"page": page, "action": "url", "url": url})
 
 
 async def open_new_tab(url: str) -> None:
     """Open a new tab at `url`, brought to the front so the owner sees it."""
-    if _active_dialect() == "new":
+    dialect = await _ensure_dialect()
+    if dialect == "new":
         await call_tool("tabs", {"action": "new", "url": url, "background": False})
     else:
         await call_tool("new_page", {"url": url, "background": False})
@@ -623,7 +641,8 @@ async def open_new_tab(url: str) -> None:
 
 async def snapshot_page(page: int) -> str:
     """Take an accessibility snapshot of a page (elements tagged with refs)."""
-    tool = "snapshot" if _active_dialect() == "new" else "take_snapshot"
+    dialect = await _ensure_dialect()
+    tool = "snapshot" if dialect == "new" else "take_snapshot"
     return await call_tool(tool, {"page": page})
 
 
@@ -634,7 +653,8 @@ async def click_ref(page: int, ref: str) -> str:
     `click` does not, so we re-snapshot to keep browser_click's inline-snapshot
     behaviour (KI-25) uniform across dialects.
     """
-    if _active_dialect() == "new":
+    dialect = await _ensure_dialect()
+    if dialect == "new":
         return await call_tool("act", {"page": page, "kind": "click", "ref": ref})
     await call_tool("click", {"page": page, "element": _ref_to_int(ref)})
     return await snapshot_page(page)
@@ -642,7 +662,8 @@ async def click_ref(page: int, ref: str) -> str:
 
 async def fill_ref(page: int, ref: str, value: str) -> str:
     """Type `value` into an element by its snapshot ref; return a fresh snapshot."""
-    if _active_dialect() == "new":
+    dialect = await _ensure_dialect()
+    if dialect == "new":
         return await call_tool("act", {"page": page, "kind": "fill", "ref": ref, "value": value})
     await call_tool("fill", {"page": page, "element": _ref_to_int(ref), "text": value})
     return await snapshot_page(page)
@@ -663,7 +684,8 @@ async def screenshot_page(page: int, *, settle: bool = True) -> tuple[bytes, str
 
     if settle and _SHOT_SETTLE_SECONDS > 0:
         await asyncio.sleep(_SHOT_SETTLE_SECONDS)
-    tool = "screenshot" if _active_dialect() == "new" else "take_screenshot"
+    dialect = await _ensure_dialect()
+    tool = "screenshot" if dialect == "new" else "take_screenshot"
     args = {"page": page, "format": "jpeg", "quality": 60}
     result = await _call_raw(tool, args)
     if getattr(result, "isError", False):
@@ -677,7 +699,8 @@ async def screenshot_page(page: int, *, settle: bool = True) -> tuple[bytes, str
 
 async def read_page(page: int, selector: str | None = None) -> str:
     """Read a page's content as text/markdown."""
-    if _active_dialect() == "new":
+    dialect = await _ensure_dialect()
+    if dialect == "new":
         args: dict[str, Any] = {"page": page, "format": "markdown"}
         if selector:
             args["selector"] = selector

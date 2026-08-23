@@ -9,6 +9,7 @@ Reference: https://github.com/ollama/ollama/blob/main/docs/api.md
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import httpx
@@ -19,6 +20,7 @@ from jarvis_core.llm.base import (
     LLMProvider,
     LLMProviderError,
     ProviderHealth,
+    ToolCallRequest,
     Usage,
 )
 
@@ -55,9 +57,6 @@ class OllamaProvider(LLMProvider):
         temperature: float | None = None,
         tools: list[dict[str, Any]] | None = None,
     ) -> ChatResponse:
-        # `tools` accepted for forward compat; Ollama supports tool-calling on
-        # some models but we don't wire it until Phase 1.5.
-        del tools
         chosen_model = model or self.default_model
         options: dict[str, Any] = {}
         if max_tokens is not None:
@@ -68,9 +67,11 @@ class OllamaProvider(LLMProvider):
 
         payload: dict[str, Any] = {
             "model": chosen_model,
-            "messages": [{"role": m.role, "content": m.content} for m in messages],
+            "messages": [_serialize_ollama_message(m) for m in messages],
             "stream": False,
         }
+        if tools:
+            payload["tools"] = tools
         if options:
             payload["options"] = options
 
@@ -84,9 +85,32 @@ class OllamaProvider(LLMProvider):
         msg = data.get("message") or {}
         content = msg.get("content")
         if not isinstance(content, str):
-            raise LLMProviderError(f"ollama returned no string content: {data!r}")
+            # Ollama may return content=None when only tool_calls present
+            content = content or ""
+            if not isinstance(content, str):
+                raise LLMProviderError(f"ollama returned no string content: {data!r}")
+
+        # Parse tool_calls when present (Ollama native format)
+        raw_tool_calls = msg.get("tool_calls") or []
+        tool_calls: list[ToolCallRequest] = []
+        for idx, tc in enumerate(raw_tool_calls):
+            fn = tc.get("function") or {}
+            name = fn.get("name") or ""
+            args = fn.get("arguments") or {}
+            # Ollama may return arguments as dict or string
+            args_str = json.dumps(args, ensure_ascii=False) if isinstance(args, dict) else str(args)
+            tool_calls.append(
+                ToolCallRequest(
+                    id=tc.get("id") or f"call_{idx}",
+                    name=name,
+                    arguments=args_str,
+                )
+            )
 
         finish_reason = data.get("done_reason") or ("stop" if data.get("done") else None)
+        # Ollama signals tool_calls via done_reason or just presence of tool_calls
+        if tool_calls and finish_reason in (None, "stop"):
+            finish_reason = "tool_calls"
         usage = Usage(
             prompt_tokens=data.get("prompt_eval_count"),
             completion_tokens=data.get("eval_count"),
@@ -104,6 +128,7 @@ class OllamaProvider(LLMProvider):
             usage=usage,
             reasoning=None,  # native API doesn't separate reasoning today
             raw=data,
+            tool_calls=tool_calls,
         )
 
     async def health(self) -> ProviderHealth:
@@ -117,3 +142,25 @@ class OllamaProvider(LLMProvider):
     async def aclose(self) -> None:
         if self._owns_client:
             await self._client.aclose()
+
+
+def _serialize_ollama_message(msg: ChatMessage) -> dict[str, Any]:
+    """Convert ChatMessage to Ollama wire format, including tool support."""
+    if msg.role == "tool":
+        # Ollama expects tool results as role "tool" with content
+        return {"role": "tool", "content": msg.content, "tool_call_id": msg.tool_call_id or ""}
+    if msg.tool_calls:
+        parsed_calls = []
+        for tc in msg.tool_calls:
+            try:
+                stripped = tc.arguments.strip()
+                args_val = json.loads(tc.arguments) if stripped.startswith("{") else tc.arguments
+            except json.JSONDecodeError:
+                args_val = tc.arguments
+            parsed_calls.append({"function": {"name": tc.name, "arguments": args_val}})
+        return {
+            "role": msg.role,
+            "content": msg.content or "",
+            "tool_calls": parsed_calls,
+        }
+    return {"role": msg.role, "content": msg.content}
