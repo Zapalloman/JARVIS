@@ -663,7 +663,7 @@ cd apps/tui && uv run jarvis-tui
 | ST-22 | PWA desde el iPhone: pairing + chat en Safari (`http://100.100.149.17:8765/app/`) | 4.2 s1 | ST-21 | ✅ 2026-07-03 — Javier emparejó y chateó desde el iPhone. Destapó el bug de timezone (server mode respondía la hora en UTC → fix `JARVIS_TIMEZONE` en core Settings, validado live: "21:50, señor."). |
 | ST-25 | Browser por voz: arranque en frío con BrowserOS cerrado (KI-44/KI-42) | 4.2.3a | ST-22 | ✅ Mac hub 2026-08-28 — "muéstrame mi correo" por voz/CLI con BrowserOS cerrado: auto-lanza, abre Gmail inbox (tras login manual una vez), abre un mensaje dentro del correo y lo muestra (screenshot). La apertura del mensaje fue ~1-2s más lenta que el arranque (tool-loop kimi + snapshot), aceptable. Requisitos cumplidos tras: desregistro de Google API tools (browser-only), default Gmail en persona, MCP dialect fix y BrowserOS logueado. |
 | ST-26 | Browser por voz: relanzar tras muerte externa de BrowserOS (KI-45) | browser | ST-25 | ⬜ Pendiente (Mac hub: ver §ST-25/ST-26 Mac) — ver abajo |
-| ST-26m | Voz local en Mac: Parakeet + Kokoro sintético (sin mic) | voz Mac | — | ✅ 2026-08-22 Mac — Kokoro 88k/62k + Parakeet en/es exact + loopback Kokoro→Parakeet exacto (sin mic). ST-26 con mic real (2 min) aún ⬜ — ver handoff 2026-08-22-voice-local. |
+| ST-26m | Voz local en Mac: Parakeet + Kokoro sintético (sin mic) + **mic real** | voz Mac | — | ✅ 2026-08-22 Mac — Kokoro 88k/62k + Parakeet en/es exact + loopback Kokoro→Parakeet exacto (sin mic). **Mic real ✅ 2026-08-28**: "hola" en `jarvis-tui` → Parakeet `es` transcribe + Kokoro `em_alex` responde (voz local sin cloud). |
 
 ### ST-18 / ST-19 — cómo correrlos en el Hub
 
@@ -760,7 +760,7 @@ ls /Applications/BrowserOS.app >/dev/null && echo ".app presente" || echo "falta
 - BrowserOS: `/Applications/BrowserOS.app` (dmg arm64), binario interno `.app/Contents/MacOS/*` (auto-resuelto por `_BIN_CANDIDATES` + `_resolve_bundle`, `apps/core/src/jarvis_core/tools/builtins/browser/session.py:1`); no AppImage, no Hyprland ws10.
 - Logs: `tail -f ~/Library/Logs/jarvis-core.err.log` (buscar `tool-call browser_*` de KI-42).
 
-**ST-25m (voz sin mic, ya validado 2026-08-22):** Kokoro `en` 88108 bytes + Parakeet transcribe exacto — prólogo de ST-26 sin necesitar mic. ST-26 con mic real (2 min, decir "hello" en `jarvis-tui`/`jarvis-host`) sigue ⬜ — ver `docs/sessions/2026-08-22-voice-local.md`.
+**ST-25m (voz sin mic, ya validado 2026-08-22):** Kokoro `en` 88108 bytes + Parakeet transcribe exacto — prólogo de ST-26 sin necesitar mic. **ST-26 con mic real ✅ 2026-08-28**: decir "hola" en `jarvis-tui` → Parakeet `es` transcribe + Kokoro `em_alex` responde (voz local end-to-end sin cloud).
 
 **ST-25 — arranque en frío (valida KI-44 + KI-42 no reproducido) — ✅ 2026-08-28:**
 1. **"muéstrame mi correo"** con BrowserOS cerrado.

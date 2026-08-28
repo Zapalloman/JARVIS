@@ -15,7 +15,8 @@ screenshot 36 kB OK. Google API tools **desregistradas (2026-08-28)**: todo
 personal-account va por BrowserOS (browser-first), persona asume Gmail para
 "mi correo". **ST-25 Browser por voz ✅ (2026-08-28)**: "muéstrame mi correo"
 con BrowserOS cerrado → auto-lanza, abre Gmail inbox y abre un mensaje dentro
-(+~1-2s en el mensaje = tool-loop kimi). **Router v2 5.0 SHIPPED (2026-08-28)**:
+(+~1-2s en el mensaje = tool-loop kimi). **ST-26 voz local mic real ✅ (2026-08-28)**:
+Parakeet `es` + Kokoro `em_alex` end-to-end sin cloud. **Router v2 5.0 SHIPPED (2026-08-28)**:
 clasificador híbrido
 (rules fast-path + kNN semántico sobre seed 144 ejemplos, `classifier.provider:
 hybrid` en router.yaml) + `execution_tiers` (light:minimax-m3 / heavy:kimi-k2.6)
@@ -121,21 +122,19 @@ BrowserOS (KI-45) + coding-agent tier wiring + VPS 24/7 (roadmap §6.5). Handoff
   `docs/sessions/2026-08-22-browseros-st25-mac.md`.
 
 ## Next (por orden)
-1. **ST-26 mic real (2 min):** `cd apps/tui && uv run jarvis-tui` → "hola"
-   (Parakeet `es`, Kokoro `em_alex`; `TIMING stt~0.07-0.3s`). ST-25 (browser
-   por voz → Gmail inbox + mensaje) ✅ pasado 2026-08-28.
-2. **ST-26b Browser relanzar (KI-45):** con BrowserOS abierto y usado, cerrarlo
+1. **ST-26b Browser relanzar (KI-45):** con BrowserOS abierto y usado, cerrarlo
    a mano sin reiniciar core y repetir "muéstrame mi correo" → debe relanzar y
-   responder (log `[browser] MCP transport dead ... reconnecting`).
-3. **Coding-agent tier wiring (follow-up 5.0):** `CodingAgentTool` sigue usando
+   responder (log `[browser] MCP transport dead ... reconnecting`). ST-25
+   (browser por voz) ✅ 2026-08-28; ST-26 mic real ✅ 2026-08-28.
+2. **Coding-agent tier wiring (follow-up 5.0):** `CodingAgentTool` sigue usando
    `args.model` (LLM-chosen); inyectar el `execution_tiers` por difficulty
    requiere pasar `classification` al `_execute_tool_call` del tool loop.
-4. **TO DO — Servidor 24/7 dedicado con la VPS del dueño** (futuro): hub remoto
+3. **TO DO — Servidor 24/7 dedicado con la VPS del dueño** (futuro): hub remoto
    corriendo core+memoria+gateway 24/7 con la VPS; los Mac/móvil quedan como
    nodos via Tailscale (D7/4.1). NO iniciar hasta que el Mac como hub local
    esté afinado y la VPS esté conectada al tailnet. Ver roadmap §6.5 + ADR 0008
    ("dedicated server" mencionado como evolución natural).
-5. **Ambient loopback real en Mac (opcional, requiere BlackHole):**
+4. **Ambient loopback real en Mac (opcional, requiere BlackHole):**
    `brew install blackhole-2ch` + crear Multi-Output Device + Aggregate Device
    en Audio MIDI Setup (ver `audio_capture.py:1`). Solo para meeting con audio
    del sistema; voz normal ya funciona en mic-only.
@@ -193,4 +192,4 @@ curl -s http://127.0.0.1:8765/healthz                       # {"status":"ok"}
 ```
 
 ---
-Last updated: 2026-08-28 (Router v2 5.0: hybrid classifier kNN sim² + execution_tiers; ST-25 browser por voz ✅ inbox + mensaje; Google browser-only. Next: ST-26 mic + ST-26b relanzar BrowserOS + coding-agent tier).
+Last updated: 2026-08-28 (Router v2 5.0: hybrid classifier kNN sim² + execution_tiers; ST-25 browser por voz ✅ inbox + mensaje; ST-26 mic real ✅; Google browser-only. Next: ST-26b relanzar BrowserOS + coding-agent tier).
