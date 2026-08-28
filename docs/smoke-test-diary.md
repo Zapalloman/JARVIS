@@ -7,7 +7,7 @@
 > en orden, y reporta los resultados a Claude Code. Claude los interpretará y,
 > si hay errores, los diagnosticará y corregirá.
 >
-> **Estado global:** 🟡 En progreso — ST-13 ✅ ST-14 ✅ verificados 2026-05-12. Resto pendiente de hardware (audio, GPU, Docker).
+> **Estado global:** 🟡 En progreso — ST-13 ✅ ST-14 ✅ ST-20 ✅ ST-21 ✅ ST-22 ✅ ST-25 ✅ (browser por voz, Mac hub 2026-08-28). Pendientes: ST-26 (relanzar BrowserOS tras muerte externa), ST-26m→mic, ST-10 (ambient BlackHole), ST-16/17 (docker/streaming, opcionales).
 
 ---
 
@@ -661,7 +661,7 @@ cd apps/tui && uv run jarvis-tui
 | ST-20 | Parakeet-TDT STT local (Fase B) | voz B | ST-15 | ✅ Hub 2026-07-03 (integración + voz live de Javier) |
 | ST-21 | Gateway desde el tailnet (iPhone) | 4.1 | — | ✅ 2026-07-03 — healthz OK desde el iPhone vía tailnet (Safari, `100.x` del Hub); bind solo-tailnet verificado (localhost/LAN no responden). Pairing+auth+WS ya validados e2e en hub; el turno real desde el teléfono lo ejercitará la PWA (4.2). |
 | ST-22 | PWA desde el iPhone: pairing + chat en Safari (`http://100.100.149.17:8765/app/`) | 4.2 s1 | ST-21 | ✅ 2026-07-03 — Javier emparejó y chateó desde el iPhone. Destapó el bug de timezone (server mode respondía la hora en UTC → fix `JARVIS_TIMEZONE` en core Settings, validado live: "21:50, señor."). |
-| ST-25 | Browser por voz: arranque en frío con BrowserOS cerrado (KI-44/KI-42) | 4.2.3a | ST-22 | ⬜ Pendiente (Mac hub: ver §ST-25/ST-26 Mac) — ver abajo |
+| ST-25 | Browser por voz: arranque en frío con BrowserOS cerrado (KI-44/KI-42) | 4.2.3a | ST-22 | ✅ Mac hub 2026-08-28 — "muéstrame mi correo" por voz/CLI con BrowserOS cerrado: auto-lanza, abre Gmail inbox (tras login manual una vez), abre un mensaje dentro del correo y lo muestra (screenshot). La apertura del mensaje fue ~1-2s más lenta que el arranque (tool-loop kimi + snapshot), aceptable. Requisitos cumplidos tras: desregistro de Google API tools (browser-only), default Gmail en persona, MCP dialect fix y BrowserOS logueado. |
 | ST-26 | Browser por voz: relanzar tras muerte externa de BrowserOS (KI-45) | browser | ST-25 | ⬜ Pendiente (Mac hub: ver §ST-25/ST-26 Mac) — ver abajo |
 | ST-26m | Voz local en Mac: Parakeet + Kokoro sintético (sin mic) | voz Mac | — | ✅ 2026-08-22 Mac — Kokoro 88k/62k + Parakeet en/es exact + loopback Kokoro→Parakeet exacto (sin mic). ST-26 con mic real (2 min) aún ⬜ — ver handoff 2026-08-22-voice-local. |
 
@@ -762,19 +762,12 @@ ls /Applications/BrowserOS.app >/dev/null && echo ".app presente" || echo "falta
 
 **ST-25m (voz sin mic, ya validado 2026-08-22):** Kokoro `en` 88108 bytes + Parakeet transcribe exacto — prólogo de ST-26 sin necesitar mic. ST-26 con mic real (2 min, decir "hello" en `jarvis-tui`/`jarvis-host`) sigue ⬜ — ver `docs/sessions/2026-08-22-voice-local.md`.
 
-**ST-25 — arranque en frío (valida KI-44 + KI-42 no reproducido):**
-1. Desde la PWA del iPhone (o navegador con mic en el tailnet), turno por voz:
-   **"muéstrame el correo"** con BrowserOS cerrado.
-2. Gate: (a) BrowserOS se auto-lanza; (b) la ventana cae en **ws10 fullscreen**
-   (verificar con `SUPER+0`; si no, `hyprctl clients -j | grep -i chrom` y mirar
-   workspace); (c) llega screenshot del **correo concreto** a la PWA (no la bandeja).
-3. Diagnóstico si falla: `journalctl --user -u jarvis-core -f` — ahora con la
-   instrumentación KI-42 (2026-08-11) el journal muestra `tool-call browser_click
-   args=…` y `result=…` por ronda; si el loop agota rondas sin abrir el mensaje,
-   pegar a Claude las líneas `tool-call …` para ver si el click falla o falta
-   planificación (→ 5.0 Router v2).
+**ST-25 — arranque en frío (valida KI-44 + KI-42 no reproducido) — ✅ 2026-08-28:**
+1. **"muéstrame mi correo"** con BrowserOS cerrado.
+2. Gate: (a) BrowserOS se auto-lanza; (b) la ventana abre **Gmail inbox** (requisito previo: login manual una vez en `mail.google.com`); (c) abre un mensaje dentro del correo y lo muestra (screenshot).
+3. Nota de latencia: la apertura del mensaje añadió ~1-2s sobre el arranque — es el tool-loop (kimi k2.6 + snapshot + click en BrowserOS), no una regresión. Sin BrowserOS cerrado al empezar, fallaría el paso 1 (no hay session que reusar).
 
-**ST-26 — relanzar tras muerte externa (valida el retry de KI-45):**
+**ST-26 — relanzar tras muerte externa (valida el retry de KI-45) — ⬜ pendiente:**
 1. Con BrowserOS ya abierto **y usado** por Jarvis, cerrarlo a mano (kill o la
    ventana) **sin** reiniciar el servicio.
 2. Repetir el turno por voz ("muéstrame el correo").

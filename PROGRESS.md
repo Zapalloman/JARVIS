@@ -13,11 +13,14 @@ exacto), y **BrowserOS ST-25 funcional (2026-08-22)**: MCP new dialect en
 `:9000`, `session.py` dialect auto-detect, `OllamaProvider` tool-calling local,
 screenshot 36 kB OK. Google API tools **desregistradas (2026-08-28)**: todo
 personal-account va por BrowserOS (browser-first), persona asume Gmail para
-"mi correo". **Router v2 5.0 SHIPPED (2026-08-28)**: clasificador híbrido
+"mi correo". **ST-25 Browser por voz ✅ (2026-08-28)**: "muéstrame mi correo"
+con BrowserOS cerrado → auto-lanza, abre Gmail inbox y abre un mensaje dentro
+(+~1-2s en el mensaje = tool-loop kimi). **Router v2 5.0 SHIPPED (2026-08-28)**:
+clasificador híbrido
 (rules fast-path + kNN semántico sobre seed 144 ejemplos, `classifier.provider:
 hybrid` en router.yaml) + `execution_tiers` (light:minimax-m3 / heavy:kimi-k2.6)
-pineado en `run_opencode`. En TO DO: ST-25 gate Gmail login (1 min manual) +
-ST-26 mic real + coding-agent tier wiring + VPS 24/7 (roadmap §6.5). Handoff:
+pineado en `run_opencode`. En TO DO: ST-26 mic real (2 min) + ST-26b relanzar
+BrowserOS (KI-45) + coding-agent tier wiring + VPS 24/7 (roadmap §6.5). Handoff:
 `docs/sessions/2026-08-28-router-v2.md` (= `latest.md`).
 
 ## Done (sesión 2026-08-11, 14ª-2 — Mac como hub + portabilidad macOS)
@@ -118,14 +121,12 @@ ST-26 mic real + coding-agent tier wiring + VPS 24/7 (roadmap §6.5). Handoff:
   `docs/sessions/2026-08-22-browseros-st25-mac.md`.
 
 ## Next (por orden)
-1. **ST-25 gate Gmail inbox (1 min manual):** abrir `BrowserOS` →
-   `https://mail.google.com` → login Gmail (misma cuenta de `jarvis google-auth`);
-   con BrowserOS cerrado al empezar, pedir "muéstrame mi correo" (CLI/PWA) —
-   debe devolver snapshot del inbox (no landing). Validar también `KI-45`
-   (cerrar BrowserOS a mano sin reiniciar core y repetir → log
-   `[browser] MCP transport dead ... reconnecting`).
-2. **ST-26 mic real (2 min):** `cd apps/tui && uv run jarvis-tui` → "hola"
-   (Parakeet `es`, Kokoro `em_alex`; `TIMING stt~0.07-0.3s`).
+1. **ST-26 mic real (2 min):** `cd apps/tui && uv run jarvis-tui` → "hola"
+   (Parakeet `es`, Kokoro `em_alex`; `TIMING stt~0.07-0.3s`). ST-25 (browser
+   por voz → Gmail inbox + mensaje) ✅ pasado 2026-08-28.
+2. **ST-26b Browser relanzar (KI-45):** con BrowserOS abierto y usado, cerrarlo
+   a mano sin reiniciar core y repetir "muéstrame mi correo" → debe relanzar y
+   responder (log `[browser] MCP transport dead ... reconnecting`).
 3. **Coding-agent tier wiring (follow-up 5.0):** `CodingAgentTool` sigue usando
    `args.model` (LLM-chosen); inyectar el `execution_tiers` por difficulty
    requiere pasar `classification` al `_execute_tool_call` del tool loop.
@@ -192,4 +193,4 @@ curl -s http://127.0.0.1:8765/healthz                       # {"status":"ok"}
 ```
 
 ---
-Last updated: 2026-08-28 (Router v2 5.0: hybrid semantic classifier kNN sim² + execution_tiers light/heavy pineados en run_opencode; voice  thinking strip minimax-m3; Google API browser-only; core 902 tests. Next: ST-25 Gmail login + ST-26 mic + coding-agent tier wiring).
+Last updated: 2026-08-28 (Router v2 5.0: hybrid classifier kNN sim² + execution_tiers; ST-25 browser por voz ✅ inbox + mensaje; Google browser-only. Next: ST-26 mic + ST-26b relanzar BrowserOS + coding-agent tier).
