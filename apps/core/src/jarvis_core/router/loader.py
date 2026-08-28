@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from jarvis_core.llm.base import LLMProviderError
 from jarvis_core.router.classifier import Difficulty, Sensitivity
-from jarvis_core.router.policy import Budget, ProviderMeta, RoutingMatrix
+from jarvis_core.router.policy import Budget, ExecutionTier, ProviderMeta, RoutingMatrix
 
 
 class _ClassifierSpec(BaseModel):
@@ -42,6 +42,13 @@ class _ModalitySpec(BaseModel):
     browser_cues: list[str] = Field(default_factory=list)
 
 
+class _ExecutionTierSpec(BaseModel):
+    """One difficulty→model tier for CLI-delegation paths (Phase 5.0)."""
+
+    backend: str
+    model: str
+
+
 class _RouterFile(BaseModel):
     """Schema for `config/router.yaml`."""
 
@@ -51,6 +58,7 @@ class _RouterFile(BaseModel):
     matrix: dict[str, dict[str, list[str]]]
     tools_chain: list[str] = Field(default_factory=list)
     modality: _ModalitySpec = Field(default_factory=_ModalitySpec)
+    execution_tiers: dict[str, _ExecutionTierSpec] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _validate(self) -> _RouterFile:
@@ -78,7 +86,7 @@ class _RouterFile(BaseModel):
                             f"provider {name!r}; known: {sorted(self.providers)}"
                         )
         if (
-            self.classifier.provider != "rule_based"
+            self.classifier.provider not in {"rule_based", "hybrid"}
             and self.classifier.provider not in self.providers
         ):
             raise ValueError(
@@ -134,4 +142,8 @@ def load_router_config(path: Path) -> RoutingMatrix:
         tools_chain=tuple(file.tools_chain),
         supervised_browser_enabled=file.modality.supervised_browser_enabled,
         browser_cues=tuple(file.modality.browser_cues),
+        execution_tiers={
+            name: ExecutionTier(backend=spec.backend, model=spec.model)
+            for name, spec in file.execution_tiers.items()
+        },
     )

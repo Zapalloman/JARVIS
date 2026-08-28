@@ -28,8 +28,10 @@ break the user's turn.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import logging
+import re
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -58,6 +60,27 @@ from jarvis_core.router.router import Router, RouterEvent
 from jarvis_core.tools.base import ToolContext
 from jarvis_core.tools.dispatcher import ToolDispatcher
 from jarvis_core.tools.schema import tool_to_openai_schema
+
+_THINK_RE = re.compile(r"<think>.*?</think>\s*", re.DOTALL | re.IGNORECASE)
+_THINK_OPEN_RE = re.compile(r"<think>.*", re.DOTALL | re.IGNORECASE)
+
+
+def _strip_thinking(text: str) -> str:
+    """Safety-net strip of <think> blocks at the orchestrator seam."""
+    if "<think>" not in text.lower():
+        return text
+    cleaned = _THINK_RE.sub("", text)
+    if "<think>" in cleaned.lower():
+        cleaned = _THINK_OPEN_RE.sub("", cleaned)
+    return cleaned.lstrip()
+
+
+def _sanitize_response(resp: ChatResponse) -> ChatResponse:
+    """Return a copy with thinking stripped; no-op if clean."""
+    cleaned = _strip_thinking(resp.content)
+    if cleaned == resp.content:
+        return resp
+    return dataclasses.replace(resp, content=cleaned)
 
 _log = logging.getLogger(__name__)
 
@@ -253,6 +276,18 @@ class Orchestrator:
                 continue
             _log.info("TIMING prefetch %s ok %.2fs", name, _time.monotonic() - t0)
 
+    def _tier_model(self, decision: RoutingDecision) -> str | None:
+        """CLI-delegation model from the Router v2 execution tier (Phase 5.0).
+
+        Maps the turn's difficulty to the pinned model for ``run_opencode``
+        (light/heavy in ``router.yaml`` `execution_tiers:`), or ``None`` when
+        unset. ``None`` keeps the caller's default model.
+        """
+        tier = self._router.execution_tier(decision.classification.difficulty)
+        if tier is None:
+            return None
+        return tier.model
+
     async def _detect_browser_intent(self, text: str) -> bool:
         """Semantic browser-intent signal for ``select_modality`` (KI-28).
 
@@ -414,6 +449,7 @@ class Orchestrator:
                     temperature=temperature,
                     tool_schemas=tool_schemas,
                 )
+                immediate_response = _sanitize_response(immediate_response)
             else:
                 reply = await self._router.route_with_bridge(
                     messages,
@@ -421,7 +457,7 @@ class Orchestrator:
                     max_tokens=max_tokens,
                     temperature=temperature,
                 )
-                immediate_response = reply.immediate
+                immediate_response = _sanitize_response(reply.immediate)
                 decision = reply.decision
                 heavy = reply.handle
                 extras = dict(reply.extras)
@@ -474,7 +510,11 @@ class Orchestrator:
                 _log.info("process_text realtime turn: delegating to cli-agent")
                 tool_result = await try_fast_lookup(override.cleaned_text, timezone=self._timezone)
                 if tool_result is None:
-                    tool_result = await run_opencode(override.cleaned_text, timezone=self._timezone)
+                    tool_result = await run_opencode(
+                        override.cleaned_text,
+                        timezone=self._timezone,
+                        model=self._tier_model(decision),
+                    )
                 enriched = _inject_realtime_data(messages, tool_result)
                 immediate_response = await provider.chat(
                     enriched,
@@ -515,6 +555,7 @@ class Orchestrator:
                     max_tokens=max_tokens,
                     temperature=temperature,
                 )
+            immediate_response = _sanitize_response(immediate_response)
             await self._router.emit_succeeded(immediate_response, decision)
             heavy = None
             extras = {}
@@ -659,6 +700,7 @@ class Orchestrator:
                 temperature=temperature,
                 usage_sink=usage_sink,
                 reply_language=reply_language,
+                tier_model=self._tier_model(decision),
             )
         elif tool_schemas and needs_action and not override.has_model:
             # Action turn: use tools_primary (Kimi K2.6) when available — it emits
@@ -755,6 +797,7 @@ class Orchestrator:
         temperature: float | None,
         usage_sink: list[Usage],
         reply_language: str | None = None,
+        tier_model: str | None = None,
     ) -> AsyncGenerator[str, None]:
         """Delegate realtime data fetching to opencode, then reformat via Scout.
 
@@ -779,7 +822,11 @@ class Orchestrator:
         t0 = _time.monotonic()
         tool_result = await try_fast_lookup(query, timezone=self._timezone)
         if tool_result is None:
-            tool_result = await run_opencode(query, timezone=self._timezone)
+            tool_result = await run_opencode(
+                query,
+                timezone=self._timezone,
+                model=tier_model,
+            )
         t_lookup = _time.monotonic() - t0
         enriched_messages = _inject_realtime_data(messages, tool_result, reply_language)
 
@@ -830,8 +877,8 @@ class Orchestrator:
         consent_granted: bool,
         max_tokens: int | None,
         temperature: float | None,
-        tool_schemas: list[dict],
-    ) -> tuple[ChatResponse, RoutingDecision, BridgeHandle | None, dict]:
+        tool_schemas: list[dict[str, Any]],
+    ) -> tuple[ChatResponse, RoutingDecision, BridgeHandle | None, dict[str, Any]]:
         """Bridge pattern for tool turns.
 
         Scout (bridge) provides the immediate acknowledgment without tool
@@ -864,6 +911,7 @@ class Orchestrator:
             tools_prov = self._router.get_provider_by_name(decision.tools_primary.provider_name)
             if tools_prov is None:
                 tools_prov = self._router.get_provider_by_name(decision.primary.provider_name)
+            assert tools_prov is not None
             response = await self._run_tool_loop(
                 messages=messages,
                 provider=tools_prov,
@@ -875,11 +923,13 @@ class Orchestrator:
             )
             return response, decision, None, {}
 
-        immediate = await bridge_prov.chat(
-            messages,
-            model=None,
-            max_tokens=max_tokens,
-            temperature=temperature,
+        immediate = _sanitize_response(
+            await bridge_prov.chat(
+                messages,
+                model=None,
+                max_tokens=max_tokens,
+                temperature=temperature,
+            )
         )
         _log.info(
             "bridge tool turn: immediate from %s, tool loop → %s",
@@ -963,7 +1013,7 @@ class Orchestrator:
                 (response.content or "")[:160],
             )
             if not response.tool_calls:
-                return response
+                return _sanitize_response(response)
 
             _log.info(
                 "tool-call round %d: %d call(s): %s",
@@ -1000,11 +1050,13 @@ class Orchestrator:
         _log.warning(
             "tool-call loop exhausted %d rounds; forcing plain reply", self._max_tool_rounds
         )
-        return await provider.chat(
-            working,
-            model=model,
-            max_tokens=max_tokens,
-            temperature=temperature,
+        return _sanitize_response(
+            await provider.chat(
+                working,
+                model=model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+            )
         )
 
     async def _chat_with_tool_retry(
@@ -1032,8 +1084,14 @@ class Orchestrator:
         """
         tools = tool_schemas or None
         try:
-            return await provider.chat(
-                working, model=model, max_tokens=max_tokens, temperature=temperature, tools=tools
+            return _sanitize_response(
+                await provider.chat(
+                    working,
+                    model=model,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                    tools=tools,
+                )
             )
         except LLMProviderError as exc:
             if not _is_tool_validation_error(exc):
@@ -1044,8 +1102,14 @@ class Orchestrator:
                 exc,
             )
         try:
-            return await provider.chat(
-                working, model=model, max_tokens=max_tokens, temperature=temperature, tools=tools
+            return _sanitize_response(
+                await provider.chat(
+                    working,
+                    model=model,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                    tools=tools,
+                )
             )
         except LLMProviderError as exc:
             if not _is_tool_validation_error(exc):
@@ -1054,8 +1118,10 @@ class Orchestrator:
                 "tool-loop round %d: invalid tool call again; falling back to a plain reply",
                 round_num + 1,
             )
-        return await provider.chat(
-            working, model=model, max_tokens=max_tokens, temperature=temperature
+        return _sanitize_response(
+            await provider.chat(
+                working, model=model, max_tokens=max_tokens, temperature=temperature
+            )
         )
 
     async def _execute_tool_call(self, tc: ToolCallRequest, ctx: ToolContext) -> str:

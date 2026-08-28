@@ -10,8 +10,11 @@
 
 classifier:
   # "rule_based" = instant keyword classifier (no API call, ~0ms).
-  # Change to provider name (e.g. groq-fast) to use LLM classification.
-  provider: rule_based
+  # "hybrid" = rule_based fast path + semantic kNN for the ambiguous bucket
+  #            (Router v2, Phase 5.0b). Same ~0ms on keyword hits; the kNN
+  #            (~50ms CPU) only refines the plain "default" rule-miss turns.
+  # Change to a provider name (e.g. groq-fast) to use LLM classification.
+  provider: hybrid
 
 providers:
   # OpenCode Go — flat subscription, zero-retention paid models (not "Free").
@@ -84,6 +87,16 @@ matrix:
 # Kimi K2.6 via OpenCode Go: clean tool_calls verified live 2026-06-17.
 # Falls back to Moonshot Kimi (pay-per-token) then groq-fast if Go is down.
 tools_chain: [opencode-kimi, moonshot-kimi, groq-fast]
+
+# Execution tiers (Router v2, Phase 5.0): difficulty → pinned model for the
+# CLI-delegation paths (run_opencode realtime lookups; coding-agent backends).
+# trivial/standard → light; hard → heavy. `premium` is reserved for explicit
+# "do it well" requests (not auto-selected by difficulty today). The model is
+# fixed BEFORE the task runs — the delegation never leaves it to a default.
+execution_tiers:
+  light:   {backend: opencode, model: minimax-m3}   # fast chat for standard lookups
+  heavy:   {backend: opencode, model: kimi-k2.6}    # hard / deep reasoning
+  premium: {backend: claude,   model: claude-sonnet-5}
 
 # Execution-modality policy (Phase 3g) — orthogonal to the model matrix above.
 # This picks *how* Jarvis acts (fast API tool / supervised visible browser /

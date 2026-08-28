@@ -52,7 +52,7 @@ from jarvis_core.memory.manager import MemoryManager
 from jarvis_core.memory.vector import LanceVectorStore, StubEmbedder
 from jarvis_core.orchestrator import Orchestrator, make_memory_audit_sink
 from jarvis_core.redact.redactor import Redactor
-from jarvis_core.router.classifier import Classifier, RuleBasedClassifier
+from jarvis_core.router.classifier import Classifier, RequestClassifier, RuleBasedClassifier
 from jarvis_core.router.loader import load_router_config
 from jarvis_core.router.router import ConsentRequiredError, Router, RouterError
 from jarvis_core.tools.base import ConfirmationProvider, Tool, ToolContext
@@ -65,17 +65,12 @@ from jarvis_core.tools.builtins import (
     BrowserOpenTool,
     BrowserScreenshotTool,
     BrowserSnapshotTool,
-    CalendarListEventsTool,
     CodeRunTool,
     CodingAgentStatusTool,
     CodingAgentTool,
-    DriveReadTool,
-    DriveSearchTool,
     FileReadTool,
     FileWriteTool,
     GetTimeTool,
-    GmailReadTool,
-    GmailSearchTool,
     KnowledgeSearchTool,
     ListCodingBackendsTool,
     RecallTool,
@@ -194,35 +189,13 @@ def _build_dispatcher(confirm_provider: ConfirmationProvider | None) -> ToolDisp
     d.register(CodingAgentTool())
     d.register(CodingAgentStatusTool())
     d.register(ListCodingBackendsTool())
-    # Google Calendar (3d.1) — read-only info; mutations (create events) go
-    # through the supervised browser (browser-first policy, 2026-07). If the
-    # user hasn't run `jarvis google-auth` this surfaces a setup error at call time.
-    from jarvis_core.integrations.google.calendar import CalendarClient
-
-    cal = CalendarClient(
-        credentials_path=settings.google_credentials_path,
-        token_path=settings.google_token_path,
-    )
-    d.register(CalendarListEventsTool(cal))
-    # Gmail (3d.2) — read-only info (search/read); drafting/sending go through
-    # the supervised browser. Email bodies are untrusted content.
-    from jarvis_core.integrations.google.gmail import GmailClient
-
-    gmail = GmailClient(
-        credentials_path=settings.google_credentials_path,
-        token_path=settings.google_token_path,
-    )
-    d.register(GmailSearchTool(gmail))
-    d.register(GmailReadTool(gmail))
-    # Drive (3d.3). Read-only; file names/contents are untrusted content.
-    from jarvis_core.integrations.google.drive import DriveClient
-
-    drive = DriveClient(
-        credentials_path=settings.google_credentials_path,
-        token_path=settings.google_token_path,
-    )
-    d.register(DriveSearchTool(drive))
-    d.register(DriveReadTool(drive))
+    # Google integrations (Calendar/Gmail/Drive) — DEPRECATED 2026-08:
+    # All personal-account actions now go through the supervised BrowserOS
+    # browser (browser-first, D4). The API clients are kept in
+    # `integrations/google/` for reference but are NOT registered here — the
+    # model must use `browser_open`/`browser_click`/etc. to operate Gmail/
+    # Calendar/Drive via the real UI. This removes the
+    # "integración no configurada" error and forces browser execution.
     return d
 
 
@@ -334,7 +307,11 @@ async def _run(
         return 2
 
     if matrix.classifier_provider == "rule_based":
-        classifier: Classifier | RuleBasedClassifier = RuleBasedClassifier()
+        classifier: RequestClassifier = RuleBasedClassifier()
+    elif matrix.classifier_provider == "hybrid":
+        from jarvis_core.router.semantic_classifier import HybridClassifier
+
+        classifier = HybridClassifier()
     else:
         classifier = Classifier(
             registry.get(matrix.classifier_provider),

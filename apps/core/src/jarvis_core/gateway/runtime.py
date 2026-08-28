@@ -19,7 +19,11 @@ from jarvis_core.config import get_settings
 from jarvis_core.llm.registry import ProviderRegistry, load_registry
 from jarvis_core.orchestrator import Orchestrator, make_memory_audit_sink
 from jarvis_core.redact.redactor import Redactor
-from jarvis_core.router.classifier import Classifier, RuleBasedClassifier
+from jarvis_core.router.classifier import (
+    Classifier,
+    RequestClassifier,
+    RuleBasedClassifier,
+)
 from jarvis_core.router.loader import load_router_config
 from jarvis_core.router.router import Router
 
@@ -64,7 +68,11 @@ async def build_runtime() -> GatewayRuntime | None:
     registry = load_registry(providers_path, env=env)
     matrix = load_router_config(router_path)
     if matrix.classifier_provider == "rule_based":
-        classifier: Classifier | RuleBasedClassifier = RuleBasedClassifier()
+        classifier: RequestClassifier = RuleBasedClassifier()
+    elif matrix.classifier_provider == "hybrid":
+        from jarvis_core.router.semantic_classifier import HybridClassifier
+
+        classifier = HybridClassifier()
     else:
         classifier = Classifier(
             registry.get(matrix.classifier_provider),

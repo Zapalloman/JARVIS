@@ -33,13 +33,19 @@ from jarvis_core.router.bridge import (
     BridgeHandle,
     BridgeReply,
 )
-from jarvis_core.router.classifier import Classification, Classifier, RuleBasedClassifier
+from jarvis_core.router.classifier import (
+    Classification,
+    Difficulty,
+    RequestClassifier,
+)
 from jarvis_core.router.policy import (
     Budget,
+    ExecutionTier,
     ProviderChoice,
     RoutingDecision,
     RoutingMatrix,
     decide,
+    execution_tier_for,
 )
 
 if TYPE_CHECKING:
@@ -100,7 +106,7 @@ class Router:
         self,
         *,
         get_provider: ProviderLookup,
-        classifier: Classifier | RuleBasedClassifier,
+        classifier: RequestClassifier,
         matrix: RoutingMatrix,
         budget: Budget | None = None,
         strict_local_for_personal: bool = True,
@@ -137,6 +143,15 @@ class Router:
     def browser_cues(self) -> tuple[str, ...]:
         """Extra explicit browser cues from `router.yaml` (`modality:`)."""
         return self._matrix.browser_cues
+
+    def execution_tier(self, difficulty: Difficulty) -> ExecutionTier | None:
+        """Resolve the CLI-delegation model tier for a difficulty (Phase 5.0).
+
+        Maps trivial/standard → ``light``, hard → ``heavy``, from
+        ``router.yaml`` `execution_tiers:`. Returns ``None`` when unset — the
+        caller keeps its default model.
+        """
+        return execution_tier_for(difficulty, self._matrix.execution_tiers)
 
     async def classify_and_route(
         self,

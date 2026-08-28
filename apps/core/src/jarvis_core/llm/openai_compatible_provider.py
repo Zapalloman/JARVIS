@@ -15,6 +15,7 @@ without polluting `content`.
 
 from __future__ import annotations
 
+import re
 from collections.abc import AsyncGenerator
 from typing import Any
 
@@ -29,6 +30,25 @@ from jarvis_core.llm.base import (
     ToolCallRequest,
     Usage,
 )
+
+# Thinking models (minimax-m3, kimi, deepseek, qwen3) emit <think>...</think>
+# in the content field when the provider does not separate reasoning_content.
+# The orchestrator's persona is breve por defecto, so this internal trace
+# must never reach the user. Stripped once per response at the provider seam
+# so every client (CLI/TUI/PWA/voice) benefits.
+_THINK_RE = re.compile(r"<think>.*?</think>\s*", re.DOTALL | re.IGNORECASE)
+_THINK_OPEN_RE = re.compile(r"<think>.*", re.DOTALL | re.IGNORECASE)
+
+
+def _strip_thinking(text: str) -> str:
+    """Remove <think> blocks from model output, handling truncated streams."""
+    if "<think>" not in text.lower():
+        return text
+    cleaned = _THINK_RE.sub("", text)
+    # If the model was cut mid-think (no closing tag), drop the dangling open.
+    if "<think>" in cleaned.lower():
+        cleaned = _THINK_OPEN_RE.sub("", cleaned)
+    return cleaned.lstrip()
 
 
 class OpenAICompatibleProvider(LLMProvider):
@@ -89,11 +109,16 @@ class OpenAICompatibleProvider(LLMProvider):
             raise LLMProviderError(f"{self.name} returned no choices: {completion!r}")
         choice = completion.choices[0]
         msg = choice.message
-        content = msg.content or ""
+        content = _strip_thinking(msg.content or "")
         # Some providers expose reasoning via `reasoning_content` (DeepSeek-R1
         # style) or `reasoning` (NIM). model_extra captures non-OpenAI fields.
         extra = getattr(msg, "model_extra", None) or {}
         reasoning = extra.get("reasoning_content") or extra.get("reasoning")
+        # If reasoning was delivered inline as <think>, surface it there.
+        if reasoning is None and msg.content and "<think>" in msg.content.lower():
+            m = re.search(r"<think>(.*?)</think>", msg.content, re.DOTALL | re.IGNORECASE)
+            if m:
+                reasoning = m.group(1).strip() or None
 
         # Parse tool_calls from the assistant message when present.
         raw_tool_calls = getattr(msg, "tool_calls", None) or []
@@ -154,11 +179,17 @@ class OpenAICompatibleProvider(LLMProvider):
 
         try:
             stream = await self._client.chat.completions.create(**kwargs)
+            raw_acc = ""
+            prev_clean_len = 0
             async for chunk in stream:
                 if chunk.choices:
                     delta = chunk.choices[0].delta.content
                     if delta:
-                        yield delta
+                        raw_acc += delta
+                        cleaned = _strip_thinking(raw_acc)
+                        if len(cleaned) > prev_clean_len:
+                            yield cleaned[prev_clean_len:]
+                            prev_clean_len = len(cleaned)
                 elif chunk.usage is not None and usage_sink is not None:
                     u = chunk.usage
                     usage_sink.append(

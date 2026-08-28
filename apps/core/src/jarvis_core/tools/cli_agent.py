@@ -129,6 +129,7 @@ async def run_opencode(
     query: str,
     *,
     timezone: str | None = None,
+    model: str | None = None,
     deadline: float | None = None,
 ) -> str:
     """Run `opencode run <wrapped query>` and return the final answer text.
@@ -145,6 +146,10 @@ async def run_opencode(
       - JARVIS_OPENCODE_DEADLINE: seconds before the subprocess is killed
         (default 90).
 
+    `model` (explicit arg, from the Router v2 execution tier) overrides the
+    env default — but an explicit `JARVIS_OPENCODE_MODEL` still wins (manual
+    pin beats the tier).
+
     Returns the data point on success, or the `NO_DATA` sentinel on any
     failure (opencode missing, timeout, launch error, or opencode itself
     emitting NO_DATA). Never raises.
@@ -159,18 +164,23 @@ async def run_opencode(
             deadline = float(os.getenv("JARVIS_OPENCODE_DEADLINE", "") or 90.0)
         except ValueError:
             deadline = 90.0
-    model = os.getenv("JARVIS_OPENCODE_MODEL") or None
+    env_model = os.getenv("JARVIS_OPENCODE_MODEL") or None
+    chosen_model = env_model or model or None
 
     wrapped = _REALTIME_DIRECTIVE.format(
         user_context=_build_user_context(timezone),
         query=query,
     )
     argv = [opencode_bin, "run"]
-    if model:
-        argv += ["-m", model]
+    if chosen_model:
+        argv += ["-m", chosen_model]
     argv.append(wrapped)
 
-    _log.info("cli-agent: running opencode (model=%s) for query=%r", model or "default", query[:80])
+    _log.info(
+        "cli-agent: running opencode (model=%s) for query=%r",
+        chosen_model or "default",
+        query[:80],
+    )
     t0 = time.monotonic()
     try:
         proc = await asyncio.create_subprocess_exec(

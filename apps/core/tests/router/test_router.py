@@ -373,3 +373,35 @@ def test_prefetch_targets_without_tools_chain_or_hard() -> None:
     """Missing hard row / tools_chain just yield fewer targets."""
     router = _prefetch_router(_prefetch_matrix(hard_head=None, tools_head=None))
     assert router.prefetch_targets() == ["classifier", "chat"]
+
+
+def test_execution_tier_exposed_from_matrix() -> None:
+    from jarvis_core.router.policy import ExecutionTier
+
+    matrix = _matrix()
+    matrix = RoutingMatrix(
+        rules=matrix.rules,
+        providers=matrix.providers,
+        classifier_provider=matrix.classifier_provider,
+        execution_tiers={
+            "light": ExecutionTier(backend="opencode", model="minimax-m3"),
+            "heavy": ExecutionTier(backend="opencode", model="kimi-k2.6"),
+        },
+    )
+    router = Router(
+        get_provider=lambda name: _FakeProvider(name),
+        classifier=_FakeClassifier(_classification()),
+        matrix=matrix,
+    )
+    assert router.execution_tier("trivial").model == "minimax-m3"
+    assert router.execution_tier("standard").model == "minimax-m3"
+    assert router.execution_tier("hard").model == "kimi-k2.6"
+
+
+def test_execution_tier_none_when_matrix_unset() -> None:
+    router = Router(
+        get_provider=lambda name: _FakeProvider(name),
+        classifier=_FakeClassifier(_classification()),
+        matrix=_matrix(),
+    )
+    assert router.execution_tier("hard") is None

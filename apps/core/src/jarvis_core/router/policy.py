@@ -76,6 +76,34 @@ class ProviderChoice:
 
 
 @dataclass(frozen=True)
+class ExecutionTier:
+    """A difficulty→model mapping for the CLI-delegation paths (Phase 5.0).
+
+    ``backend`` names the CLI runner (``opencode``/``claude``); ``model`` is the
+    model id pinned *before* the task runs — the delegating code (cli_agent,
+    coding backends) never leaves the choice to a default.
+    """
+
+    backend: str
+    model: str
+
+
+# Difficulty → tier name (config keys in `router.yaml` `execution_tiers:`).
+_TIER_FOR_DIFFICULTY: dict[Difficulty, str] = {
+    "trivial": "light",
+    "standard": "light",
+    "hard": "heavy",
+}
+
+
+def execution_tier_for(
+    difficulty: Difficulty, tiers: dict[str, ExecutionTier]
+) -> ExecutionTier | None:
+    """Resolve the execution tier for a difficulty, or ``None`` when unset."""
+    return tiers.get(_TIER_FOR_DIFFICULTY.get(difficulty, "light"))
+
+
+@dataclass(frozen=True)
 class RoutingDecision:
     """The full routing outcome for one request."""
 
@@ -106,6 +134,9 @@ class RoutingMatrix:
     supervised_browser_enabled: bool = False
     # Extra explicit "watch me in the browser" cues, merged with the built-in set.
     browser_cues: tuple[str, ...] = ()
+    # Difficulty→model tiers for CLI-delegation paths (Phase 5.0): keyed by
+    # tier name ("light"/"heavy"/"premium") as declared in `router.yaml`.
+    execution_tiers: dict[str, ExecutionTier] = field(default_factory=dict)
 
 
 def decide(

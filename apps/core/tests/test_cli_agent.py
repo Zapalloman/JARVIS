@@ -233,6 +233,69 @@ async def test_run_opencode_pins_model_from_env(monkeypatch) -> None:  # type: i
     assert "anything" in argv[4]
 
 
+async def test_run_opencode_tier_model_passes_dash_m(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Router v2: the execution-tier model (from difficulty) is passed as `-m`."""
+    captured: dict[str, tuple[str, ...]] = {}
+
+    monkeypatch.delenv("JARVIS_OPENCODE_MODEL", raising=False)
+    monkeypatch.setattr(
+        "jarvis_core.tools.cli_agent.shutil.which",
+        lambda _name: "/usr/bin/opencode",
+    )
+
+    class _FakeProc:
+        async def communicate(self) -> tuple[bytes, bytes]:
+            return b"answer\n", b""
+
+        def kill(self) -> None:
+            pass
+
+    async def _fake_exec(*args, **_kwargs):  # type: ignore[no-untyped-def]
+        captured["argv"] = args
+        return _FakeProc()
+
+    monkeypatch.setattr(
+        "jarvis_core.tools.cli_agent.asyncio.create_subprocess_exec",
+        _fake_exec,
+    )
+
+    await run_opencode("anything", model="kimi-k2.6")
+    argv = captured["argv"]
+    assert argv[2] == "-m"
+    assert argv[3] == "kimi-k2.6"
+
+
+async def test_run_opencode_env_model_beats_tier(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Manual JARVIS_OPENCODE_MODEL pin wins over the Router v2 tier model."""
+    captured: dict[str, tuple[str, ...]] = {}
+
+    monkeypatch.setenv("JARVIS_OPENCODE_MODEL", "opencode/minimax-m3")
+    monkeypatch.setattr(
+        "jarvis_core.tools.cli_agent.shutil.which",
+        lambda _name: "/usr/bin/opencode",
+    )
+
+    class _FakeProc:
+        async def communicate(self) -> tuple[bytes, bytes]:
+            return b"answer\n", b""
+
+        def kill(self) -> None:
+            pass
+
+    async def _fake_exec(*args, **_kwargs):  # type: ignore[no-untyped-def]
+        captured["argv"] = args
+        return _FakeProc()
+
+    monkeypatch.setattr(
+        "jarvis_core.tools.cli_agent.asyncio.create_subprocess_exec",
+        _fake_exec,
+    )
+
+    await run_opencode("anything", model="kimi-k2.6")
+    argv = captured["argv"]
+    assert argv[3] == "opencode/minimax-m3"
+
+
 async def test_run_opencode_deadline_env_invalid_falls_back(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     """A malformed JARVIS_OPENCODE_DEADLINE must not crash the realtime path."""
     captured: dict[str, float] = {}

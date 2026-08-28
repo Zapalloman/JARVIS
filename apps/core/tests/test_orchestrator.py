@@ -988,7 +988,9 @@ async def test_cli_agent_stream_acks_before_lookup(
 
     calls: list[str] = []
 
-    async def fake_run_opencode(query: str, *, timezone: str | None = None) -> str:
+    async def fake_run_opencode(
+        query: str, *, timezone: str | None = None, model: str | None = None
+    ) -> str:
         calls.append("lookup")
         return "BTC = $61,642 USD"
 

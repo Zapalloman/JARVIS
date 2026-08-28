@@ -22,7 +22,7 @@ import json
 import re
 import unicodedata
 from dataclasses import dataclass
-from typing import Final, Literal, get_args
+from typing import Final, Literal, Protocol, get_args
 
 from jarvis_core.llm.base import ChatMessage, LLMProvider
 
@@ -31,6 +31,17 @@ Sensitivity = Literal["technical-public", "personal-sensitive", "biometric"]
 
 _VALID_DIFFICULTY: Final[frozenset[str]] = frozenset(get_args(Difficulty))
 _VALID_SENSITIVITY: Final[frozenset[str]] = frozenset(get_args(Sensitivity))
+
+
+class RequestClassifier(Protocol):
+    """The classifier contract the router consumes.
+
+    Implemented by ``RuleBasedClassifier`` (keywords), the generative
+    ``Classifier``, and the ``HybridClassifier`` (Phase 5.0) — the router must
+    not care which one is configured.
+    """
+
+    async def classify(self, text: str) -> Classification: ...
 
 # Conservative defaults applied when the model output cannot be parsed cleanly.
 # Local-only + heavy → never accidentally escalates to cloud on parser failure.

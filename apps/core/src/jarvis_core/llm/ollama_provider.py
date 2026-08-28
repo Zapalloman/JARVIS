@@ -10,6 +10,7 @@ Reference: https://github.com/ollama/ollama/blob/main/docs/api.md
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 import httpx
@@ -23,6 +24,18 @@ from jarvis_core.llm.base import (
     ToolCallRequest,
     Usage,
 )
+
+_THINK_RE = re.compile(r"<think>.*?</think>\s*", re.DOTALL | re.IGNORECASE)
+_THINK_OPEN_RE = re.compile(r"<think>.*", re.DOTALL | re.IGNORECASE)
+
+
+def _strip_thinking(text: str) -> str:
+    if "<think>" not in text.lower():
+        return text
+    cleaned = _THINK_RE.sub("", text)
+    if "<think>" in cleaned.lower():
+        cleaned = _THINK_OPEN_RE.sub("", cleaned)
+    return cleaned.lstrip()
 
 _DEFAULT_TIMEOUT = httpx.Timeout(60.0, connect=5.0)
 
@@ -89,6 +102,7 @@ class OllamaProvider(LLMProvider):
             content = content or ""
             if not isinstance(content, str):
                 raise LLMProviderError(f"ollama returned no string content: {data!r}")
+        content = _strip_thinking(content)
 
         # Parse tool_calls when present (Ollama native format)
         raw_tool_calls = msg.get("tool_calls") or []

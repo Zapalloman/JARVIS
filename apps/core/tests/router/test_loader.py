@@ -135,3 +135,22 @@ def test_modality_block_is_loaded(tmp_path: Path) -> None:
     matrix = load_router_config(_write(tmp_path, content))
     assert matrix.supervised_browser_enabled is True
     assert matrix.browser_cues == ("ábrelo en pantalla", "enséñame")
+
+
+def test_execution_tiers_defaults_empty(tmp_path: Path) -> None:
+    matrix = load_router_config(_write(tmp_path, _VALID_YAML))
+    assert matrix.execution_tiers == {}
+
+
+def test_execution_tiers_loaded(tmp_path: Path) -> None:
+    content = _VALID_YAML + (
+        "execution_tiers:\n"
+        "  light:   {backend: opencode, model: minimax-m3}\n"
+        "  heavy:   {backend: opencode, model: kimi-k2.6}\n"
+        "  premium: {backend: claude,   model: claude-sonnet-5}\n"
+    )
+    matrix = load_router_config(_write(tmp_path, content))
+    assert matrix.execution_tiers["light"].backend == "opencode"
+    assert matrix.execution_tiers["light"].model == "minimax-m3"
+    assert matrix.execution_tiers["heavy"].model == "kimi-k2.6"
+    assert matrix.execution_tiers["premium"].backend == "claude"

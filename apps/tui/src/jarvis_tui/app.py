@@ -548,16 +548,11 @@ class JarvisApp(App[None]):
             # BrowserOS browser over its local MCP server (Paso 3).
             from jarvis_core.tools.builtins import (
                 AppLaunchTool,
-                CalendarListEventsTool,
                 CodingAgentStatusTool,
                 CodingAgentTool,
-                DriveReadTool,
-                DriveSearchTool,
                 FileReadTool,
                 FileWriteTool,
                 GetTimeTool,
-                GmailReadTool,
-                GmailSearchTool,
                 KnowledgeSearchTool,
                 ListCodingBackendsTool,
                 RecallTool,
@@ -626,6 +621,10 @@ class JarvisApp(App[None]):
                 from jarvis_core.router.classifier import RuleBasedClassifier
 
                 classifier: Any = RuleBasedClassifier()
+            elif matrix.classifier_provider == "hybrid":
+                from jarvis_core.router.semantic_classifier import HybridClassifier
+
+                classifier = HybridClassifier()
             else:
                 classifier = Classifier(
                     registry.get(matrix.classifier_provider),
@@ -670,36 +669,7 @@ class JarvisApp(App[None]):
             dispatcher.register(CodingAgentTool())
             dispatcher.register(CodingAgentStatusTool())
             dispatcher.register(ListCodingBackendsTool())
-            # Google Calendar (3d.1) — read-only info tool, kept in-process (not
-            # delegated to opencode). Mutations (create events) go through the
-            # supervised browser (browser-first policy, 2026-07). Surfaces a
-            # setup error until google-auth.
-            from jarvis_core.integrations.google.calendar import CalendarClient
-
-            _cal = CalendarClient(
-                credentials_path=settings.google_credentials_path,
-                token_path=settings.google_token_path,
-            )
-            dispatcher.register(CalendarListEventsTool(_cal))
-            # Gmail (3d.2) — read-only info tools (search/read); drafting and
-            # sending go through the supervised browser. Content is untrusted.
-            from jarvis_core.integrations.google.gmail import GmailClient
-
-            _gmail = GmailClient(
-                credentials_path=settings.google_credentials_path,
-                token_path=settings.google_token_path,
-            )
-            dispatcher.register(GmailSearchTool(_gmail))
-            dispatcher.register(GmailReadTool(_gmail))
-            # Drive (3d.3) — read-only; file names/contents are untrusted.
-            from jarvis_core.integrations.google.drive import DriveClient
-
-            _drive = DriveClient(
-                credentials_path=settings.google_credentials_path,
-                token_path=settings.google_token_path,
-            )
-            dispatcher.register(DriveSearchTool(_drive))
-            dispatcher.register(DriveReadTool(_drive))
+            # Google integrations — DEPRECATED 2026-08: see cli.py. BrowserOS only.
             # Browser tools (Phase 3g.2) — supervised Playwright session.
             dispatcher.register(BrowserOpenTool())
             dispatcher.register(BrowserSnapshotTool())

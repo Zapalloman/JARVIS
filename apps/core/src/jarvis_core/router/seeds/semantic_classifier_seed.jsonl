@@ -1,0 +1,144 @@
+{"text": "hola", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "hola qué tal", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "hello", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "buenos días", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "gracias", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "ok", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "qué hora es", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "qué día es hoy", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "qué fecha es", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "cuéntame un chiste", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "cuánto es 2 más 2", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "qué es la capital de francia", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "traduce hola al inglés", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "explícame qué es un transformer", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "explain what a transformer is", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "resume este texto", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "summarize this text", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "dame una receta de tortilla", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "cómo funciona la fotosíntesis", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "cuánto mide el everest", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "explica la teoría de la relatividad", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "cuánto está el dólar", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "cuánto está el euro", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "precio del bitcoin", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "precio del bitcoin ahora", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "a cuánto está el bitcoin", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "qué clima hace hoy", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "qué temperatura hace en santiago", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "va a llover hoy", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "qué pasó en las noticias", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "quién ganó el partido de ayer", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "wordle de hoy", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "what's the weather today", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "what's the price of bitcoin", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "latest news", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "abre mi correo", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "abre el gmail", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "muéstrame mi correo", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "léeme el correo", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "qué correos tengo", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "qué me llegó al correo", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "revisa mi bandeja de entrada", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "abre el último mensaje", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "contesta ese correo", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "redacta un correo a juan", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "mira mi calendario", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "qué tengo agendado esta semana", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "agéndame una reunión el viernes", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "guarda esto en mis notas", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "crea un archivo llamado hola", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "escríbeme un archivo con esto", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "abre el terminal", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "abre la calculadora", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "busca en mi drive ese documento", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "descarga ese archivo", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "recuérdame llamar a mamá", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "pon una alarma a las 7", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "check my email", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "open my inbox", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "reply to that email", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "add an event to my calendar", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "save this to my notes", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "open the terminal", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "write a python function to sort a list", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "escribe una función en python que ordene una lista", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "implementa un algoritmo de ordenamiento", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "refactoriza este módulo", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "arregla este bug de memoria", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "debug this segmentation fault", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "design a database schema for a multi-tenant app", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "optimize this query que va lento", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "refactor this module", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "fix this bug", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "escríbeme un script que haga backup", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "explica un algoritmo de machine learning", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "qué es machine learning", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "cómo estás", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "cómo estás hoy", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "qué tal", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "cómo te fue", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "que hay de nuevo", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "how are you", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "estoy cansado", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "me aburro", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "búscame algo interesante", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "mira qué hay en las noticias", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "cuál es la cotización del dolar hoy", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "cómo va el partido", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "qué resultados hubo hoy", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "precio del cobre", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "dame el precio de la gasolina", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "cómo está el clima en valparaíso", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "qué temperatura va a hacer mañana", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "what time is the match today", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "stock price of apple", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "gold price today", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "mándame un correo", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "envía un correo a mi jefe", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "agéndame una cita", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "abre mi drive", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "busca ese archivo en el drive", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "crea un documento en google docs", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "manda un whatsapp", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "send an email to my boss", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "schedule a meeting", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "create a google doc", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "escribe un código que conecte a la api", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "implementa autenticación con jwt", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "diseña el esquema de la base de datos", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "refactoriza la capa de servicios", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "arregla el memory leak", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "build a rest api with fastapi", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "implement jwt authentication", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "optimize the database query", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "resolve the memory leak", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "escribe un resumen de la reunión", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "dame los puntos clave del documento", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "compara estas dos opciones", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "qué me recomiendas ver hoy", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "cómo está el mercado hoy", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "cuánto está el petróleo", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "qué va a pasar con el clima esta semana", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "acompáñame a decidir entre mac y pc", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "repasa conmigo para el examen", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "enséñame a programar", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "ayúdame con mi tarea", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "organiza mis archivos", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "limpiar el escritorio del pc", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "ordena las fotos en carpetas", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "haz una copia de seguridad", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "imprime este documento", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "apaga el equipo", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "pon música", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": true}
+{"text": "sube el volumen", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": true}
+{"text": "play some music", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": true}
+{"text": "turn up the volume", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": true}
+{"text": "cuánto es 5 más 3", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "cuánto es 7 por 8", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "cuánto da 2 más 2", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "resuelve 2 más 2", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "cuánto es 12 dividido 4", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "what is 2 plus 2", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "what is 7 times 8", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "cuánto son 3 por 3", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}

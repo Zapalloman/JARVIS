@@ -66,7 +66,7 @@ def _fold(text: str) -> str:
 # word match, because these are multi-word phrases. Extendable from
 # `router.yaml` (`modality.browser_cues`) without touching code.
 _DEFAULT_BROWSER_CUES: Final[tuple[str, ...]] = (
-    # Spanish
+    # Spanish — browser + email/calendar (2026-08: Gmail/Calendar now browser-only)
     "en el navegador",
     "en mi navegador",
     "abre el navegador",
@@ -76,6 +76,15 @@ _DEFAULT_BROWSER_CUES: Final[tuple[str, ...]] = (
     "entra a mi gmail",
     "entra a gmail",
     "muestrame en pantalla",
+    "muestrame mi correo",
+    "muestra mi correo",
+    "mostrar mi correo",
+    "mi correo",
+    "correo electronico",
+    "bandeja de entrada",
+    "mi bandeja",
+    "mi gmail",
+    "mi calendario",
     "quiero ver como lo haces",
     "que te vea hacerlo",
     "de forma supervisada",
@@ -87,6 +96,9 @@ _DEFAULT_BROWSER_CUES: Final[tuple[str, ...]] = (
     "log in to my",
     "watch you do it",
     "supervised",
+    "my email",
+    "my inbox",
+    "my calendar",
 )
 
 

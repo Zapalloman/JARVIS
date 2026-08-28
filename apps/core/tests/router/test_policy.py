@@ -7,10 +7,12 @@ import pytest
 from jarvis_core.router.classifier import Classification, Difficulty, Sensitivity
 from jarvis_core.router.policy import (
     Budget,
+    ExecutionTier,
     PolicyError,
     ProviderMeta,
     RoutingMatrix,
     decide,
+    execution_tier_for,
 )
 
 
@@ -260,3 +262,24 @@ def test_missing_rule_raises() -> None:
             broken,
             strict_local_for_personal=True,
         )
+
+
+def test_execution_tier_maps_trivial_and_standard_to_light() -> None:
+    tiers = {
+        "light": ExecutionTier(backend="opencode", model="minimax-m3"),
+        "heavy": ExecutionTier(backend="opencode", model="kimi-k2.6"),
+    }
+    assert execution_tier_for("trivial", tiers).model == "minimax-m3"
+    assert execution_tier_for("standard", tiers).model == "minimax-m3"
+
+
+def test_execution_tier_maps_hard_to_heavy() -> None:
+    tiers = {
+        "light": ExecutionTier(backend="opencode", model="minimax-m3"),
+        "heavy": ExecutionTier(backend="opencode", model="kimi-k2.6"),
+    }
+    assert execution_tier_for("hard", tiers).model == "kimi-k2.6"
+
+
+def test_execution_tier_none_when_unset() -> None:
+    assert execution_tier_for("hard", {}) is None
