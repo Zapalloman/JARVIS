@@ -64,30 +64,40 @@ providers:
     api_key_env: OPENCODE_API_KEY
     default_model: minimax-m3
 
-  # Reasoning + tool-using turns. kimi-k2.6 emits clean tool_calls (verified
-  # live 2026-06-17) — the model the browser tool-loop needs.
+  # Reasoning + tool-using turns. kimi-k2.7-code emits clean tool_calls (re-
+  # benchmarked 2026-08-28 over all 33 Go models: 2.2s first tool round).
   opencode-kimi:
     kind: openai_compatible
     base_url: https://opencode.ai/zen/go/v1
     api_key_env: OPENCODE_API_KEY
-    default_model: kimi-k2.6
+    default_model: kimi-k2.7-code
 
-  # Reasoning fallbacks (when kimi is down or the 5h budget is spent).
+  # Reasoning fallbacks (when the tools head is down or the 5h budget is spent).
   opencode-glm:
     kind: openai_compatible
     base_url: https://opencode.ai/zen/go/v1
     api_key_env: OPENCODE_API_KEY
-    default_model: glm-5.1
+    default_model: glm-5.3-flash
   opencode-qwen:
     kind: openai_compatible
     base_url: https://opencode.ai/zen/go/v1
     api_key_env: OPENCODE_API_KEY
-    default_model: qwen3.7-plus
+    default_model: qwen3.8-max
   opencode-deepseek-pro:
     kind: openai_compatible
     base_url: https://opencode.ai/zen/go/v1
     api_key_env: OPENCODE_API_KEY
     default_model: deepseek-v4-pro
+
+  # Browser tool-loop head (Router v2, re-benchmarked 2026-08-28): qwen3.8-flash
+  # was the fastest model with clean structured tool_calls on the 33-model Go
+  # sweep (1.9s first tool round; 10.7s for a 5-round browser flow vs 42.6s for
+  # kimi-k2.6) — ~5x faster than the previous kimi baseline.
+  opencode-tools:
+    kind: openai_compatible
+    base_url: https://opencode.ai/zen/go/v1
+    api_key_env: OPENCODE_API_KEY
+    default_model: qwen3.8-flash
 
   # Local fallback (no internet / biometric data).
   ollama-local:

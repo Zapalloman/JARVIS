@@ -39,6 +39,11 @@ providers:
     is_local: false
     zero_retention: true
     cost_per_1m_tokens: 0
+  # Browser tool-loop head (qwen3.8-flash) — same flat-plan privacy profile.
+  opencode-tools:
+    is_local: false
+    zero_retention: true
+    cost_per_1m_tokens: 0
   # Fallbacks (Groq free tier / Moonshot pay-per-token / local).
   groq-fast:
     is_local: false
@@ -84,9 +89,10 @@ matrix:
     biometric:          [ollama-local]
 
 # Provider chain for tool-executing turns (needs_tools=True).
-# Kimi K2.6 via OpenCode Go: clean tool_calls verified live 2026-06-17.
-# Falls back to Moonshot Kimi (pay-per-token) then groq-fast if Go is down.
-tools_chain: [opencode-kimi, moonshot-kimi, groq-fast]
+# Re-benchmarked 2026-08-28 over all 33 OpenCode Go models: qwen3.8-flash is the
+# fastest with clean structured tool_calls (1.9s first tool round; ~5x faster
+# than the old kimi-k2.6 baseline). kimi-k2.7-code + glm-5.3-flash back it up.
+tools_chain: [opencode-tools, opencode-kimi, opencode-glm]
 
 # Execution tiers (Router v2, Phase 5.0): difficulty → pinned model for the
 # CLI-delegation paths (run_opencode realtime lookups; coding-agent backends).
@@ -95,7 +101,7 @@ tools_chain: [opencode-kimi, moonshot-kimi, groq-fast]
 # fixed BEFORE the task runs — the delegation never leaves it to a default.
 execution_tiers:
   light:   {backend: opencode, model: minimax-m3}   # fast chat for standard lookups
-  heavy:   {backend: opencode, model: kimi-k2.6}    # hard / deep reasoning
+  heavy:   {backend: opencode, model: qwen3.8-max}  # hard / deep reasoning
   premium: {backend: claude,   model: claude-sonnet-5}
 
 # Execution-modality policy (Phase 3g) — orthogonal to the model matrix above.

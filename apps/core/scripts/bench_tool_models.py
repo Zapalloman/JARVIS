@@ -6,12 +6,15 @@ reports per-round latency, total wall time, and whether each round emitted a
 clean `tool_calls` (vs phantom text). No live browser or Google login needed:
 the page snapshot is synthetic, so the only variable is the model.
 
-The candidate table uses the user's existing keys (Groq, Moonshot, NVIDIA NIM,
-OpenRouter). It does not touch the production `providers.yaml` — once a winner
-is picked we wire it into `config/router.yaml`'s `tools_chain`.
+Updated 2026-08-28: candidates now target the OpenCode Go flat plan
+(https://opencode.ai/zen/go/v1, OPENCODE_API_KEY) with the current model
+catalogue (33 models) — kimi-k3/glm-5.3/qwen3.8-max/deepseek-v4-flash/
+muse-spark-1.2 vs the kimi-k2.6 baseline. Does not touch production
+`providers.yaml`/`router.yaml` — once a winner is picked we wire it into
+`config/router.yaml`'s `tools_chain`.
 
 Run from apps/core:  uv run python scripts/bench_tool_models.py
-Filter:              uv run python scripts/bench_tool_models.py nim-kimi groq-scout
+Filter:              uv run python scripts/bench_tool_models.py kimi glm
 """
 
 from __future__ import annotations
@@ -49,15 +52,8 @@ from jarvis_core.llm.openai_compatible_provider import (  # noqa: E402
 from jarvis_core.tools.schema import tool_to_openai_schema  # noqa: E402
 
 # ── Candidate models ─────────────────────────────────────────────────────
-# (base_url, api_key_env) per backend.
-_NIM = ("https://integrate.api.nvidia.com/v1", "NVIDIA_NIM_API_KEY")
-_MOONSHOT = ("https://api.moonshot.ai/v1", "MOONSHOT_API_KEY")
-_GROQ = ("https://api.groq.com/openai/v1", "GROQ_API_KEY")
-_OPENROUTER = ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY")
-
-# thinking-off for NIM reasoning models (kimi/deepseek/nemotron) — we want the
-# fast action-turn path, not the long reasoning trace.
-_NO_THINK: dict[str, Any] = {"chat_template_kwargs": {"thinking": False}}
+# All on the OpenCode Go flat plan (one key, no per-token billing).
+_GO = ("https://opencode.ai/zen/go/v1", "OPENCODE_API_KEY")
 
 
 @dataclass(frozen=True)
@@ -70,22 +66,24 @@ class Candidate:
 
 
 CANDIDATES: list[Candidate] = [
-    # Baseline: current production tool model (Moonshot Kimi K2.6, default cfg).
-    Candidate("moonshot-kimi (baseline)", *_MOONSHOT, "kimi-k2.6"),
-    # Same Kimi, but FREE on NIM, thinking off.
-    Candidate("nim-kimi (no-think)", *_NIM, "moonshotai/kimi-k2.6", _NO_THINK),
-    # DeepSeek V4 free on NIM (user was going to pay for this).
-    Candidate("nim-deepseek-v4 (no-think)", *_NIM, "deepseek-ai/deepseek-v4-flash", _NO_THINK),
-    # Plain instruct models — no reasoning trace, should be fast.
-    Candidate("nim-llama-3.3-70b", *_NIM, "meta/llama-3.3-70b-instruct"),
-    Candidate(
-        "nim-nemotron-super-49b", *_NIM, "nvidia/llama-3.3-nemotron-super-49b-v1.5", _NO_THINK
-    ),
-    # Gemini Flash via OpenRouter — very fast, strong tool-calling (cheap, paid).
-    Candidate("or-gemini-2.5-flash", *_OPENROUTER, "google/gemini-2.5-flash"),
-    # Groq LPU baselines.
-    Candidate("groq-scout", *_GROQ, "meta-llama/llama-4-scout-17b-16e-instruct"),
-    Candidate("groq-qwen3-32b", *_GROQ, "qwen/qwen3-32b"),
+    # Baseline: current production tool model.
+    Candidate("kimi-k2.6 (baseline)", *_GO, "kimi-k2.6"),
+    # Newer thinking models.
+    Candidate("kimi-k3", *_GO, "kimi-k3"),
+    Candidate("kimi-k2.7-code", *_GO, "kimi-k2.7-code"),
+    Candidate("glm-5.3", *_GO, "glm-5.3"),
+    Candidate("glm-5.3-flash", *_GO, "glm-5.3-flash"),
+    # Qwen max tier + flash.
+    Candidate("qwen3.8-max", *_GO, "qwen3.8-max"),
+    Candidate("qwen3.8-flash", *_GO, "qwen3.8-flash"),
+    Candidate("qwen3.7-max", *_GO, "qwen3.7-max"),
+    # DeepSeek V4 (thinking, may be slow for tools).
+    Candidate("deepseek-v4-flash", *_GO, "deepseek-v4-flash"),
+    # Muse Spark (newcomer).
+    Candidate("muse-spark-1.2", *_GO, "muse-spark-1.2-contributor"),
+    # MinMax line (current fast-chat family).
+    Candidate("minimax-m2.7", *_GO, "minimax-m2.7"),
+    Candidate("minimax-m3", *_GO, "minimax-m3"),
 ]
 
 # ── Tool-set (realistic supervised browser turn, minus Google APIs) ──────
@@ -197,10 +195,12 @@ async def run_candidate(c: Candidate) -> list[RoundResult]:
     synthetic_results = [
         '{"status":"opened","url":"https://mail.google.com/mail/u/0/#inbox"}',
         _GMAIL_SNAPSHOT,
+        _GMAIL_SNAPSHOT,
+        _GMAIL_SNAPSHOT,
     ]
 
     try:
-        for i in range(3):
+        for i in range(5):
             t0 = time.perf_counter()
             try:
                 # No temperature override: Moonshot kimi-k2.6 rejects anything
