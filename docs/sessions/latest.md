@@ -1,1 +1,1 @@
-2026-08-22-browseros-st25-mac.md
+2026-08-28-router-v2.md

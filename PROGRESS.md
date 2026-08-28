@@ -5,17 +5,20 @@ Asistente personal IA 24/7, multi-LLM, multi-dispositivo. Roadmap en `docs/roadm
 
 ## Current phase / status
 **MacBook M4 Pro = hub principal de Jarvis** (decisión del dueño 2026-08-11;
-el PC Arch queda como nodo de repuesto). El Mac corre core (879 tests) +
+el PC Arch queda como nodo de repuesto). El Mac corre core (902 tests) +
 host-client 167 + tui, BrowserOS local (.app 0.47.18), launchd, **I/O macOS
 cerrada (2026-08-22)**, **voz local completa (2026-08-22)**: Parakeet-TDT INT8 +
 Kokoro bm_daniel + Silero VAD + Smart Turn v3 (loopback Kokoro→Parakeet
-"Hello, this is Jarvis..." exacto), y **BrowserOS ST-25 90% (2026-08-22)**:
-MCP new dialect en `:9000` validado, `session.py` dialect auto-detect
-corregido, `OllamaProvider` con tool-calling local (qwen3-coder:30b maneja
-`browser_open` supervisado), screenshot 36 kB OK, Gmail landing extraído
-(falta login una vez para inbox). En TO DO: ST-25 gate Gmail inbox + ST-26
-mic real + Router v2 + VPS 24/7 (roadmap §6.5). Handoff:
-`docs/sessions/2026-08-22-browseros-st25-mac.md` (= `latest.md`).
+exacto), y **BrowserOS ST-25 funcional (2026-08-22)**: MCP new dialect en
+`:9000`, `session.py` dialect auto-detect, `OllamaProvider` tool-calling local,
+screenshot 36 kB OK. Google API tools **desregistradas (2026-08-28)**: todo
+personal-account va por BrowserOS (browser-first), persona asume Gmail para
+"mi correo". **Router v2 5.0 SHIPPED (2026-08-28)**: clasificador híbrido
+(rules fast-path + kNN semántico sobre seed 144 ejemplos, `classifier.provider:
+hybrid` en router.yaml) + `execution_tiers` (light:minimax-m3 / heavy:kimi-k2.6)
+pineado en `run_opencode`. En TO DO: ST-25 gate Gmail login (1 min manual) +
+ST-26 mic real + coding-agent tier wiring + VPS 24/7 (roadmap §6.5). Handoff:
+`docs/sessions/2026-08-28-router-v2.md` (= `latest.md`).
 
 ## Done (sesión 2026-08-11, 14ª-2 — Mac como hub + portabilidad macOS)
 - **PORTABILIDAD VALIDADA en macOS arm64:** los 3 apps sincronizan y pasan —
@@ -117,18 +120,15 @@ mic real + Router v2 + VPS 24/7 (roadmap §6.5). Handoff:
 ## Next (por orden)
 1. **ST-25 gate Gmail inbox (1 min manual):** abrir `BrowserOS` →
    `https://mail.google.com` → login Gmail (misma cuenta de `jarvis google-auth`);
-   reintentar `uv run jarvis chat --config-router /tmp/test_router.yaml
-   --config-providers /tmp/test_providers.yaml "muéstrame el correo en el
-   navegador"` o vía PWA (`http://100.x:8765/app/`) con BrowserOS cerrado al
-   empezar — debe devolver snapshot del inbox + screenshot 36 kB a PWA. Validar
-   también `KI-45` (cerrar BrowserOS a mano sin reiniciar core y repetir turno →
-   log `[browser] MCP transport dead ... reconnecting`).
-2. **ST-26 mic real (2 min):** `cd apps/tui && uv run jarvis-tui` → "hello
-   Jarvis" (Parakeet `en`, Kokoro `bm_daniel`, `TIMING stt~0.07-0.3s`);
-   `cd apps/host-client && uv run jarvis-host --ambient` opcional.
-3. **5.0 Router v2** (KI-28) — puro Python, ya portable, sgte fase grande.
-   Clasificador semántico general sembrado con peticiones reales. Es el
-   cuello para cerrar KI-28 sin parches keyword.
+   con BrowserOS cerrado al empezar, pedir "muéstrame mi correo" (CLI/PWA) —
+   debe devolver snapshot del inbox (no landing). Validar también `KI-45`
+   (cerrar BrowserOS a mano sin reiniciar core y repetir → log
+   `[browser] MCP transport dead ... reconnecting`).
+2. **ST-26 mic real (2 min):** `cd apps/tui && uv run jarvis-tui` → "hola"
+   (Parakeet `es`, Kokoro `em_alex`; `TIMING stt~0.07-0.3s`).
+3. **Coding-agent tier wiring (follow-up 5.0):** `CodingAgentTool` sigue usando
+   `args.model` (LLM-chosen); inyectar el `execution_tiers` por difficulty
+   requiere pasar `classification` al `_execute_tool_call` del tool loop.
 4. **TO DO — Servidor 24/7 dedicado con la VPS del dueño** (futuro): hub remoto
    corriendo core+memoria+gateway 24/7 con la VPS; los Mac/móvil quedan como
    nodos via Tailscale (D7/4.1). NO iniciar hasta que el Mac como hub local
@@ -139,33 +139,57 @@ mic real + Router v2 + VPS 24/7 (roadmap §6.5). Handoff:
    en Audio MIDI Setup (ver `audio_capture.py:1`). Solo para meeting con audio
    del sistema; voz normal ya funciona en mic-only.
 
+## Done (sesión 2026-08-28 — Router v2 5.0 + voice strip + Google browser-only)
+- **Router v2 5.0 SHIPPED:** `router/semantic_classifier.py` —
+  `SemanticClassifier` kNN (all-MiniLM-L6-v2, votación sim² ponderada,
+  confianza por eje: difficulty 0.50 / flags 0.55) + `HybridClassifier`
+  (rules fast-path autoritativo; solo bucket rule-miss → kNN; build embedder en
+  background, KI-31; degrada a rules sin sentence_transformers). Seed
+  `router/seeds/semantic_classifier_seed.jsonl` 144 ejemplos ES/EN sin PII.
+  `config/router.yaml` `classifier.provider: hybrid` + `execution_tiers`
+  (light:minimax-m3 / heavy:kimi-k2.6 / premium:claude-sonnet-5) cableado en
+  `run_opencode` (pineado `-m` antes de ejecutar; env JARVIS_OPENCODE_MODEL
+  gana). `RequestClassifier` Protocol en `classifier.py`. Wiring en CLI/gateway/
+  TUI. Tests: core **902** (router 208, semantic 12 nuevos, cli_agent 59,
+  orchestrator 44).
+- **Voice strip ` thinking`:** minimax-m3 (OpenCode Go) emite ` thinking...response`
+  en `content` → `_strip_thinking` en providers (openai_compatible + ollama,
+  chat + stream) y safety-net en orchestrator; persona blindada (nunca dice
+  MiniMax/DeepSeek; "mi correo" → Gmail por defecto).
+- **Google API tools desregistradas (browser-only):** `gmail_*`/`calendar_*`/
+  `drive_*` fuera de CLI/TUI dispatcher (`cli.py:176`, `tui/app.py:658`);
+  modality cues + persona dirigen todo personal-account a BrowserOS.
+- **Commits:** `72fc90f` feat router v2 + voice strip + google browser-only.
+  Handoff `docs/sessions/2026-08-28-router-v2.md` (= `latest.md`).
+
 ## Artifacts & paths
 | Archivo | Contenido |
 |---|---|
-| `docs/sessions/2026-08-22-browseros-st25-mac.md` | handoff ST-25 BrowserOS Mac (instalación + dialect fix + Ollama) |
+| `docs/sessions/2026-08-28-router-v2.md` | handoff Router v2 (hybrid classifier + execution tiers) |
+| `docs/sessions/2026-08-22-browseros-st25-mac.md` | handoff ST-25 BrowserOS Mac |
 | `docs/sessions/2026-08-22-voice-local.md` | handoff voz local (Parakeet+Kokoro+VAD+turn) |
-| `docs/sessions/2026-08-22-io-mac.md` | handoff I/O macOS (BlackHole + app_launch) |
-| `apps/core/src/jarvis_core/tools/builtins/browser/session.py` | `_BIN_CANDIDATES` + `_resolve_bundle` + `_ensure_dialect` (macOS + new dialect) |
-| `apps/core/src/jarvis_core/llm/ollama_provider.py` | `OllamaProvider` con tool-calling (qwen3-coder:30b) |
-| `/Applications/BrowserOS.app` | BrowserOS 0.47.18 arm64 (148.0.7966.97) + MCP `:9000` new dialect |
-| `data/stt_models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/` | Parakeet INT8 643M (encoder/decoder/joiner + test_wavs) |
-| `data/tts_models/kokoro/` | Kokoro 310M + voices 27M (bm_daniel/em_alex) |
-| `data/vad_models/silero/silero_vad.onnx` | Silero VAD 2.2M |
-| `data/turn_models/smart-turn/smart-turn-v3.2-cpu.onnx` | Smart Turn 8.3M |
-| `.env` (gitignored, Mac) | `JARVIS_STT_BACKEND=parakeet`, `JARVIS_STT_LANGUAGE=en`, `JARVIS_TIMEZONE=America/Santiago` |
+| `apps/core/src/jarvis_core/router/semantic_classifier.py` | `HybridClassifier` + `SemanticClassifier` (kNN sim², thresholds) |
+| `apps/core/src/jarvis_core/router/seeds/semantic_classifier_seed.jsonl` | seed 144 ejemplos difficulty/flags |
+| `apps/core/src/jarvis_core/router/policy.py` | `ExecutionTier` + `execution_tier_for` + `RoutingMatrix.execution_tiers` |
+| `apps/core/src/jarvis_core/tools/cli_agent.py` | `run_opencode(..., model=)` tier pineado `-m` |
+| `config/router.yaml` | `classifier.provider: hybrid` + `execution_tiers` |
+| `apps/core/src/jarvis_core/tools/builtins/browser/session.py` | `_BIN_CANDIDATES` + `_resolve_bundle` + `_ensure_dialect` |
+| `/Applications/BrowserOS.app` | BrowserOS 0.47.18 arm64 + MCP `:9000` new dialect |
+| `data/` (gitignored) | Parakeet 643M + Kokoro 310M + VAD 2M + Turn 8M |
+| `.env` (gitignored, Mac) | voz local (`parakeet`/`es`/`em_alex`) + `OPENCODE_API_KEY` |
 
 ## How to resume
 ```bash
-cd /Users/javier/JARVIS && cat docs/sessions/latest.md   # handoff completo (ST-25 BrowserOS Mac)
-# El backend YA corre via launchd (healthz http://127.0.0.1:8765) con voz local + BrowserOS
-brew services list | grep ollama                          # started (0.32.14, Metal M4 Pro)
-curl -s http://127.0.0.1:9000/mcp | head                   # {"status":"ok"...} (BrowserOS new dialect)
+cd /Users/javier/JARVIS && cat docs/sessions/latest.md   # handoff Router v2
+# El backend YA corre via launchd (healthz http://127.0.0.1:8765) con hybrid classifier
+brew services list | grep ollama                          # started
+curl -s http://127.0.0.1:9000/mcp | head                   # BrowserOS new dialect
 curl -s http://127.0.0.1:8765/healthz                       # {"status":"ok"}
-# Tests: core 879 · host 167 ✓ (parakeet 2, kokoro 8, vad+turn 15, browser 70, ollama 5)
-# Siguiente: ST-25 Gmail login (1 min) → ST-26 mic (2 min) → 5.0 Router v2 → VPS 24/7.
-# TUI: cd apps/tui && uv run jarvis-tui   # voz Parakeet en + Kokoro bm_daniel
-# Browser smoke sin cloud: ver handoff 2026-08-22-browseros-st25-mac.md §How to retake #3
+# Tests: core 902 · host 167 ✓ (router 208, semantic 12, browser 70, llm 15)
+# Siguiente: ST-25 Gmail login (1 min) → ST-26 mic (2 min) → coding-agent tier → VPS.
+# TUI: cd apps/tui && uv run jarvis-tui   # voz Parakeet es + Kokoro em_alex, hybrid router
+# Smoke classifier: uv run --project apps/core pytest apps/core/tests/router/test_semantic_classifier.py -v
 ```
 
 ---
-Last updated: 2026-08-22 (ST-25 BrowserOS 0.47.18 Mac: MCP new dialect + _ensure_dialect fix + Ollama tool-calling qwen3-coder:30b; snapshot/read/screenshot 36kB OK, Gmail landing — falta login; ST-26 mic 2 min sigue pendiente).
+Last updated: 2026-08-28 (Router v2 5.0: hybrid semantic classifier kNN sim² + execution_tiers light/heavy pineados en run_opencode; voice  thinking strip minimax-m3; Google API browser-only; core 902 tests. Next: ST-25 Gmail login + ST-26 mic + coding-agent tier wiring).
