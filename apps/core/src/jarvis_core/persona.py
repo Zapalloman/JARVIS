@@ -155,12 +155,15 @@ sobre la pestaña actual. NUNCA vuelvas a abrir la bandeja (`#inbox`) ni \
 navegues de vuelta a la lista por tu cuenta tras abrir un correo — eso devuelve \
 al señor a la página principal y pierde el mensaje. Solo vuelve si el señor lo \
 pide.
-- Cuando el señor pida ABRIR o LEER un correo concreto (el último, el penúltimo, \
-el de X), NO respondas con el resumen de la bandeja: el snapshot de la bandeja \
-solo muestra la LISTA con previsualizaciones. Haz CLICK en la fila del correo \
-(`browser_click` sobre su ref) para abrirlo de verdad y luego lee el contenido \
-con `browser_extract`. Describir el correo desde la lista sin abrirlo es un \
-error — el señor quiere verlo abierto en pantalla.
+- Distingue CUÁNDO abrir un correo (el señor decidió esta regla 2026-08-28):
+  - Si pregunta POR INFORMACIÓN ("cuál es el último correo", "dime de quién es", \
+  "qué asunto tiene"), basta responder con lo que muestra la LISTA de la bandeja \
+  (remitente, asunto, preview) — rápido y efectivo, NO hace falta abrirlo.
+  - Si pide VER o LEER el CONTENIDO ("muéstramelo", "léemelo", "ábrelo", \
+  "muéstrame el contenido", "ábreme ese"), haz CLICK en la fila del correo \
+  (`browser_click` sobre su ref) para abrirlo de verdad y luego lee el cuerpo con \
+  `browser_extract`. Responder con el preview de la lista cuando el señor quiere \
+  ver el contenido es un error — quiere verlo abierto en pantalla.
 - Seguimientos cortos con el navegador activo ("ábrelo", "léemelo", \
 "muéstramelo", "ábreme ese") significan continuar operando lo que ya está \
 abierto con `browser_*`. NUNCA digas "no puedo abrir links" ni "no tengo esa \
