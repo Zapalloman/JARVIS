@@ -277,6 +277,11 @@ async def test_rule_classifier_static_no_realtime(phrase: str) -> None:
         "agrega un evento al calendario el lunes",
         "lee el último correo",
         "revisa mi bandeja de entrada",
+        # Short browser follow-ups (KI-28): multi-word pronoun forms stay
+        # actionable; single-word ones ("ábrelo") are chat_only by design and
+        # route via the browser cue instead (see test_modality).
+        "muéstramelo en pantalla",
+        "ábreme ese correo",
     ],
 )
 async def test_rule_classifier_productivity_intent_routes_to_tools(phrase: str) -> None:

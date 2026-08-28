@@ -20,6 +20,36 @@ def test_pure_chat_has_no_modality() -> None:
     assert select_modality("hola, cómo estás", _cls(), has_api_tool=False) is None
 
 
+def test_browser_follow_up_cues_route_to_supervised() -> None:
+    """Short pronoun follow-ups ("ábrelo", "muéstramelo", "léemelo") must route
+    to supervised_browser when the session is live (KI-28)."""
+    phrases = ["ábrelo", "ábrela", "muéstramelo en pantalla", "léemelo", "pásamelo", "ábreme ese"]
+    for phrase in phrases:
+        d = select_modality(
+            phrase,
+            _cls(),
+            has_api_tool=True,
+            supervised_available=True,
+            active_supervised_session=True,
+        )
+        assert d is not None, phrase
+        assert d.modality == "supervised_browser", phrase
+
+
+def test_browser_follow_up_downgrades_when_supervised_unavailable() -> None:
+    """Same phrase with the browser actor unavailable downgrades to fast_api."""
+    d = select_modality(
+        "ábrelo",
+        _cls(action=True),
+        has_api_tool=True,
+        supervised_available=False,
+        active_supervised_session=False,
+    )
+    assert d is not None
+    assert d.modality == "fast_api"
+    assert d.downgraded_from == "supervised_browser"
+
+
 def test_realtime_lookup_is_web() -> None:
     d = select_modality("precio del bitcoin", _cls(realtime=True), has_api_tool=False)
     assert d is not None

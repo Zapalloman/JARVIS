@@ -524,7 +524,7 @@ class Orchestrator:
                 )
             elif (
                 tool_schemas
-                and decision.classification.needs_action_tool
+                and (decision.classification.needs_action_tool or _is_supervised_browser(modality))
                 and not override.has_model
             ):
                 # Action turn: prefer tools_primary (Kimi K2.6) over primary (Scout).
@@ -702,7 +702,11 @@ class Orchestrator:
                 reply_language=reply_language,
                 tier_model=self._tier_model(decision),
             )
-        elif tool_schemas and needs_action and not override.has_model:
+        elif (
+            tool_schemas
+            and (needs_action or _is_supervised_browser(modality))
+            and not override.has_model
+        ):
             # Action turn: use tools_primary (Kimi K2.6) when available — it emits
             # clean structured tool_calls; Scout/Llama (primary) sometimes produces
             # phantom text tool calls. Fall back to primary if tools_primary is down.
