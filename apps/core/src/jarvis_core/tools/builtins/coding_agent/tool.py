@@ -22,6 +22,7 @@ Architecture:
 from __future__ import annotations
 
 import asyncio
+import logging
 from pathlib import Path
 from typing import Any, Literal
 
@@ -35,6 +36,8 @@ from jarvis_core.tools.builtins.coding_agent.jobs import (
     new_job_id,
     register_job,
 )
+
+_log = logging.getLogger(__name__)
 
 _DEFAULT_WORKDIR = "~/jarvis-projects"
 _DEFAULT_CLI = "claude"
@@ -119,13 +122,25 @@ class CodingAgentTool(Tool[CodingAgentArgs, dict[str, Any]]):
                 "Verifica que esté instalado y en PATH."
             )
 
-        working_dir = str(Path(args.working_dir).expanduser().resolve())
+        # Router v2 execution tier (injected by the orchestrator): when the LLM
+        # omits a model, pin the turn's difficulty model for the matching CLI so
+        # a hard coding task doesn't fall to the backend's unpinned default.
+        tier_backend = ctx.extras.get("execution_tier_backend")
+        tier_model = ctx.extras.get("execution_tier_model")
+        model = args.model
+        if model is None and tier_backend == args.cli and tier_model:
+            model = str(tier_model)
+            _log.info(
+                "coding_agent: pinned execution-tier model %s for cli=%s", model, args.cli
+            )
+
+        working_dir = str(Path(args.working_dir).expanduser().resolve())  # noqa: ASYNC240 - pre-existing
         job_id = new_job_id()
         job = CodingJob(
             job_id=job_id,
             task=args.task,
             cli=args.cli,
-            model=args.model,
+            model=model,
             working_dir=working_dir,
         )
         register_job(job)
@@ -141,7 +156,7 @@ class CodingAgentTool(Tool[CodingAgentArgs, dict[str, Any]]):
             "job_id": job_id,
             "status": "running",
             "cli": args.cli,
-            "model": args.model or f"{args.cli}-default",
+            "model": model or f"{args.cli}-default",
             "working_dir": working_dir,
             "message": (
                 f"Agente de código iniciado (job {job_id}).  "

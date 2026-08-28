@@ -153,6 +153,87 @@ async def test_coding_agent_starts_job_when_available(tmp_path: Path) -> None:
     assert job is not None
 
 
+# ── CodingAgentTool — execution-tier model pinning (Router v2) ─────────────
+
+
+def _tier_ctx(backend: str = "opencode", model: str = "qwen3.8-max") -> ToolContext:
+    ctx = ToolContext()
+    ctx.extras["execution_tier_backend"] = backend
+    ctx.extras["execution_tier_model"] = model
+    return ctx
+
+
+async def test_coding_agent_pins_tier_model_when_llm_omits(tmp_path: Path) -> None:
+    """A hard turn's execution tier pins the opencode model when the LLM gives none."""
+    tool = CodingAgentTool()
+    args = CodingAgentArgs(task="haz algo", cli="opencode", working_dir=str(tmp_path))
+    with (
+        patch(
+            "jarvis_core.tools.builtins.coding_agent.backends.OpenCodeBackend.check_available",
+            new_callable=AsyncMock,
+            return_value=(True, "1.x"),
+        ),
+        patch(
+            "jarvis_core.tools.builtins.coding_agent.backends.OpenCodeBackend.run",
+            new_callable=AsyncMock,
+        ),
+    ):
+        result = await tool.execute(args, _tier_ctx())
+        # Let the background task run while the run() patch is still active.
+        await asyncio.sleep(0.02)
+    job = get_job(result["job_id"])  # type: ignore[arg-type]
+    assert job is not None
+    assert job.model == "qwen3.8-max"
+    assert result["model"] == "qwen3.8-max"
+
+
+async def test_coding_agent_llm_model_beats_tier(tmp_path: Path) -> None:
+    """An explicit model in args wins over the execution tier."""
+    tool = CodingAgentTool()
+    args = CodingAgentArgs(
+        task="haz algo", cli="opencode", model="kimi-k2.7-code", working_dir=str(tmp_path)
+    )
+    with (
+        patch(
+            "jarvis_core.tools.builtins.coding_agent.backends.OpenCodeBackend.check_available",
+            new_callable=AsyncMock,
+            return_value=(True, "1.x"),
+        ),
+        patch(
+            "jarvis_core.tools.builtins.coding_agent.backends.OpenCodeBackend.run",
+            new_callable=AsyncMock,
+        ),
+    ):
+        result = await tool.execute(args, _tier_ctx())
+        await asyncio.sleep(0.02)
+    job = get_job(result["job_id"])  # type: ignore[arg-type]
+    assert job is not None
+    assert job.model == "kimi-k2.7-code"
+    assert result["model"] == "kimi-k2.7-code"
+
+
+async def test_coding_agent_tier_only_applies_to_matching_cli(tmp_path: Path) -> None:
+    """A claude tier model must NOT leak into an opencode task (backend mismatch)."""
+    tool = CodingAgentTool()
+    args = CodingAgentArgs(task="haz algo", cli="claude", working_dir=str(tmp_path))
+    with (
+        patch(
+            "jarvis_core.tools.builtins.coding_agent.backends.ClaudeCodeBackend.check_available",
+            new_callable=AsyncMock,
+            return_value=(True, "2.x"),
+        ),
+        patch(
+            "jarvis_core.tools.builtins.coding_agent.backends.ClaudeCodeBackend.run",
+            new_callable=AsyncMock,
+        ),
+    ):
+        result = await tool.execute(args, _tier_ctx(backend="opencode", model="qwen3.8-max"))
+        await asyncio.sleep(0.02)
+    job = get_job(result["job_id"])  # type: ignore[arg-type]
+    assert job is not None
+    assert job.model is None  # tier backend opencode ≠ cli claude → no pin
+
+
 # ── CodingAgentStatusTool ─────────────────────────────────────────────────
 
 

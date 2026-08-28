@@ -55,7 +55,7 @@ from jarvis_core.router.browser_intent import (
 from jarvis_core.router.classifier import Classification
 from jarvis_core.router.modality import ModalityDecision, select_modality
 from jarvis_core.router.override import RoutingOverride, extract_override
-from jarvis_core.router.policy import RoutingDecision
+from jarvis_core.router.policy import ExecutionTier, RoutingDecision
 from jarvis_core.router.router import Router, RouterEvent
 from jarvis_core.tools.base import ToolContext
 from jarvis_core.tools.dispatcher import ToolDispatcher
@@ -276,14 +276,19 @@ class Orchestrator:
                 continue
             _log.info("TIMING prefetch %s ok %.2fs", name, _time.monotonic() - t0)
 
-    def _tier_model(self, decision: RoutingDecision) -> str | None:
-        """CLI-delegation model from the Router v2 execution tier (Phase 5.0).
+    def _tier(self, decision: RoutingDecision) -> ExecutionTier | None:
+        """Router v2 execution tier for this turn's difficulty (Phase 5.0).
 
-        Maps the turn's difficulty to the pinned model for ``run_opencode``
-        (light/heavy in ``router.yaml`` `execution_tiers:`), or ``None`` when
-        unset. ``None`` keeps the caller's default model.
+        Maps difficulty → the pinned CLI-delegation tier from ``router.yaml``
+        `execution_tiers:` (light/heavy), or ``None`` when unset. The tier's
+        model/backend are injected into the tool-loop context so tools like
+        `coding_agent` pick the pinned model when the LLM omits one.
         """
-        tier = self._router.execution_tier(decision.classification.difficulty)
+        return self._router.execution_tier(decision.classification.difficulty)
+
+    def _tier_model(self, decision: RoutingDecision) -> str | None:
+        """CLI-delegation model for ``run_opencode`` from the execution tier."""
+        tier = self._tier(decision)
         if tier is None:
             return None
         return tier.model
@@ -543,6 +548,7 @@ class Orchestrator:
                     session_id=sid,
                     max_tokens=max_tokens,
                     temperature=temperature,
+                    tier=self._tier(decision),
                 )
             else:
                 # Pure chat / static knowledge: no tool schemas — and rebuild
@@ -732,6 +738,7 @@ class Orchestrator:
                 temperature=temperature,
                 usage_sink=usage_sink,
                 ack=_action_ack(override.cleaned_text, reply_language),
+                tier=self._tier(decision),
             )
         else:
             # Pure chat / static knowledge / model override: native streaming,
@@ -768,6 +775,7 @@ class Orchestrator:
         temperature: float | None,
         usage_sink: list[Usage],
         ack: str | None = None,
+        tier: ExecutionTier | None = None,
     ) -> AsyncGenerator[str, None]:
         """Run tool loop (0..N rounds) then yield the final response text.
 
@@ -786,6 +794,7 @@ class Orchestrator:
             session_id=session_id,
             max_tokens=max_tokens,
             temperature=temperature,
+            tier=tier,
         )
         usage_sink.append(response.usage)
         yield response.content or ""
@@ -924,6 +933,7 @@ class Orchestrator:
                 session_id=session_id,
                 max_tokens=max_tokens,
                 temperature=temperature,
+                tier=self._tier(decision),
             )
             return response, decision, None, {}
 
@@ -955,6 +965,7 @@ class Orchestrator:
             session_id=session_id,
             max_tokens=max_tokens,
             temperature=temperature,
+            tier=self._tier(decision),
         )
         handle = BridgeHandle(
             heavy_coro,
@@ -972,6 +983,7 @@ class Orchestrator:
         session_id: str,
         max_tokens: int | None,
         temperature: float | None,
+        tier: ExecutionTier | None = None,
     ) -> ChatResponse:
         """Call the LLM and execute any requested tool calls, up to max_tool_rounds.
 
@@ -984,9 +996,16 @@ class Orchestrator:
 
         If the loop exhausts max_tool_rounds without a plain-text response,
         calls the LLM one final time without tools to force a text reply.
+
+        `tier` (Router v2) is injected into every tool's context so tools that
+        accept a model (coding_agent) pin the difficulty's model when the LLM
+        omits one.
         """
         working = list(messages)
         tool_ctx = ToolContext(session_id=session_id, memory=self._memory)
+        if tier is not None:
+            tool_ctx.extras["execution_tier_backend"] = tier.backend
+            tool_ctx.extras["execution_tier_model"] = tier.model
 
         for round_num in range(self._max_tool_rounds):
             # Drop stale (superseded) browser snapshots from the history before
