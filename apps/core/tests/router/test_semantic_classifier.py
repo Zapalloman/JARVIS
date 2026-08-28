@@ -184,6 +184,32 @@ def test_real_model_handles_held_out_phrases() -> None:
 
 
 @pytest.mark.skipif(not _HAS_ST, reason="sentence_transformers not installed")
+def test_real_model_expanded_seed_natural_phrases() -> None:
+    """Natural phrasings added 2026-08-28 (browser follow-ups, realtime, hard)."""
+    detector = make_semantic_classifier()
+    assert detector is not None
+    cases = [
+        ("muéstrame el penúltimo correo", "standard", False, True),
+        ("qué tengo en el correo sin leer", "standard", False, True),
+        ("cuándo es mi próxima reunión", "standard", False, True),
+        ("agenda una reunión con juan el lunes", "standard", False, True),
+        ("cómo está el dólar hoy en chile", "standard", True, False),
+        ("precio de la bencina hoy", "standard", True, False),
+        ("resultados del fútbol de hoy", "standard", True, False),
+        ("revisa este código y dime qué falla", "hard", False, False),
+        ("escribe una api rest con fastapi", "hard", False, False),
+        ("cuéntame un dato curioso", "trivial", False, False),
+        ("buenas noches", "trivial", False, False),
+        ("pon música", "trivial", False, True),
+    ]
+    for text, want_diff, want_rt, want_act in cases:
+        p = detector.predict(text)
+        assert p.difficulty == want_diff, (text, p)
+        assert p.needs_realtime == want_rt, (text, p)
+        assert p.needs_action_tool == want_act, (text, p)
+
+
+@pytest.mark.skipif(not _HAS_ST, reason="sentence_transformers not installed")
 @pytest.mark.asyncio
 async def test_hybrid_real_round_trip() -> None:
     """The full HybridClassifier path with the real embedder + seed."""

@@ -142,3 +142,72 @@
 {"text": "what is 2 plus 2", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
 {"text": "what is 7 times 8", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
 {"text": "cuánto son 3 por 3", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "buenas tardes", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "buenas noches", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "buenos días jarvis", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "qué me cuentas", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "todo bien por aquí", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "cuéntame un dato curioso", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "qué día cae navidad este año", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "cuántos habitantes tiene chile", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "cuál es el planeta más grande", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "qué tan lejos está la luna", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "cuánto es pi", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "dime la hora", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "¿estás ahí?", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "hey jarvis", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "good morning", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "are you there", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "tell me a fun fact", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "cuál es el último correo que me llegó", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "muéstrame el penúltimo correo", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "abre el mensaje de marta", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "qué correo me llegó de github", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "muéstrame el contenido del último correo", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "ábreme el correo de la cuenta de la luz", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "qué tengo en el correo sin leer", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "mira mi calendario de mañana", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "qué tengo agendado mañana", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "cuándo es mi próxima reunión", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "agenda una reunión con juan el lunes", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "abre mi drive y búscame ese archivo", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "busca mis correos del banco", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "muéstrame las notificaciones de github", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "guarda esta idea en mis notas", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "crea un recordatorio para mañana", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "recuérdame pagar la cuenta de la luz", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "organiza mis archivos del escritorio", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "haz una copia de seguridad", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "what's the latest email I received", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "open the email from marta", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "show me my calendar for tomorrow", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "check my inbox for unread mail", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "save this idea to my notes", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": true}
+{"text": "qué película me recomiendas", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "explícame cómo funciona el wifi", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "me alcanza el sueldo para pagar el arriendo", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "compará las ofertas de estos dos teléfonos", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "explica cómo funciona un índice de base de datos", "difficulty": "standard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "cómo está el dólar hoy en chile", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "cuánto vale el bitcoin en pesos", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "qué hora es en londres", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "qué temperatura hace en viña del mar", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "precio de la bencina hoy", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "qué noticias hay sobre tecnología", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "resultados del fútbol de hoy", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "cuál es el tipo de cambio del euro", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "cómo va el partido de chile", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "how's the weather in santiago today", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "what's the exchange rate right now", "difficulty": "standard", "needs_realtime": true, "needs_action_tool": false}
+{"text": "revisa este código y dime qué falla", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "haz un script que respalde mis archivos", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "escribe una api rest con fastapi", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "debuggea este error de conexión", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "cómo hago una búsqueda binaria en python", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "diseña un sistema de caché distribuido", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "implementa un rate limiter", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "refactoriza el código de autenticación", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "arregla el bug de la sesión que se cae", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "escribe una función que valide el rut chileno", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "debug this connection error", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "build a fastapi rest api", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
