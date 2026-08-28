@@ -16,7 +16,11 @@ personal-account va por BrowserOS (browser-first), persona asume Gmail para
 "mi correo". **ST-25 Browser por voz ✅ (2026-08-28)**: "muéstrame mi correo"
 con BrowserOS cerrado → auto-lanza, abre Gmail inbox y abre un mensaje dentro
 (+~1-2s en el mensaje = tool-loop kimi). **ST-26 voz local mic real ✅ (2026-08-28)**:
-Parakeet `es` + Kokoro `em_alex` end-to-end sin cloud. **Router v2 5.0 SHIPPED (2026-08-28)**:
+Parakeet `es` + Kokoro `em_alex` end-to-end sin cloud. **Tool-loop model swap
+(2026-08-28)**: re-benchmark de los 33 modelos de OpenCode Go → `tools_chain`
+ahora `qwen3.8-flash` (opencode-tools) + `kimi-k2.7-code` + `glm-5.3-flash`,
+`heavy` tier = `qwen3.8-max` (antes kimi-k2.6, ~5x más lento). Smoke live:
+"muéstrame mi correo" 12.1s. **Router v2 5.0 SHIPPED (2026-08-28)**:
 clasificador híbrido
 (rules fast-path + kNN semántico sobre seed 144 ejemplos, `classifier.provider:
 hybrid` en router.yaml) + `execution_tiers` (light:minimax-m3 / heavy:kimi-k2.6)
@@ -129,12 +133,15 @@ BrowserOS (KI-45) + coding-agent tier wiring + VPS 24/7 (roadmap §6.5). Handoff
 2. **Coding-agent tier wiring (follow-up 5.0):** `CodingAgentTool` sigue usando
    `args.model` (LLM-chosen); inyectar el `execution_tiers` por difficulty
    requiere pasar `classification` al `_execute_tool_call` del tool loop.
-3. **TO DO — Servidor 24/7 dedicado con la VPS del dueño** (futuro): hub remoto
+3. **Smoke live "abre mi penúltimo correo" con qwen3.8-flash** (1 min, dueño):
+   validar el flujo multi-paso end-to-end con el nuevo tools_chain (log
+   `tool-loop round N → provider=opencode-tools`) y medir antes/después.
+4. **TO DO — Servidor 24/7 dedicado con la VPS del dueño** (futuro): hub remoto
    corriendo core+memoria+gateway 24/7 con la VPS; los Mac/móvil quedan como
    nodos via Tailscale (D7/4.1). NO iniciar hasta que el Mac como hub local
    esté afinado y la VPS esté conectada al tailnet. Ver roadmap §6.5 + ADR 0008
    ("dedicated server" mencionado como evolución natural).
-4. **Ambient loopback real en Mac (opcional, requiere BlackHole):**
+5. **Ambient loopback real en Mac (opcional, requiere BlackHole):**
    `brew install blackhole-2ch` + crear Multi-Output Device + Aggregate Device
    en Audio MIDI Setup (ver `audio_capture.py:1`). Solo para meeting con audio
    del sistema; voz normal ya funciona en mic-only.
@@ -172,7 +179,10 @@ BrowserOS (KI-45) + coding-agent tier wiring + VPS 24/7 (roadmap §6.5). Handoff
 | `apps/core/src/jarvis_core/router/seeds/semantic_classifier_seed.jsonl` | seed 144 ejemplos difficulty/flags |
 | `apps/core/src/jarvis_core/router/policy.py` | `ExecutionTier` + `execution_tier_for` + `RoutingMatrix.execution_tiers` |
 | `apps/core/src/jarvis_core/tools/cli_agent.py` | `run_opencode(..., model=)` tier pineado `-m` |
-| `config/router.yaml` | `classifier.provider: hybrid` + `execution_tiers` |
+| `config/router.yaml` | `classifier.provider: hybrid` + `execution_tiers` (light:minimax-m3 / heavy:qwen3.8-max) |
+| `config/providers.yaml` | `opencode-tools`=qwen3.8-flash, kimi-k2.7-code, glm-5.3-flash, qwen3.8-max |
+| `apps/core/scripts/sweep_go_models.py` | barrido 1-ronda de los 33 modelos de Go (tool_call + latencia) |
+| `apps/core/scripts/bench_tool_models.py` | deep-harness 5 rondas de tool-loop browser (synthetic) |
 | `apps/core/src/jarvis_core/tools/builtins/browser/session.py` | `_BIN_CANDIDATES` + `_resolve_bundle` + `_ensure_dialect` |
 | `/Applications/BrowserOS.app` | BrowserOS 0.47.18 arm64 + MCP `:9000` new dialect |
 | `data/` (gitignored) | Parakeet 643M + Kokoro 310M + VAD 2M + Turn 8M |
@@ -192,4 +202,4 @@ curl -s http://127.0.0.1:8765/healthz                       # {"status":"ok"}
 ```
 
 ---
-Last updated: 2026-08-28 (Router v2 5.0: hybrid classifier kNN sim² + execution_tiers; ST-25 browser por voz ✅ inbox + mensaje; ST-26 mic real ✅; Google browser-only. Next: ST-26b relanzar BrowserOS + coding-agent tier).
+Last updated: 2026-08-28 (Router v2 5.0 + tool-loop swap: re-benchmark 33 modelos Go → qwen3.8-flash tools / qwen3.8-max heavy, smoke 12.1s; ST-25/ST-26 ✅. Next: smoke penúltimo correo con qwen + coding-agent tier).

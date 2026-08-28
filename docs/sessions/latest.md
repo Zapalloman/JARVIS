@@ -1,1 +1,1 @@
-2026-08-28-router-v2.md
+2026-08-28-model-rebenchmark.md
