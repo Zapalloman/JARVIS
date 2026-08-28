@@ -59,10 +59,14 @@ class BrowserClickTool(Tool[BrowserClickArgs, dict[str, Any]]):
         try:
             page = await get_current_page()
             result = await click_ref(page, args.ref)
+            # click_ref may adopt a NEW tab the click opened (Gmail opens messages
+            # in a new tab); report the page we actually ended up on, not the one
+            # we clicked from.
+            current = await get_current_page()
         except Exception as exc:
             raise ToolError(f"Failed to click element [{args.ref}]: {exc}") from exc
 
         # click_ref returns a fresh snapshot of the resulting page; hand it back
         # so the model can act on the new state without a separate
         # browser_snapshot round-trip (KI-25).
-        return {"clicked": args.ref, "page": page, **format_page_view(result)}
+        return {"clicked": args.ref, "page": current, **format_page_view(result)}

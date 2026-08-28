@@ -652,12 +652,37 @@ async def click_ref(page: int, ref: str) -> str:
     New dialect's `act` auto-includes the resulting snapshot; old dialect's
     `click` does not, so we re-snapshot to keep browser_click's inline-snapshot
     behaviour (KI-25) uniform across dialects.
+
+    A click can open a NEW tab (Gmail opens message rows in a new tab in some
+    configurations). If a previously-unseen page appears, adopt it as the current
+    page and return ITS snapshot — otherwise the model keeps operating the stale
+    page it clicked from (observed 2026-08-28: it extracted the inbox, then
+    re-opened ``#inbox`` explicitly instead of reading the opened mail).
     """
     dialect = await _ensure_dialect()
+    try:
+        before = {pid for pid, _ in await _list_pages_pairs()}
+    except Exception:
+        before = set()
     if dialect == "new":
-        return await call_tool("act", {"page": page, "kind": "click", "ref": ref})
-    await call_tool("click", {"page": page, "element": _ref_to_int(ref)})
-    return await snapshot_page(page)
+        result = await call_tool("act", {"page": page, "kind": "click", "ref": ref})
+    else:
+        await call_tool("click", {"page": page, "element": _ref_to_int(ref)})
+        result = await snapshot_page(page)
+
+    try:
+        after = {pid for pid, _ in await _list_pages_pairs()}
+    except Exception:
+        return result
+    # Guard on a non-empty `before`: if the pre-listing failed, "after - before"
+    # would be every page and we'd falsely adopt an existing tab.
+    newcomers = after - before if before else set()
+    if newcomers:
+        new_page = max(newcomers)
+        _log.info("[browser] click opened new tab %d — adopting as current page", new_page)
+        set_current_page(new_page)
+        return await snapshot_page(new_page)
+    return result
 
 
 async def fill_ref(page: int, ref: str, value: str) -> str:

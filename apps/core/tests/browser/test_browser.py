@@ -399,6 +399,45 @@ async def test_browser_click_returns_inline_snapshot() -> None:
     assert "[ref=e9]" in result["snapshot"]
 
 
+async def test_browser_click_adopts_tab_opened_by_click() -> None:
+    """Gmail opens messages in a NEW tab: click_ref must adopt it as the current
+    page and return ITS snapshot, so the model reads the mail not the stale inbox
+    (observed 2026-08-28 — the model kept extracting the inbox and re-opened
+    ``#inbox`` instead)."""
+    tabs_state = {"calls": 0}
+
+    def _stateful_tabs(name: str, args: dict[str, Any]) -> MagicMock:
+        del name, args
+        tabs_state["calls"] += 1
+        if tabs_state["calls"] == 1:  # pre-click listing: only the inbox tab
+            return _fake_result("[1] https://mail.google.com/#inbox (Gmail)")
+        # after the click: a new tab [2] appeared with the opened message.
+        return _fake_result(
+            "[1] https://mail.google.com/#inbox (Gmail)\n"
+            "[2] https://mail.google.com/mail/u/0/#inbox/THREAD (Mensaje)"
+        )
+
+    _seed_session(overrides={"tabs": _stateful_tabs})
+    sess_mod._current_page = 1
+    tool = BrowserClickTool()
+    result = await tool.execute(tool.args_schema(ref="e5"), CTX)
+    # The click adopted tab 2 (the opened message), not the inbox.
+    assert sess_mod._current_page == 2
+    assert result["page"] == 2
+    assert result["snapshot"].startswith("<untrusted>")
+    assert "[ref=e5]" in result["snapshot"]
+
+
+async def test_browser_click_no_tab_adoption_when_none_opened() -> None:
+    """A click that does not open a new tab keeps the current page unchanged."""
+    _seed_session()  # `tabs` always returns just [1]
+    sess_mod._current_page = 1
+    tool = BrowserClickTool()
+    result = await tool.execute(tool.args_schema(ref="e5"), CTX)
+    assert sess_mod._current_page == 1
+    assert result["page"] == 1
+
+
 async def test_browser_click_raises_when_no_session() -> None:
     tool = BrowserClickTool()
     with pytest.raises(ToolError, match="No browser session"):
