@@ -126,22 +126,14 @@ BrowserOS (KI-45) + coding-agent tier wiring + VPS 24/7 (roadmap §6.5). Handoff
   `docs/sessions/2026-08-22-browseros-st25-mac.md`.
 
 ## Next (por orden)
-1. **ST-26b Browser relanzar (KI-45):** con BrowserOS abierto y usado, cerrarlo
-   a mano sin reiniciar core y repetir "muéstrame mi correo" → debe relanzar y
-   responder (log `[browser] MCP transport dead ... reconnecting`). ST-25
-   (browser por voz) ✅ 2026-08-28; ST-26 mic real ✅ 2026-08-28.
-2. **Coding-agent tier wiring (follow-up 5.0):** `CodingAgentTool` sigue usando
-   `args.model` (LLM-chosen); inyectar el `execution_tiers` por difficulty
-   requiere pasar `classification` al `_execute_tool_call` del tool loop.
-3. **Smoke live "abre mi penúltimo correo" con qwen3.8-flash** (1 min, dueño):
-   validar el flujo multi-paso end-to-end con el nuevo tools_chain (log
-   `tool-loop round N → provider=opencode-tools`) y medir antes/después.
-4. **TO DO — Servidor 24/7 dedicado con la VPS del dueño** (futuro): hub remoto
+1. **ST-26b Browser relanzar (KI-45)** — ✅ validado por el dueño 2026-08-28
+   (relanzar BrowserOS tras muerte externa; queda marcar en smoke-test-diary).
+2. **TO DO — Servidor 24/7 dedicado con la VPS del dueño** (futuro): hub remoto
    corriendo core+memoria+gateway 24/7 con la VPS; los Mac/móvil quedan como
    nodos via Tailscale (D7/4.1). NO iniciar hasta que el Mac como hub local
    esté afinado y la VPS esté conectada al tailnet. Ver roadmap §6.5 + ADR 0008
    ("dedicated server" mencionado como evolución natural).
-5. **Ambient loopback real en Mac (opcional, requiere BlackHole):**
+3. **Ambient loopback real en Mac (opcional, requiere BlackHole):**
    `brew install blackhole-2ch` + crear Multi-Output Device + Aggregate Device
    en Audio MIDI Setup (ver `audio_capture.py:1`). Solo para meeting con audio
    del sistema; voz normal ya funciona en mic-only.
@@ -152,13 +144,18 @@ BrowserOS (KI-45) + coding-agent tier wiring + VPS 24/7 (roadmap §6.5). Handoff
   confianza por eje: difficulty 0.50 / flags 0.55) + `HybridClassifier`
   (rules fast-path autoritativo; solo bucket rule-miss → kNN; build embedder en
   background, KI-31; degrada a rules sin sentence_transformers). Seed
-  `router/seeds/semantic_classifier_seed.jsonl` 144 ejemplos ES/EN sin PII.
+  `router/seeds/semantic_classifier_seed.jsonl` **213 ejemplos** (ampliado
+  144→213, 2026-08-28: follow-ups browser + realtime + hard; 22/22 held-out).
   `config/router.yaml` `classifier.provider: hybrid` + `execution_tiers`
-  (light:minimax-m3 / heavy:kimi-k2.6 / premium:claude-sonnet-5) cableado en
-  `run_opencode` (pineado `-m` antes de ejecutar; env JARVIS_OPENCODE_MODEL
-  gana). `RequestClassifier` Protocol en `classifier.py`. Wiring en CLI/gateway/
-  TUI. Tests: core **902** (router 208, semantic 12 nuevos, cli_agent 59,
-  orchestrator 44).
+  (light:minimax-m3 / heavy:qwen3.8-max) cableado en `run_opencode` (pineado
+  `-m` antes de ejecutar; env JARVIS_OPENCODE_MODEL gana). `RequestClassifier`
+  Protocol en `classifier.py`. Wiring en CLI/gateway/TUI. Tests: core **902**
+  (router 208, semantic 12 nuevos, cli_agent 59, orchestrator 44).
+- **Coding-agent tier wiring (5.0 follow-up):** `CodingAgentTool` pinnea el
+  modelo del `execution_tiers` por difficulty (vía `ToolContext.extras` inyectado
+  por el orchestrator en `_run_tool_loop`) cuando el LLM omite `model` y el
+  backend coincide; `args.model` explícito sigue ganando. Un turno hard con
+  opencode usa `qwen3.8-max` en vez del default de opencode. `690b01d`.
 - **Voice strip ` thinking`:** minimax-m3 (OpenCode Go) emite ` thinking...response`
   en `content` → `_strip_thinking` en providers (openai_compatible + ollama,
   chat + stream) y safety-net en orchestrator; persona blindada (nunca dice
@@ -202,4 +199,4 @@ curl -s http://127.0.0.1:8765/healthz                       # {"status":"ok"}
 ```
 
 ---
-Last updated: 2026-08-28 (Router v2 5.0 + tool-loop swap: re-benchmark 33 modelos Go → qwen3.8-flash tools / qwen3.8-max heavy, smoke 12.1s; ST-25/ST-26 ✅. Next: smoke penúltimo correo con qwen + coding-agent tier).
+Last updated: 2026-08-28 (Router v2 5.0 + tool-loop swap qwen3.8-flash + seed 213 ejemplos + coding-agent tier wiring; ST-25/ST-26/ST-26b ✅. Next: VPS 24/7 dedicado).
