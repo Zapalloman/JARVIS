@@ -662,7 +662,7 @@ cd apps/tui && uv run jarvis-tui
 | ST-21 | Gateway desde el tailnet (iPhone) | 4.1 | — | ✅ 2026-07-03 — healthz OK desde el iPhone vía tailnet (Safari, `100.x` del Hub); bind solo-tailnet verificado (localhost/LAN no responden). Pairing+auth+WS ya validados e2e en hub; el turno real desde el teléfono lo ejercitará la PWA (4.2). |
 | ST-22 | PWA desde el iPhone: pairing + chat en Safari (`http://100.100.149.17:8765/app/`) | 4.2 s1 | ST-21 | ✅ 2026-07-03 — Javier emparejó y chateó desde el iPhone. Destapó el bug de timezone (server mode respondía la hora en UTC → fix `JARVIS_TIMEZONE` en core Settings, validado live: "21:50, señor."). |
 | ST-25 | Browser por voz: arranque en frío con BrowserOS cerrado (KI-44/KI-42) | 4.2.3a | ST-22 | ✅ Mac hub 2026-08-28 — "muéstrame mi correo" por voz/CLI con BrowserOS cerrado: auto-lanza, abre Gmail inbox (tras login manual una vez), abre un mensaje dentro del correo y lo muestra (screenshot). La apertura del mensaje fue ~1-2s más lenta que el arranque (tool-loop kimi + snapshot), aceptable. Requisitos cumplidos tras: desregistro de Google API tools (browser-only), default Gmail en persona, MCP dialect fix y BrowserOS logueado. |
-| ST-26 | Browser por voz: relanzar tras muerte externa de BrowserOS (KI-45) | browser | ST-25 | ⬜ Pendiente (Mac hub: ver §ST-25/ST-26 Mac) — ver abajo |
+| ST-26 | Browser por voz: relanzar tras muerte externa de BrowserOS (KI-45) | browser | ST-25 | ✅ Mac hub 2026-08-28 — con BrowserOS abierto y usado, se cerró a mano sin reiniciar core y se repitió el turno "muéstrame mi correo": Jarvis respondió y relanzó BrowserOS. |
 | ST-26m | Voz local en Mac: Parakeet + Kokoro sintético (sin mic) + **mic real** | voz Mac | — | ✅ 2026-08-22 Mac — Kokoro 88k/62k + Parakeet en/es exact + loopback Kokoro→Parakeet exacto (sin mic). **Mic real ✅ 2026-08-28**: "hola" en `jarvis-tui` → Parakeet `es` transcribe + Kokoro `em_alex` responde (voz local sin cloud). |
 
 ### ST-18 / ST-19 — cómo correrlos en el Hub
@@ -767,7 +767,7 @@ ls /Applications/BrowserOS.app >/dev/null && echo ".app presente" || echo "falta
 2. Gate: (a) BrowserOS se auto-lanza; (b) la ventana abre **Gmail inbox** (requisito previo: login manual una vez en `mail.google.com`); (c) abre un mensaje dentro del correo y lo muestra (screenshot).
 3. Nota de latencia: la apertura del mensaje añadió ~1-2s sobre el arranque — es el tool-loop (kimi k2.6 + snapshot + click en BrowserOS), no una regresión. Sin BrowserOS cerrado al empezar, fallaría el paso 1 (no hay session que reusar).
 
-**ST-26 — relanzar tras muerte externa (valida el retry de KI-45) — ⬜ pendiente:**
+**ST-26 — relanzar tras muerte externa (valida el retry de KI-45) — ✅ 2026-08-28:**
 1. Con BrowserOS ya abierto **y usado** por Jarvis, cerrarlo a mano (kill o la
    ventana) **sin** reiniciar el servicio.
 2. Repetir el turno por voz ("muéstrame el correo").
@@ -775,6 +775,7 @@ ls /Applications/BrowserOS.app >/dev/null && echo ".app presente" || echo "falta
    journal debe verse `[browser] MCP transport dead … reconnecting`.
 4. Doble fallo (relanzado y vuelve a morir) ⇒ `RuntimeError` limpio en el journal,
    no traceback crudo.
+   → **✅ 2026-08-28:** el dueño cerró BrowserOS a mano y el siguiente turno relanzó y respondió. Cierra KI-45.
 
 **Resultado:** reportar a Claude con el formato de abajo; si ambos pasan, cerrar
 KI-45 en `known-issues.md` y marcar el carril KI-42/43/44/45 como completo.

@@ -748,15 +748,16 @@ A standalone web view (no chat input by default) whose only job is to *look* lik
 
 ### 5.0 — Router v2: hybrid classifier + difficulty→model execution tiers (L)
 
-> **Estado (2026-07-02):** sub-fase **(a) detector semántico de intención-browser SHIPPED**
-> (resuelve la detección de [[KI-28]]): `router/browser_intent.py` (kNN sobre embeddings, seed
-> en `router/seeds/`), cableado en `modality.py` + `orchestrator`. KI-31 (cold-load) y KI-32
-> (flujo browser) ✅ resueltos y validados live. **Siguiente arranque decidido (2026-06-17):**
-> clasificador semántico general **sembrado con las peticiones reales de Javier** (mata los parches
-> keyword tipo `_CHITCHAT_PATTERNS`); luego sub-fase **(b) execution tiers en los paths de CLI**
-> (`run_opencode`, coding-agent) — SIN empezar. Contexto LLM actual: OpenCode Go ($10/mes flat),
-> ver [[project_llm_voice_stack]]. OJO: Router v2 elige modelo/path; NO baja el TTFT ~2s del
-> gateway de Go.
+> **Estado (2026-08-28): SHIPPED completo.** Sub-fase **(a)** detector semántico de intención-browser
+> (2026-07-02, `router/browser_intent.py`); **(b)** clasificador semántico general
+> **`router/semantic_classifier.py`** (`HybridClassifier` = rules fast-path autoritativo + kNN
+> sim²-ponderado sobre `seeds/semantic_classifier_seed.jsonl`, **213 ejemplos** ES/EN) +
+> **`execution_tiers` cableados en AMBOS paths CLI** (`run_opencode` vía `-m`, y el
+> `CodingAgentTool` vía `ToolContext.extras` — 2026-08-28). Modelos re-benchmarkeados sobre los
+> 33 del plan Go (2026-08-28, `scripts/sweep_go_models.py`): `tools_chain` → **qwen3.8-flash**
+> (antes kimi-k2.6, ~5x más lento), `heavy` → **qwen3.8-max**. KI-28 (frases naturales) y la
+> cobertura de dificultad resueltos; el audit (`rationale` con confianza kNN) alimenta el retrain
+> de 5.1. OJO: Router v2 elige modelo/path; NO baja el TTFT ~2s del gateway de Go.
 
 **Goal:** A fast, reliable request classifier (not a chat LLM) whose only job is to map input →
 category, and a mapping from that category to a *concrete model fixed before execution* — applied
@@ -773,18 +774,19 @@ not just to the chat path (already done via the matrix) but to the **CLI-delegat
     (same `find_spec` pattern as the rest of the codebase — never a hard dep).
   - **No JSON parsing anywhere** — that was the old failure mode. The classifier returns a
     distribution over a fixed label set, not free text.
-  - Seed dataset (~100–300 labeled ES+EN examples) bootstrapped from `RuleBasedClassifier`
-    outputs + manual correction; stored under `data/` (gitignored), not the repo.
+  - Seed dataset (213 labeled ES+EN examples) bootstrapped from `RuleBasedClassifier`
+    outputs + real phrasings; stored in-package at `router/seeds/` (no PII).
 - **Execution tiers** in `config/router.yaml` (config, not code):
   ```yaml
-  execution_tiers:   # model names as of 2026-07 (OpenCode Go); adjust at implementation time
+  execution_tiers:   # model names as of 2026-08 (OpenCode Go); re-benchmarked
     light:   {backend: opencode, model: minimax-m3}      # trivial/standard (fast chat)
-    heavy:   {backend: opencode, model: kimi-k2.6}       # hard / tools (verified tool_calls)
+    heavy:   {backend: opencode, model: qwen3.8-max}     # hard / deep reasoning
     premium: {backend: claude,   model: claude-sonnet-5} # explicit "do it well"
   ```
-  Difficulty selects the tier; the resolved model is passed into `run_opencode` (currently
-  hardcodes no `--model`, `cli_agent.py:151`) and the coding-agent backends (already accept
-  `model=`). The model is pinned **before** the task runs, as intended.
+  Difficulty selects the tier; the resolved model is passed into `run_opencode` (as `-m`,
+  `cli_agent.py`) AND into `CodingAgentTool` (injected via `ToolContext.extras` when the LLM
+  omits `model` and the tier backend matches the requested CLI — 2026-08-28). The model is
+  pinned **before** the task runs, as intended.
 - Audit: log `(input, predicted difficulty, confidence, chosen tier+model, outcome)` so the
   classifier can be retrained from real usage — this is the data source for continuous improvement.
 
