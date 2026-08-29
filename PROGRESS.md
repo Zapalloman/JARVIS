@@ -125,18 +125,18 @@ BrowserOS (KI-45) + coding-agent tier wiring + VPS 24/7 (roadmap §6.5). Handoff
 - **Commits:** `f4de2b6` fix browser + feat ollama, `3849c4a` handoff
   `docs/sessions/2026-08-22-browseros-st25-mac.md`.
 
-## Next (por orden)
-1. **ST-26b Browser relanzar (KI-45)** — ✅ validado por el dueño 2026-08-28
-   (relanzar BrowserOS tras muerte externa; queda marcar en smoke-test-diary).
-2. **TO DO — Servidor 24/7 dedicado con la VPS del dueño** (futuro): hub remoto
-   corriendo core+memoria+gateway 24/7 con la VPS; los Mac/móvil quedan como
-   nodos via Tailscale (D7/4.1). NO iniciar hasta que el Mac como hub local
-   esté afinado y la VPS esté conectada al tailnet. Ver roadmap §6.5 + ADR 0008
-   ("dedicated server" mencionado como evolución natural).
-3. **Ambient loopback real en Mac (opcional, requiere BlackHole):**
-   `brew install blackhole-2ch` + crear Multi-Output Device + Aggregate Device
-   en Audio MIDI Setup (ver `audio_capture.py:1`). Solo para meeting con audio
-   del sistema; voz normal ya funciona en mic-only.
+## Next (por orden — ver plan completo en `docs/plan-24-7-distributed.md`)
+**Objetivo (decisión dueño 2026-08-28, "Opción B"):** Jarvis 24/7 con cerebro en la VPS y
+herramientas ejecutándose en el dispositivo que tiene la capacidad (D7/4.4 generalizado).
+1. **Fase 0 — Tailscale en el Mac hub** (desbloquea móvil YA): `brew install --cask tailscale` →
+   login SSO → `JARVIS_HOST=<ip tailnet>` en `.env` → reiniciar gateway → re-test PWA iPhone (ST-21/22).
+2. **Fase 1 — VPS como cerebro 24/7:** unir VPS al tailnet, instalar core (uv + voice extra + .env),
+   migrar memoria, systemd, STT/TTS en VPS.
+3. **Fase 2 — Ejecución distribuida (LA GRANDE):** registro de capacidades + RPC de tools +
+   agente-nodo + consentimiento; arrancar por browser/screen.
+4. **Fase 3 — Clientes thin:** TUI/host-client modo remoto por WS.
+5. **Fase 4 — Hardening:** backups cifrados, observabilidad, watchdog (Phase 6).
+6. **Ambient loopback (opcional, BlackHole)** — no bloquea nada.
 
 ## Done (sesión 2026-08-28 — Router v2 5.0 + voice strip + Google browser-only)
 - **Router v2 5.0 SHIPPED:** `router/semantic_classifier.py` —
@@ -180,6 +180,7 @@ BrowserOS (KI-45) + coding-agent tier wiring + VPS 24/7 (roadmap §6.5). Handoff
 | `config/providers.yaml` | `opencode-tools`=qwen3.8-flash, kimi-k2.7-code, glm-5.3-flash, qwen3.8-max |
 | `apps/core/scripts/sweep_go_models.py` | barrido 1-ronda de los 33 modelos de Go (tool_call + latencia) |
 | `apps/core/scripts/bench_tool_models.py` | deep-harness 5 rondas de tool-loop browser (synthetic) |
+| `docs/plan-24-7-distributed.md` | plan multi-fase: VPS 24/7 + ejecución distribuida (Opción B) |
 | `apps/core/src/jarvis_core/tools/builtins/browser/session.py` | `_BIN_CANDIDATES` + `_resolve_bundle` + `_ensure_dialect` |
 | `/Applications/BrowserOS.app` | BrowserOS 0.47.18 arm64 + MCP `:9000` new dialect |
 | `data/` (gitignored) | Parakeet 643M + Kokoro 310M + VAD 2M + Turn 8M |
