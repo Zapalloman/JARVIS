@@ -19,13 +19,9 @@ from jarvis_core.config import get_settings
 from jarvis_core.llm.registry import ProviderRegistry, load_registry
 from jarvis_core.orchestrator import Orchestrator, make_memory_audit_sink
 from jarvis_core.redact.redactor import Redactor
-from jarvis_core.router.classifier import (
-    Classifier,
-    RequestClassifier,
-    RuleBasedClassifier,
-)
 from jarvis_core.router.loader import load_router_config
 from jarvis_core.router.router import Router
+from jarvis_core.runtime import make_classifier
 
 from .confirm import contextual_confirmation_provider
 
@@ -44,6 +40,8 @@ class GatewayRuntime:
     async def aclose(self) -> None:
         if self._prewarm is not None and not self._prewarm.done():
             self._prewarm.cancel()
+            await asyncio.gather(self._prewarm, return_exceptions=True)
+        await self.orchestrator.aclose()
         await self._registry.aclose()
         await self._close_memory
 
@@ -67,17 +65,7 @@ async def build_runtime() -> GatewayRuntime | None:
 
     registry = load_registry(providers_path, env=env)
     matrix = load_router_config(router_path)
-    if matrix.classifier_provider == "rule_based":
-        classifier: RequestClassifier = RuleBasedClassifier()
-    elif matrix.classifier_provider == "hybrid":
-        from jarvis_core.router.semantic_classifier import HybridClassifier
-
-        classifier = HybridClassifier()
-    else:
-        classifier = Classifier(
-            registry.get(matrix.classifier_provider),
-            model=matrix.classifier_model,
-        )
+    classifier = make_classifier(matrix, registry)
 
     memory, close_memory = await _build_memory(settings.master_key)
     try:

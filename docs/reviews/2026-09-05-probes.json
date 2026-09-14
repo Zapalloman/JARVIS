@@ -1,0 +1,206 @@
+{
+  "scope": "Synthetic, offline observations; no real provider or user data",
+  "redaction": [
+    {
+      "path": "router",
+      "cloud_calls": 1,
+      "local_calls": 0,
+      "error": null,
+      "raw_email_reached_fake_cloud": false
+    },
+    {
+      "path": "process_text",
+      "cloud_calls": 1,
+      "local_calls": 0,
+      "error": null,
+      "raw_email_reached_fake_cloud": true
+    },
+    {
+      "path": "begin_stream",
+      "cloud_calls": 1,
+      "local_calls": 0,
+      "error": null,
+      "raw_email_reached_fake_cloud": true
+    }
+  ],
+  "fallback": [
+    {
+      "path": "router",
+      "cloud_calls": 1,
+      "local_calls": 1,
+      "error": null,
+      "raw_email_reached_fake_cloud": true
+    },
+    {
+      "path": "process_text",
+      "cloud_calls": 1,
+      "local_calls": 0,
+      "error": "LLMProviderError",
+      "raw_email_reached_fake_cloud": true
+    },
+    {
+      "path": "begin_stream",
+      "cloud_calls": 1,
+      "local_calls": 0,
+      "error": "LLMProviderError",
+      "raw_email_reached_fake_cloud": true
+    }
+  ],
+  "strict_local_action_without_consent": [
+    {
+      "path": "process_text",
+      "cloud_calls": 1,
+      "local_calls": 0,
+      "error": null,
+      "raw_email_reached_fake_cloud": true
+    },
+    {
+      "path": "begin_stream",
+      "cloud_calls": 1,
+      "local_calls": 0,
+      "error": null,
+      "raw_email_reached_fake_cloud": true
+    }
+  ],
+  "browser_fill": {
+    "returned_keys": [
+      "filled",
+      "page"
+    ],
+    "snapshot_returned": false
+  },
+  "rule_based_examples": [
+    {
+      "text": "sí",
+      "difficulty": "standard",
+      "sensitivity": "technical-public",
+      "rationale": "rule: default",
+      "needs_realtime": false,
+      "needs_action_tool": false,
+      "modality_with_active_browser": null
+    },
+    {
+      "text": "continúa",
+      "difficulty": "standard",
+      "sensitivity": "technical-public",
+      "rationale": "rule: default",
+      "needs_realtime": false,
+      "needs_action_tool": false,
+      "modality_with_active_browser": null
+    },
+    {
+      "text": "¿Qué te conté sobre mis preferencias?",
+      "difficulty": "standard",
+      "sensitivity": "technical-public",
+      "rationale": "rule: default",
+      "needs_realtime": false,
+      "needs_action_tool": false,
+      "modality_with_active_browser": null
+    },
+    {
+      "text": "recuerda que prefiero té",
+      "difficulty": "standard",
+      "sensitivity": "technical-public",
+      "rationale": "rule: default",
+      "needs_realtime": false,
+      "needs_action_tool": false,
+      "modality_with_active_browser": null
+    },
+    {
+      "text": "abre YouTube y busca música",
+      "difficulty": "standard",
+      "sensitivity": "technical-public",
+      "rationale": "rule: default",
+      "needs_realtime": true,
+      "needs_action_tool": true,
+      "modality_with_active_browser": {
+        "modality": "supervised_browser",
+        "reason": "active supervised browser session (sticky)",
+        "downgraded_from": null
+      }
+    },
+    {
+      "text": "no abras mi correo",
+      "difficulty": "standard",
+      "sensitivity": "personal-sensitive",
+      "rationale": "rule: personal keyword detected",
+      "needs_realtime": false,
+      "needs_action_tool": true,
+      "modality_with_active_browser": {
+        "modality": "supervised_browser",
+        "reason": "explicit browser cue",
+        "downgraded_from": null
+      }
+    },
+    {
+      "text": "explícame qué es un correo",
+      "difficulty": "standard",
+      "sensitivity": "technical-public",
+      "rationale": "rule: default",
+      "needs_realtime": false,
+      "needs_action_tool": true,
+      "modality_with_active_browser": {
+        "modality": "supervised_browser",
+        "reason": "active supervised browser session (sticky)",
+        "downgraded_from": null
+      }
+    },
+    {
+      "text": "sube el volumen",
+      "difficulty": "standard",
+      "sensitivity": "technical-public",
+      "rationale": "rule: default",
+      "needs_realtime": false,
+      "needs_action_tool": false,
+      "modality_with_active_browser": null
+    }
+  ],
+  "hash_memory_paraphrases": {
+    "correct_top1": 0,
+    "total": 6,
+    "examples": [
+      {
+        "query": "¿Cuál es mi bebida favorita?",
+        "expected": "Prefiero tomar té verde.",
+        "top1": "No como carne.",
+        "correct": false
+      },
+      {
+        "query": "¿Cómo se llama mi mascota?",
+        "expected": "Mi mascota se llama Luna.",
+        "top1": "Prefiero tomar té verde.",
+        "correct": false
+      },
+      {
+        "query": "¿Qué lenguaje de programación me gusta?",
+        "expected": "Me gusta programar en Python.",
+        "top1": "No como carne.",
+        "correct": false
+      },
+      {
+        "query": "¿Soy vegetariano?",
+        "expected": "No como carne.",
+        "top1": "Trabajo mejor por las mañanas.",
+        "correct": false
+      },
+      {
+        "query": "¿En qué momento del día prefiero trabajar?",
+        "expected": "Trabajo mejor por las mañanas.",
+        "top1": "Prefiero tomar té verde.",
+        "correct": false
+      },
+      {
+        "query": "¿Dónde me gusta pasear?",
+        "expected": "Me gusta caminar por el parque.",
+        "top1": "Mi mascota se llama Luna.",
+        "correct": false
+      }
+    ],
+    "caveat": "Small illustrative fixture; not a statistical benchmark"
+  },
+  "host_classifier_registry_lookup": {
+    "classifier": "hybrid",
+    "outcome": "unknown provider 'hybrid'",
+    "scope": "Reproduces host main.py lookup only; does not start the voice client"
+  }
+}

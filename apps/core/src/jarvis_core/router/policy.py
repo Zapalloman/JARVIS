@@ -173,6 +173,8 @@ def decide(
                 continue
             if classification.sensitivity == "personal-sensitive" and strict_local_for_personal:
                 continue
+            if classification.sensitivity == "personal-sensitive" and not meta.zero_retention:
+                continue
             if not cloud_allowed_by_budget:
                 continue
         filtered.append(name)
@@ -197,6 +199,12 @@ def decide(
             if meta is None:
                 continue
             if classification.sensitivity == "biometric" and not meta.is_local:
+                continue
+            if (
+                classification.sensitivity == "personal-sensitive"
+                and not meta.is_local
+                and (strict_local_for_personal or not meta.zero_retention)
+            ):
                 continue
             if not meta.is_local and not cloud_allowed_by_budget:
                 continue

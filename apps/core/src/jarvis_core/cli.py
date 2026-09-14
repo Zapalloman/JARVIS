@@ -44,17 +44,14 @@ from pydantic import BaseModel
 from jarvis_core.config import ENV_FILE, REPO_ROOT, Settings, get_settings
 from jarvis_core.llm.base import LLMProviderError
 from jarvis_core.llm.registry import ProviderRegistry, load_registry
-from jarvis_core.memory.crypto import MemoryCipher
-from jarvis_core.memory.db import init_db, make_engine, make_sessionmaker
 from jarvis_core.memory.embedder import make_embedder
 from jarvis_core.memory.knowledge import KnowledgeStore
 from jarvis_core.memory.manager import MemoryManager
-from jarvis_core.memory.vector import LanceVectorStore, StubEmbedder
 from jarvis_core.orchestrator import Orchestrator, make_memory_audit_sink
 from jarvis_core.redact.redactor import Redactor
-from jarvis_core.router.classifier import Classifier, RequestClassifier, RuleBasedClassifier
 from jarvis_core.router.loader import load_router_config
 from jarvis_core.router.router import ConsentRequiredError, Router, RouterError
+from jarvis_core.runtime import build_memory, make_classifier
 from jarvis_core.tools.base import ConfirmationProvider, Tool, ToolContext
 from jarvis_core.tools.builtins import (
     AppLaunchTool,
@@ -135,20 +132,7 @@ def _resolve_config(explicit: str | None, default_real: str, default_example: st
 
 
 async def _build_memory(master_key: str) -> tuple[MemoryManager, Awaitable[None]]:
-    """Build the memory manager from settings; returns (manager, async_close)."""
-    settings = get_settings()
-    settings.data_dir.mkdir(parents=True, exist_ok=True)
-    engine = make_engine(settings.resolved_database_url())
-    await init_db(engine)
-    sm = make_sessionmaker(engine)
-    cipher = MemoryCipher(master_key)
-    vec = LanceVectorStore(settings.resolved_lancedb_path(), StubEmbedder(), cipher)
-    manager = MemoryManager(sm, vec, cipher)
-
-    async def _close() -> None:
-        await engine.dispose()
-
-    return manager, _close()
+    return await build_memory(get_settings(), master_key)
 
 
 def _build_knowledge_store(settings: Settings) -> KnowledgeStore:
@@ -306,17 +290,7 @@ async def _run(
         print(f"[error] config inválida: {e}", file=sys.stderr)
         return 2
 
-    if matrix.classifier_provider == "rule_based":
-        classifier: RequestClassifier = RuleBasedClassifier()
-    elif matrix.classifier_provider == "hybrid":
-        from jarvis_core.router.semantic_classifier import HybridClassifier
-
-        classifier = HybridClassifier()
-    else:
-        classifier = Classifier(
-            registry.get(matrix.classifier_provider),
-            model=matrix.classifier_model,
-        )
+    classifier = make_classifier(matrix, registry)
 
     memory, close_memory = await _build_memory(settings.master_key)
     audit_sink = make_memory_audit_sink(memory)

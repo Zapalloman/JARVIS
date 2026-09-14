@@ -1,14 +1,15 @@
-# Top-level convenience targets. All Python targets shell into apps/core.
+# Top-level convenience targets. test-all covers all three Python apps.
 
 CORE := apps/core
 
-.PHONY: help install dev test lint format typecheck check pre-commit-install clean
+.PHONY: help install dev test test-all lint format typecheck check pre-commit-install clean
 
 help:
 	@echo "Targets:"
 	@echo "  install            install core deps via uv"
 	@echo "  dev                run jarvis-core with reload"
 	@echo "  test               run pytest"
+	@echo "  test-all           run core, host and TUI tests with isolated data"
 	@echo "  lint               ruff check"
 	@echo "  format             ruff format"
 	@echo "  typecheck          mypy --strict"
@@ -24,6 +25,9 @@ dev:
 
 test:
 	cd $(CORE) && uv run pytest
+
+test-all:
+	python3 scripts/check_apps.py
 
 lint:
 	cd $(CORE) && uv run ruff check .

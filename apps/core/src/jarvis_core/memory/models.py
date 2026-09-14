@@ -12,7 +12,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, func
+from sqlalchemy import DateTime, ForeignKey, Index, String, Text, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 if TYPE_CHECKING:
@@ -103,6 +103,14 @@ class Fact(Base):
         onupdate=_utcnow,
         nullable=False,
     )
+
+
+# Migration 1: only the new preference namespace is unique. Legacy facts are
+# preserved byte-for-byte, including any historical duplicate keys.
+PREFERENCE_INDEX = Index(
+    "uq_facts_preference_v1", Fact.scope, Fact.key, unique=True,
+    sqlite_where=Fact.scope.like("preference:%"),
+)
 
 
 class AuditLog(Base):

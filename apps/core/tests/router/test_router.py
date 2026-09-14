@@ -210,7 +210,7 @@ async def test_consent_required_raises_when_not_granted() -> None:
         },
         providers={
             "local": ProviderMeta(name="local", is_local=True),
-            "cloud": ProviderMeta(name="cloud", is_local=False),
+            "cloud": ProviderMeta(name="cloud", is_local=False, zero_retention=True),
         },
         classifier_provider="local",
     )
@@ -255,7 +255,7 @@ async def test_consent_granted_proceeds_to_cloud() -> None:
         },
         providers={
             "local": ProviderMeta(name="local", is_local=True),
-            "cloud": ProviderMeta(name="cloud", is_local=False),
+            "cloud": ProviderMeta(name="cloud", is_local=False, zero_retention=True),
         },
         classifier_provider="local",
     )

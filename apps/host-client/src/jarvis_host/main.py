@@ -23,16 +23,13 @@ from dotenv import dotenv_values
 from jarvis_core.config import ENV_FILE, REPO_ROOT, get_settings
 from jarvis_core.llm.base import LLMProvider, LLMProviderError
 from jarvis_core.llm.registry import ProviderRegistry, load_registry
-from jarvis_core.memory.crypto import MemoryCipher
-from jarvis_core.memory.db import init_db, make_engine, make_sessionmaker
 from jarvis_core.memory.manager import MemoryManager
-from jarvis_core.memory.vector import LanceVectorStore, StubEmbedder
 from jarvis_core.orchestrator import Orchestrator, make_memory_audit_sink
 from jarvis_core.redact.redactor import Redactor
-from jarvis_core.router.classifier import Classifier
 from jarvis_core.router.loader import load_router_config
 from jarvis_core.router.policy import RoutingMatrix
 from jarvis_core.router.router import Router
+from jarvis_core.runtime import build_memory, make_classifier
 from jarvis_core.speaker.speechbrain import SpeechBrainVerifier
 from jarvis_core.stt.base import STTEngine
 from jarvis_core.stt.parakeet import make_parakeet_stt
@@ -94,19 +91,7 @@ def _resolve_config(explicit: str | None, default_real: str, default_example: st
 
 
 async def _build_memory(master_key: str) -> tuple[MemoryManager, Awaitable[None]]:
-    settings = get_settings()
-    settings.data_dir.mkdir(parents=True, exist_ok=True)
-    engine = make_engine(settings.resolved_database_url())
-    await init_db(engine)
-    sm = make_sessionmaker(engine)
-    cipher = MemoryCipher(master_key)
-    vec = LanceVectorStore(settings.resolved_lancedb_path(), StubEmbedder(), cipher)
-    manager = MemoryManager(sm, vec, cipher)
-
-    async def _close() -> None:
-        await engine.dispose()
-
-    return manager, _close()
+    return await build_memory(get_settings(), master_key)
 
 
 def _make_voice_confirm() -> ConfirmationProvider:
@@ -246,8 +231,7 @@ async def _run_host(
         print(f"[error] config inválida: {e}", file=sys.stderr)
         return 2
 
-    classifier_provider = registry.get(matrix.classifier_provider)
-    classifier = Classifier(classifier_provider, model=matrix.classifier_model)
+    classifier = make_classifier(matrix, registry)
     memory, close_memory = await _build_memory(settings.master_key)
     audit_sink = make_memory_audit_sink(memory)
     router = Router(

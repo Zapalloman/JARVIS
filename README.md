@@ -6,6 +6,18 @@ LET TECH BE ACCESSIBLE FOR EVERYONE
 
 ![Jarvis TUI — neural orb + live HUD](docs/assets/tui-neural-orb.png)
 
+> **2026-09-14 implementation:** [persistent preferences](docs/memory-preferences.md)
+> now support explicit save, automatic reuse, correction and forgetting, with a
+> shared execution policy. Run `make test-all` for the Python apps. Restart Jarvis
+> to load the code changes. Semantic history recall and dependable browser tasks
+> remain in the [recovery plan](docs/reviews/2026-09-05-recovery-plan.md).
+>
+> **2026-09-05 code audit:** the current implementation has confirmed gaps in conversational
+> memory, client parity, routing policy and browser task execution. Start with the
+> [audit](docs/reviews/2026-09-05-audit.md), [memory-first recovery plan](docs/reviews/2026-09-05-recovery-plan.md)
+> and [project index](docs/project-index.md). The milestone summary below is historical;
+> it is not a guarantee that every end-to-end path is currently functional.
+
 > The Terminal UI on the Hub: animated neural orb at rest, live system/routing/tools HUD on the right, persona-aware conversation pane. This is the primary local interface (ADR 0009 / Phase 1.7).
 
 **Status:** Phases 0–3 substantially complete. Brain core (orchestrator + memory + router + polished TUI), full voice layer (STT, TTS, wake word, speaker ID, voice loop, ambient/meeting mode), and capabilities (OS control, browser automation via BrowserOS-MCP, sandboxed code execution, personal-knowledge ingest, real-time data via CLI delegation, Google Calendar + Gmail) are functional — browsing Gmail/YouTube and reading mail by voice are validated live. In progress: voice quality & latency (local neural TTS via Kokoro, turn-taking — Silero VAD + Smart Turn v3 — and fully local STT via Parakeet-TDT/sherpa-onnx; all shipped, pending Hub validation) — see [`docs/research/voice-stack-2026.md`](docs/research/voice-stack-2026.md). Next: multi-device ecosystem (Phase 4). See [`docs/roadmap.md`](docs/roadmap.md) for the full breakdown.

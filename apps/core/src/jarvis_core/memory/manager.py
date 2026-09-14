@@ -48,6 +48,9 @@ class MemoryManager:
         self._sm = sessionmaker
         self._vec = vector_store
         self._cipher = cipher
+        from jarvis_core.memory.preferences import PreferenceStore
+
+        self.preferences = PreferenceStore(sessionmaker, cipher)
 
     # ── Sessions ────────────────────────────────────────────────────
     async def start_session(self, source: str = "cli", label: str | None = None) -> Session:
@@ -88,6 +91,11 @@ class MemoryManager:
             turn_id = row.id
             created_at_iso = row.created_at.isoformat()
 
+        # Preference operations have their own authoritative store; never index
+        # old values or confirmations that could resurrect an updated/forgotten fact.
+        if role.startswith("memory_"):
+            return row
+
         await self._vec.add(
             id=turn_id,
             text=content,
@@ -108,7 +116,10 @@ class MemoryManager:
         async with session_scope(self._sm) as s:
             stmt = (
                 select(Turn)
-                .where(Turn.session_id == session_id)
+                .where(
+                    Turn.session_id == session_id,
+                    Turn.role.in_(["user", "assistant", "tool", "system"]),
+                )
                 .order_by(Turn.created_at.desc())
                 .limit(max_turns)
             )
@@ -130,6 +141,7 @@ class MemoryManager:
                 distance=h.distance,
             )
             for h in hits
+            if not h.role.startswith("memory_")
         ]
 
     # ── Facts ──────────────────────────────────────────────────────

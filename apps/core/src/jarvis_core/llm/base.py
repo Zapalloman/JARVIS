@@ -58,6 +58,8 @@ class ChatMessage:
     tool_calls: list[ToolCallRequest] | None = None
     tool_call_id: str | None = None
     reasoning_content: str | None = None
+    # Internal routing metadata; adapters must not serialize it to the wire.
+    sensitivity: Literal["technical-public", "personal-sensitive", "biometric"] = "technical-public"
 
 
 @dataclass(frozen=True)

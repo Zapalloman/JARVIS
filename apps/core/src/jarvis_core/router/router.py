@@ -50,6 +50,7 @@ from jarvis_core.router.policy import (
 
 if TYPE_CHECKING:
     from jarvis_core.redact.redactor import Redactor
+    from jarvis_core.router.execution import ExecutionProvider
 
 ProviderLookup = Callable[[str], LLMProvider]
 AuditSink = Callable[["RouterEvent"], Awaitable[None]]
@@ -128,7 +129,9 @@ class Router:
         self._bridge_provider_name = bridge_provider_name or matrix.classifier_provider
         self._bridge_model = bridge_model
         self._bridge_timeout = bridge_timeout
-        self._redactor = redactor
+        from jarvis_core.redact.redactor import Redactor
+
+        self._redactor = redactor or Redactor()
 
     @property
     def bridge_provider_name(self) -> str:
@@ -167,6 +170,9 @@ class Router:
         """
         last_user = _last_user_text(messages)
         classification = await self._classifier.classify(last_user)
+        from jarvis_core.router.execution import context_classification
+
+        classification = context_classification(classification, messages)
         await self._emit("classified", classification=_classification_dict(classification))
 
         decision = decide(
@@ -187,8 +193,22 @@ class Router:
 
         return decision, decision.primary
 
+    def execution_provider(
+        self,
+        decision: RoutingDecision,
+        *,
+        consent_granted: bool = False,
+        tools: bool = False,
+        preferred: str | None = None,
+    ) -> ExecutionProvider:
+        from jarvis_core.router.execution import ExecutionProvider
+
+        return ExecutionProvider(
+            self, decision, consent=consent_granted, tools=tools, preferred=preferred
+        )
+
     def get_provider_for_choice(self, choice: ProviderChoice) -> LLMProvider:
-        """Expose provider lookup for streaming consumers."""
+        """Legacy raw lookup. Inference callers must use execution_provider()."""
         return self._get_provider(choice.provider_name)
 
     def get_provider_by_name(self, name: str) -> LLMProvider | None:
@@ -248,6 +268,9 @@ class Router:
         """
         last_user = _last_user_text(messages)
         classification = await self._classifier.classify(last_user)
+        from jarvis_core.router.execution import context_classification
+
+        classification = context_classification(classification, messages)
         await self._emit("classified", classification=_classification_dict(classification))
 
         decision = decide(
@@ -266,38 +289,10 @@ class Router:
             )
             raise ConsentRequiredError(decision)
 
-        chain: tuple[ProviderChoice, ...] = (decision.primary, *decision.fallbacks)
-        last_error: Exception | None = None
-        for choice in chain:
-            await self._emit(
-                "attempt",
-                provider=choice.provider_name,
-                requires_redaction=choice.requires_redaction,
-            )
-            try:
-                response = await self._call_provider(choice, messages, max_tokens, temperature)
-            except LLMProviderError as e:
-                last_error = e
-                await self._emit(
-                    "failed",
-                    provider=choice.provider_name,
-                    error=str(e),
-                )
-                continue
-            await self._emit(
-                "succeeded",
-                provider=choice.provider_name,
-                model=response.model,
-                prompt_tokens=response.usage.prompt_tokens,
-                completion_tokens=response.usage.completion_tokens,
-            )
-            return response, decision
-
-        await self._emit("exhausted", attempts=[c.provider_name for c in chain])
-        raise RouterError(
-            f"all providers failed for {decision.classification.difficulty}"
-            f"/{decision.classification.sensitivity}: {last_error}"
-        ) from last_error
+        response = await self.execution_provider(decision, consent_granted=consent_granted).chat(
+            messages, max_tokens=max_tokens, temperature=temperature
+        )
+        return response, decision
 
     async def classify_and_get_provider(
         self,
@@ -321,7 +316,11 @@ class Router:
             provider=choice.provider_name,
             requires_redaction=choice.requires_redaction,
         )
-        return decision, self._get_provider(choice.provider_name), choice.model
+        return (
+            decision,
+            self.execution_provider(decision, consent_granted=consent_granted),
+            choice.model,
+        )
 
     async def emit_succeeded(self, response: ChatResponse, decision: RoutingDecision) -> None:
         """Emit the `succeeded` audit event for a completed tool-loop call."""
@@ -350,10 +349,9 @@ class Router:
         from the bridge provider, the heavier call is scheduled in the
         background and returned as `BridgeReply.handle`.
 
-        The bridge provider is called *outside* the policy chain — it is the
-        UX guarantee, not a routed choice. Cost / sensitivity are still
-        respected for the *heavy* path because it goes through the same
-        policy and consent checks as `route()`.
+        Both bridge and heavy requests use the execution policy boundary. An
+        unavailable symbolic bridge (e.g. hybrid) uses the permitted primary;
+        a cloud bridge never bypasses a private turn's local destination.
 
         Raises `ConsentRequiredError` when the heavy primary needs consent
         and `consent_granted=False`. The bridge response is *not* produced
@@ -362,6 +360,9 @@ class Router:
         """
         last_user = _last_user_text(messages)
         classification = await self._classifier.classify(last_user)
+        from jarvis_core.router.execution import context_classification
+
+        classification = context_classification(classification, messages)
         await self._emit("classified", classification=_classification_dict(classification))
 
         decision = decide(
@@ -380,7 +381,13 @@ class Router:
             )
             raise ConsentRequiredError(decision)
 
-        bridge_provider = self._get_provider(self._bridge_provider_name)
+        bridge_name = self._bridge_provider_name
+        meta = self._matrix.providers.get(bridge_name)
+        if meta is None or (classification.sensitivity != "technical-public" and not meta.is_local):
+            bridge_name = decision.primary.provider_name
+        bridge_provider = self.execution_provider(
+            decision, consent_granted=consent_granted, preferred=bridge_name
+        )
         try:
             immediate = await bridge_provider.chat(
                 messages,
@@ -388,26 +395,28 @@ class Router:
                 max_tokens=max_tokens,
                 temperature=temperature,
             )
-        except LLMProviderError as e:
+        except (LLMProviderError, RouterError) as e:
             # The bridge is the UX guarantee; if it's down we walk the heavy
             # chain synchronously so the user still gets *something*.
             await self._emit(
                 "bridge_failed",
-                provider=self._bridge_provider_name,
+                provider=bridge_name,
                 error=str(e),
             )
-            response = await self._run_heavy_chain(messages, decision, max_tokens, temperature)
+            response = await self._run_heavy_chain(
+                messages, decision, max_tokens, temperature, consent_granted
+            )
             return BridgeReply(
                 immediate=response,
                 decision=decision,
                 handle=None,
-                bridge_provider_name=self._bridge_provider_name,
+                bridge_provider_name=bridge_name,
                 extras={"bridge_status": "fallback_to_sync"},
             )
 
         await self._emit(
             "bridge_immediate",
-            provider=self._bridge_provider_name,
+            provider=bridge_name,
             model=immediate.model,
         )
 
@@ -415,16 +424,18 @@ class Router:
         # are no fallbacks pointing at heavier providers. We escalate whenever
         # the primary differs from the bridge — that is the explicit signal
         # that policy wants something the bridge can't give alone.
-        if decision.primary.provider_name == self._bridge_provider_name:
+        if decision.primary.provider_name == bridge_name:
             return BridgeReply(
                 immediate=immediate,
                 decision=decision,
                 handle=None,
-                bridge_provider_name=self._bridge_provider_name,
+                bridge_provider_name=bridge_name,
             )
 
         effective_timeout = timeout if timeout is not None else self._bridge_timeout
-        heavy_coro = self._run_heavy_chain(messages, decision, max_tokens, temperature)
+        heavy_coro = self._run_heavy_chain(
+            messages, decision, max_tokens, temperature, consent_granted
+        )
         handle = BridgeHandle(
             heavy_coro,
             provider_name=decision.primary.provider_name,
@@ -443,7 +454,7 @@ class Router:
             immediate=immediate,
             decision=decision,
             handle=handle,
-            bridge_provider_name=self._bridge_provider_name,
+            bridge_provider_name=bridge_name,
         )
 
     async def _run_heavy_chain(
@@ -452,79 +463,17 @@ class Router:
         decision: RoutingDecision,
         max_tokens: int | None,
         temperature: float | None,
+        consent_granted: bool = False,
     ) -> ChatResponse:
         """Walk the heavy provider chain in the background.
 
-        Skips the bridge provider if it appears in the chain (it has already
-        produced the immediate reply). Emits the same audit events as the
-        sync path so a downstream observer cannot tell they came from the
-        background dispatch.
+        Uses the same eligible fallback chain as synchronous inference and
+        audits each actual attempt. A fallback can reuse the bridge provider
+        if the heavy provider fails; no tool effects are repeated.
         """
-        chain: tuple[ProviderChoice, ...] = (decision.primary, *decision.fallbacks)
-        last_error: Exception | None = None
-        for choice in chain:
-            if choice.provider_name == self._bridge_provider_name:
-                continue
-            await self._emit(
-                "attempt",
-                provider=choice.provider_name,
-                requires_redaction=choice.requires_redaction,
-            )
-            try:
-                response = await self._call_provider(choice, messages, max_tokens, temperature)
-            except LLMProviderError as e:
-                last_error = e
-                await self._emit(
-                    "failed",
-                    provider=choice.provider_name,
-                    error=str(e),
-                )
-                continue
-            await self._emit(
-                "succeeded",
-                provider=choice.provider_name,
-                model=response.model,
-                prompt_tokens=response.usage.prompt_tokens,
-                completion_tokens=response.usage.completion_tokens,
-            )
-            return response
-
-        await self._emit("exhausted", attempts=[c.provider_name for c in chain])
-        raise RouterError(
-            f"all heavy providers failed for {decision.classification.difficulty}"
-            f"/{decision.classification.sensitivity}: {last_error}"
-        ) from last_error
-
-    async def _call_provider(
-        self,
-        choice: ProviderChoice,
-        messages: list[ChatMessage],
-        max_tokens: int | None,
-        temperature: float | None,
-    ) -> ChatResponse:
-        """Call the provider, applying PII redaction when required.
-
-        Redaction is applied only when `choice.requires_redaction` is True
-        AND a `Redactor` was injected at construction time. The reverse map
-        is ephemeral — created per call and discarded after the response is
-        de-redacted so no placeholder state leaks between turns.
-        """
-        redacted_messages = messages
-        reverse_map: dict[str, str] = {}
-        if choice.requires_redaction and self._redactor is not None:
-            redacted_messages, reverse_map = self._redactor.redact_messages(messages)
-
-        provider = self._get_provider(choice.provider_name)
-        response = await provider.chat(
-            redacted_messages,
-            model=choice.model,
-            max_tokens=max_tokens,
-            temperature=temperature,
+        return await self.execution_provider(decision, consent_granted=consent_granted).chat(
+            messages, max_tokens=max_tokens, temperature=temperature
         )
-
-        if reverse_map and self._redactor is not None:
-            response = self._redactor.reverse_response(response, reverse_map)
-        return response
 
     async def _handle_outcome_audit(self, outcome: Any) -> None:
         """Subscriber wired by `route_with_bridge` so the audit sink sees the

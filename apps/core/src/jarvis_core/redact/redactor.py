@@ -20,9 +20,12 @@ monotonically increasing integer per kind per call. Example:
 
 from __future__ import annotations
 
+import json
+import re
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from jarvis_core.redact.detector import PiiSpan, detect
 
@@ -74,10 +77,8 @@ class Redactor:
         """Restore placeholders to their original values."""
         if not reverse_map:
             return text
-        result = text
-        for placeholder, original in reverse_map.items():
-            result = result.replace(placeholder, original)
-        return result
+        pattern = re.compile("|".join(re.escape(key) for key in reverse_map))
+        return pattern.sub(lambda match: reverse_map[match.group()], text)
 
     def redact_messages(
         self,
@@ -88,20 +89,45 @@ class Redactor:
         All messages share one reverse map so placeholders are stable across
         the full prompt (context turns + new user turn).
         """
-        from jarvis_core.llm.base import ChatMessage as ChatMsg
+        counters: dict[str, int] = defaultdict(int)
+        forward: dict[str, str] = {}
+        reverse: ReverseMap = {}
+        literals = " ".join(
+            msg.content
+            + (msg.reasoning_content or "")
+            + " ".join(tc.arguments for tc in msg.tool_calls or [])
+            for msg in messages
+        )
 
-        combined_reverse: ReverseMap = {}
-        redacted: list[ChatMessage] = []
+        def clean(text: str) -> str:
+            result = text
+            for span in sorted(detect(text, lang=self.lang), key=lambda s: s.start, reverse=True):
+                if span.text not in forward:
+                    counters[span.kind] += 1
+                    placeholder = f"[{span.kind}_{counters[span.kind]}]"
+                    # Avoid treating a literal placeholder in the input as a generated one.
+                    while placeholder in literals:
+                        counters[span.kind] += 1
+                        placeholder = f"[{span.kind}_{counters[span.kind]}]"
+                    forward[span.text] = placeholder
+                    reverse[placeholder] = span.text
+                result = result[: span.start] + forward[span.text] + result[span.end :]
+            return result
 
-        for msg in messages:
-            redacted_content, rev = self.redact(msg.content)
-            # Merge: later occurrences of the same placeholder should not
-            # overwrite an earlier one (they map to the same original anyway).
-            for ph, orig in rev.items():
-                combined_reverse.setdefault(ph, orig)
-            redacted.append(ChatMsg(role=msg.role, content=redacted_content))
-
-        return redacted, combined_reverse
+        redacted = [
+            replace(
+                msg,
+                content=clean(msg.content),
+                reasoning_content=clean(msg.reasoning_content) if msg.reasoning_content else None,
+                tool_calls=[
+                    replace(tc, arguments=_map_json(tc.arguments, clean)) for tc in msg.tool_calls
+                ]
+                if msg.tool_calls is not None
+                else None,
+            )
+            for msg in messages
+        ]
+        return redacted, reverse
 
     def reverse_response(
         self,
@@ -113,4 +139,35 @@ class Redactor:
             return response
         clean = self.reverse(response.content, reverse_map)
         # dataclass replace to keep all other fields intact.
-        return replace(response, content=clean)
+        return replace(
+            response,
+            content=clean,
+            reasoning=self.reverse(response.reasoning, reverse_map) if response.reasoning else None,
+            tool_calls=[
+                replace(
+                    tc,
+                    arguments=_map_json(
+                        tc.arguments, lambda value: self.reverse(value, reverse_map)
+                    ),
+                )
+                for tc in response.tool_calls
+            ],
+        )
+
+
+def _map_json(raw: str, transform: Callable[[str], str]) -> str:
+    """Transform argument values without corrupting JSON escaping or protocol keys."""
+
+    def walk(value: Any) -> Any:
+        if isinstance(value, str):
+            return transform(value)
+        if isinstance(value, list):
+            return [walk(item) for item in value]
+        if isinstance(value, dict):
+            return {key: walk(item) for key, item in value.items()}
+        return value
+
+    try:
+        return json.dumps(walk(json.loads(raw)), ensure_ascii=False)
+    except (ValueError, TypeError):
+        return transform(raw)

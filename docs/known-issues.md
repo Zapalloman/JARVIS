@@ -1,5 +1,18 @@
 # Known Issues & Pre-Phase Checklist
 
+> **2026-09-14 update:** the first [persistent-preference slice](memory-preferences.md)
+> and actual LLM execution boundary are implemented and tested. The host `hybrid`
+> bootstrap, TUI pilot-test isolation and missing `browser_fill` snapshot are repaired.
+> KI-18 remains **partially open**: episodic recall still uses the hash stub. Browser
+> intent, task completion, client capability parity and broader autonomy remain open.
+> The following audit notice is the pre-implementation baseline.
+>
+> **2026-09-05 audit:** see the [current findings](reviews/2026-09-05-audit.md) and
+> [recovery plan](reviews/2026-09-05-recovery-plan.md). KI-18 has a confirmed cause:
+> conversation recall still uses a hash stub, and preference APIs are not wired into chat.
+> Routing, client parity and browser contract defects also remain despite historical green
+> smoke reports below. This audit did not apply runtime fixes; do not mark these items closed.
+
 > Cosas a verificar/arreglar antes de avanzar a la siguiente fase. Se actualiza cada sesión.
 > Última actualización: 2026-07-03 (3ª sesión). **Validado live:** ✅ KI-31, ✅ KI-25 opt #1,
 > ✅ **KI-32 (Gmail + YouTube por voz, 2026-06-30)**, ✅ **KI-33 (audio suena)**,

@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from jarvis_core.tools.base import Tool, ToolContext, ToolError
 from jarvis_core.tools.builtins.browser.session import (
     fill_ref,
+    format_page_view,
     get_current_page,
     is_session_active,
 )
@@ -39,7 +40,8 @@ class BrowserFillTool(Tool[BrowserFillArgs, dict[str, Any]]):
     name = "browser_fill"
     description = (
         "Type text into an input on the current page by its browser_snapshot ref "
-        '(browser_fill(ref="e8", value="…")). Call browser_snapshot first.'
+        '(browser_fill(ref="e8", value="…")) and return a fresh page snapshot. '
+        "Use refs from the latest returned snapshot and continue with the new refs directly."
     )
     args_schema = BrowserFillArgs
     sensitivity = "safe"
@@ -56,8 +58,8 @@ class BrowserFillTool(Tool[BrowserFillArgs, dict[str, Any]]):
 
         try:
             page = await get_current_page()
-            await fill_ref(page, args.ref, args.value)
+            result = await fill_ref(page, args.ref, args.value)
         except Exception as exc:
             raise ToolError(f"Failed to fill element [{args.ref}]: {exc}") from exc
 
-        return {"filled": args.ref, "page": page}
+        return {"filled": args.ref, "page": page, **format_page_view(result)}

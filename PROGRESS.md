@@ -3,6 +3,56 @@
 ## Goal
 Asistente personal IA 24/7, multi-LLM, multi-dispositivo. Roadmap en `docs/roadmap.md`.
 
+## Current delivery — 2026-09-14
+
+The owner approved implementation after the audit and asked to continue. The first
+memory slice is now implemented: explicit encrypted preferences, automatic read on
+chat/streaming turns, correction, inspection, forgetting and session scope. Shared
+memory/classifier factories cover CLI, gateway, TUI and host. Actual LLM execution
+now enforces full-context policy/redaction/fallback, including tools and overrides.
+The host understands `hybrid`; TUI pilot tests are isolated from real ML startup.
+`browser_fill` now returns the fresh snapshot and participates in stale-view pruning.
+
+- [Usage, storage contract, validation and limits](docs/memory-preferences.md)
+- [Implementation handoff](docs/sessions/2026-09-14-preferences-and-execution.md)
+- [Recovery plan and remaining deliveries](docs/reviews/2026-09-05-recovery-plan.md)
+
+Validation includes all three Python test suites and a real local Ollama smoke with
+synthetic preferences in temporary encrypted storage. Existing type/lint debt is
+tracked separately. Semantic history reindexing, contextual browser execution and
+full distributed autonomy remain open. The running installed service was not restarted.
+
+The audit below records the **pre-implementation baseline**, not the current feature state.
+
+## Current review — 2026-09-05
+
+System-wide documentation/code audit completed against `36cddc5`. The owner reports slow
+BrowserOS actions, misunderstood requests, ineffective memory and excessive manual steering.
+**First functional priority chosen by the owner: remember preferences and automatically use
+known context.** The previous VPS-first order is now a historical plan, pending stabilization.
+
+- [Audit and verified findings](docs/reviews/2026-09-05-audit.md)
+- [Proposed recovery plan](docs/reviews/2026-09-05-recovery-plan.md)
+- [Regenerable project index](docs/project-index.md)
+- [Synthetic reproductions](docs/reviews/2026-09-05-probes.json)
+- [Session handoff](docs/sessions/2026-09-05-project-audit.md)
+
+Confirmed: conversation memory uses `StubEmbedder`; structured preferences are not wired;
+main orchestration bypasses redaction/fallback; strict-local action routing can choose cloud;
+host-client fails to resolve `hybrid`; `browser_fill` drops the promised fresh snapshot.
+No application behavior, live data, deployment or provider settings were changed by the audit.
+
+Validation: core 912 passed / 5 skipped; host 167 passed; full TUI timed out at 180 seconds,
+88 tests passed with the two pilot suites excluded. Ruff: core 14 findings, host/TUI clean.
+Mypy: core 49 errors, host 10, TUI 29. PWA build not run (dependencies absent).
+
+Next proposed implementation: shared runtime/policy prerequisites, then persistent preferences
+automatically retrieved across sessions. Semantic memory migration must be versioned and
+recoverable from encrypted SQL history. Details and acceptance criteria are in the recovery plan.
+
+The following operational notes preserve the previous August snapshot; use the audit and new
+handoff to distinguish historical smoke results from current verified behavior.
+
 ## Current phase / status
 **MacBook M4 Pro = hub principal de Jarvis** (decisión del dueño 2026-08-11;
 el PC Arch queda como nodo de repuesto). El Mac corre core (902 tests) +

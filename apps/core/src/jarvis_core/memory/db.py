@@ -1,8 +1,8 @@
 """Async SQLAlchemy engine + session factory + bootstrap.
 
-We use the async API (`sqlalchemy.ext.asyncio`) backed by `aiosqlite`. Migrations
-are deferred: `init_db` runs `Base.metadata.create_all` on first boot, which is
-fine while the schema is unstable. Alembic comes online once shape settles.
+We use the async API (`sqlalchemy.ext.asyncio`) backed by `aiosqlite`.
+`init_db` creates missing tables and applies the additive preference namespace
+index migration. Existing facts and encrypted turn contents are not rewritten.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from jarvis_core.memory.models import Base
+from jarvis_core.memory.models import PREFERENCE_INDEX, Base
 
 
 def _ensure_sqlite_dir(database_url: str) -> None:
@@ -46,6 +46,9 @@ async def init_db(engine: AsyncEngine) -> None:
     """Create all tables if they don't exist."""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        # create_all skips indexes on existing tables. Explicit, idempotent
+        # additive migration for databases created before persistent preferences.
+        await conn.run_sync(lambda sync: PREFERENCE_INDEX.create(sync, checkfirst=True))
 
 
 @asynccontextmanager

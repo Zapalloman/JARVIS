@@ -531,3 +531,20 @@ def test_prune_noop_with_single_snapshot() -> None:
     messages = [*_snapshot_round("s1", "[1] link ONLY")]
     _prune_stale_snapshots(messages)
     assert messages[1].content == "[1] link ONLY"
+
+
+def test_fill_invalidates_old_refs_and_is_pruned_after_the_next_action() -> None:
+    from jarvis_core.orchestrator import _STALE_SNAPSHOT_PLACEHOLDER, _prune_stale_snapshots
+
+    messages = [
+        *_tool_round("open", "browser_open", "old input [ref=e7]"),
+        *_tool_round("fill", "browser_fill", "new submit [ref=e91]"),
+    ]
+    _prune_stale_snapshots(messages)
+    assert messages[1].content == _STALE_SNAPSHOT_PLACEHOLDER
+    assert messages[3].content == "new submit [ref=e91]"
+    messages.extend(_tool_round("click", "browser_click", "submitted [ref=e102]"))
+    _prune_stale_snapshots(messages)
+    assert messages[3].content == _STALE_SNAPSHOT_PLACEHOLDER
+    assert messages[3].tool_call_id == "fill"
+    assert messages[5].content == "submitted [ref=e102]"

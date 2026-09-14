@@ -469,6 +469,19 @@ async def test_browser_fill_fills_by_ref() -> None:
     )
 
 
+async def test_browser_fill_returns_new_refs_without_an_extra_snapshot() -> None:
+    fresh = 'ok (fill)\n- button "Submit" [ref=e91]'
+    fake = _seed_session(overrides={"act": fresh})
+    sess_mod._current_page = 1
+    tool = BrowserFillTool()
+    result = await tool.execute(tool.args_schema(ref="e7", value="synthetic"), CTX)
+    assert result["snapshot"] == f"<untrusted>\n{fresh}\n</untrusted>"
+    assert result["chars"] == len(fresh)
+    names = [call.args[0] for call in fake.session.call_tool.await_args_list]
+    assert names.count("act") == 1
+    assert "snapshot" not in names
+
+
 async def test_browser_fill_raises_when_no_session() -> None:
     tool = BrowserFillTool()
     with pytest.raises(ToolError, match="No browser session"):

@@ -187,8 +187,9 @@ async def test_bridge_returns_immediate_and_dispatches_heavy() -> None:
     assert "bridge_immediate" in kinds
     assert "bridge_dispatched" in kinds
     # Heavy attempt + success
-    assert kinds.count("attempt") == 1
-    assert kinds.count("succeeded") == 1
+    # Both actual destinations are audited, including the bridge.
+    assert kinds.count("attempt") == 2
+    assert kinds.count("succeeded") == 2
     # Wait for the audit subscriber to record the terminal event
     await asyncio.sleep(0)
     kinds = [e.kind for e in events]
@@ -375,7 +376,7 @@ async def test_consent_required_blocks_bridge_call() -> None:
         },
         providers={
             "local": ProviderMeta(name="local", is_local=True),
-            "cloud": ProviderMeta(name="cloud", is_local=False),
+            "cloud": ProviderMeta(name="cloud", is_local=False, zero_retention=True),
         },
         classifier_provider="local",
     )

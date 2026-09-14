@@ -25,7 +25,7 @@ import contextlib
 import re
 from datetime import datetime
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from textual import on, work
 from textual.app import App, ComposeResult
@@ -35,6 +35,10 @@ from textual.widgets import Input, Static
 
 from jarvis_tui.voice import VoiceController, VoiceState, extract_sentences
 from jarvis_tui.widgets import ConversationPane, LogDrawer, NeuralCore, SystemPanel
+
+if TYPE_CHECKING:
+    from jarvis_core.llm.registry import ProviderRegistry
+    from jarvis_core.runtime import MemoryCloser
 
 # Lazy imports from jarvis_core so the TUI can import fast at startup.
 _orch_type: type[Any] | None = None
@@ -466,6 +470,8 @@ class JarvisApp(App[None]):
                 timezone = None
         self._timezone = timezone
         self._orch: Any | None = None
+        self._runtime_registry: ProviderRegistry | None = None
+        self._close_memory: MemoryCloser | None = None
         self._session_id: str | None = None
         self._last_reply: str = ""
         self._processing = False
@@ -533,15 +539,12 @@ class JarvisApp(App[None]):
             from jarvis_core.config import get_settings
             from jarvis_core.llm.registry import load_registry
             from jarvis_core.memory.crypto import MemoryCipher
-            from jarvis_core.memory.db import init_db, make_engine, make_sessionmaker
             from jarvis_core.memory.embedder import make_embedder
             from jarvis_core.memory.knowledge import KnowledgeStore
-            from jarvis_core.memory.manager import MemoryManager
-            from jarvis_core.memory.vector import LanceVectorStore, StubEmbedder
             from jarvis_core.orchestrator import Orchestrator, make_memory_audit_sink
-            from jarvis_core.router.classifier import Classifier
             from jarvis_core.router.loader import load_router_config
             from jarvis_core.router.router import Router
+            from jarvis_core.runtime import build_memory, make_classifier
 
             # Shell + realtime tools are delegated to opencode via cli_agent.
             # Browser tools are registered in-process and drive the owner's real
@@ -608,28 +611,11 @@ class JarvisApp(App[None]):
             registry = load_registry(prov_path, env=env)
             matrix = load_router_config(router_path)
 
-            settings.data_dir.mkdir(parents=True, exist_ok=True)
-            engine = make_engine(settings.resolved_database_url())
-            await init_db(engine)
-            sm = make_sessionmaker(engine)
+            self._runtime_registry = registry
+            memory, self._close_memory = await build_memory(settings, settings.master_key)
             cipher = MemoryCipher(settings.master_key)
-            vec = LanceVectorStore(settings.resolved_lancedb_path(), StubEmbedder(), cipher)
-            memory = MemoryManager(sm, vec, cipher)
             audit_sink = make_memory_audit_sink(memory)
-
-            if matrix.classifier_provider == "rule_based":
-                from jarvis_core.router.classifier import RuleBasedClassifier
-
-                classifier: Any = RuleBasedClassifier()
-            elif matrix.classifier_provider == "hybrid":
-                from jarvis_core.router.semantic_classifier import HybridClassifier
-
-                classifier = HybridClassifier()
-            else:
-                classifier = Classifier(
-                    registry.get(matrix.classifier_provider),
-                    model=matrix.classifier_model,
-                )
+            classifier = make_classifier(matrix, registry)
             router = Router(
                 get_provider=registry.get,
                 classifier=classifier,
@@ -1017,6 +1003,17 @@ class JarvisApp(App[None]):
             with contextlib.suppress(Exception):
                 await self._voice.shutdown()
             self._voice = None
+
+        if self._orch is not None:
+            await self._orch.aclose()
+        registry = getattr(self, "_runtime_registry", None)
+        close_memory = getattr(self, "_close_memory", None)
+        if registry is not None:
+            await registry.aclose()
+            self._runtime_registry = None
+        if close_memory is not None:
+            await close_memory
+            self._close_memory = None
 
     async def action_clear_context(self) -> None:
         self.query_one("#conversation", ConversationPane).clear()

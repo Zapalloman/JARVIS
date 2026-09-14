@@ -11,6 +11,20 @@
 
 ---
 
+## ST-27 — Persistent explicit preferences (local inference)
+
+**Passed 2026-09-14.** Run `apps/core/.venv/bin/python scripts/smoke_preferences.py`.
+The test permits configured local providers only and uses a temporary encrypted
+SQLite database. It saves a synthetic preference, reopens the runtime, inspects
+and automatically uses the preference in another session, corrects the same
+subject to one active version, then forgets it. It does not open user memory,
+change privacy configuration or perform browser/account actions.
+
+All stages passed with local Ollama. The initial correction failure was traced
+to the model copying the old value; stored values now come directly from the
+current owner statement, while the model selects the subject/ID only.
+See [the feature contract](memory-preferences.md) for scope and retention limits.
+
 ## Política de gate — LEER ANTES DE AVANZAR
 
 **Regla:** Una fase no se da por terminada hasta que sus smoke tests asociados pasen en el Hub PC. Si un test falla, se para el desarrollo y se arregla antes de continuar.

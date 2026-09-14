@@ -45,6 +45,11 @@ from jarvis_core.llm.base import (
     ToolCallRequest,
     Usage,
 )
+from jarvis_core.memory.conversation import (
+    PREFERENCE_GUIDANCE,
+    handle_memory_request,
+    memory_request,
+)
 from jarvis_core.memory.manager import MemoryManager
 from jarvis_core.persona import PersonaContext, assemble_system_prompt
 from jarvis_core.router.bridge import BridgeHandle
@@ -81,6 +86,7 @@ def _sanitize_response(resp: ChatResponse) -> ChatResponse:
     if cleaned == resp.content:
         return resp
     return dataclasses.replace(resp, content=cleaned)
+
 
 _log = logging.getLogger(__name__)
 
@@ -133,7 +139,9 @@ class StreamHandle:
         _usage_sink: list[Usage] | None = None,
         override: RoutingOverride | None = None,
         modality: ModalityDecision | None = None,
+        memory_operation: bool = False,
     ) -> None:
+        self.memory_operation = memory_operation
         self.session_id = session_id
         self.decision = decision
         self.override = override
@@ -235,10 +243,16 @@ class Orchestrator:
         # Fase D #1: prefetch runs in parallel with the (heavier) browser-intent
         # build so total prewarm time is the max, not the sum. Best-effort:
         # _prefetch_providers never raises, so a down gateway can't block this.
-        prefetch_task = asyncio.create_task(self._prefetch_providers())
+        tasks = [asyncio.create_task(self._prefetch_providers())]
         if self._browser_intent_build is not None:
-            await self._browser_intent_build
-        await prefetch_task
+            tasks.append(self._browser_intent_build)
+        await asyncio.gather(*tasks)
+
+    async def aclose(self) -> None:
+        """Stop owned background work; provider and DB ownership stays with the runtime."""
+        if self._browser_intent_build is not None:
+            self._browser_intent_build.cancel()
+            await asyncio.gather(self._browser_intent_build, return_exceptions=True)
 
     async def _prefetch_providers(self) -> None:
         """Warm the gateway connection for the most-used providers (Fase D #1).
@@ -406,16 +420,29 @@ class Orchestrator:
           6. Persist the assistant reply.
           7. Return immediate text + (optional) heavy handle.
 
-        The user turn is persisted *before* the LLM call so a crash mid-call
-        does not lose the user's input. The assistant turn is persisted
+        The user turn is persisted after initial policy/consent validation and
+        before the response LLM call, so a consent retry does not duplicate it.
+        The assistant turn is persisted
         after the immediate response is in hand.
         """
         override = extract_override(text)
 
         sid = await self.ensure_session(session_id)
+        request = memory_request(override.cleaned_text)
+        if request is not None:
+            response, decision = await handle_memory_request(
+                self._memory,
+                self._router,
+                override.cleaned_text,
+                sid,
+                request,
+                consent_granted=consent_granted,
+            )
+            await self._memory.add_turn(
+                session_id=sid, role="memory_assistant", content=response.content
+            )
+            return OrchestratorResponse(response.content, sid, decision, response)
         prior = await self._memory.get_context_slice(sid, max_turns=self._max_context_turns)
-        # Store original text in memory so history is accurate.
-        await self._memory.add_turn(session_id=sid, role="user", content=text)
 
         persona_ctx = PersonaContext(
             now_utc=datetime.now(UTC),
@@ -430,11 +457,40 @@ class Orchestrator:
         for turn, plain in prior:
             # Memory roles are already constrained to user/assistant by the
             # write path. Tool turns will arrive when LLM tool-calling lands.
-            messages.append(ChatMessage(role=turn.role, content=plain))  # type: ignore[arg-type]
+            messages.append(
+                ChatMessage(role=turn.role, content=plain, sensitivity="personal-sensitive")  # type: ignore[arg-type]
+            )
         # Send cleaned text to LLM (strips @prefix: directive if present).
+        preferences = await self._memory.preferences.context(sid)
+        messages.append(ChatMessage("system", PREFERENCE_GUIDANCE))
+        messages.append(
+            ChatMessage(
+                "user",
+                "Active saved preference data: " + (preferences or "[]"),
+                sensitivity="personal-sensitive" if preferences else "technical-public",
+            )
+        )
         messages.append(ChatMessage(role="user", content=override.cleaned_text))
 
         tool_schemas = [tool_to_openai_schema(t) for t in self._dispatcher.list_tools()]
+
+        # Consent/override checks precede persistence, so prompting and retrying
+        # cannot duplicate the user's turn. Execution rechecks every tool round.
+        initial_decision, _ = await self._router.classify_and_route(
+            messages, consent_granted=consent_granted
+        )
+        self._router.execution_provider(
+            initial_decision,
+            consent_granted=consent_granted,
+            tools=initial_decision.classification.needs_action_tool,
+            preferred=(
+                override.provider_override
+                if override.has_model
+                and self._router.get_provider_by_name(override.provider_override or "") is not None
+                else None
+            ),
+        ).validate(messages)
+        await self._memory.add_turn(session_id=sid, role="user", content=text)
 
         modality = None
         if use_bridge:
@@ -470,9 +526,9 @@ class Orchestrator:
                 override.cleaned_text, decision.classification
             )
         else:
-            decision, provider, model = await self._router.classify_and_get_provider(
-                messages, consent_granted=consent_granted
-            )
+            decision = initial_decision
+            provider = self._router.execution_provider(decision, consent_granted=consent_granted)
+            model = decision.primary.model
             # Apply model/provider override requested explicitly by the user.
             if override.has_model:
                 _log.debug(
@@ -483,7 +539,11 @@ class Orchestrator:
                 )
                 override_prov = self._router.get_provider_by_name(override.provider_override or "")
                 if override_prov is not None:
-                    provider = override_prov
+                    provider = self._router.execution_provider(
+                        decision,
+                        consent_granted=consent_granted,
+                        preferred=override.provider_override,
+                    )
                     model = override.model_override
                 else:
                     _log.warning(
@@ -508,7 +568,12 @@ class Orchestrator:
                 )
 
             # Realtime turn: delegate to opencode CLI agent for live data.
-            if tool_schemas and decision.classification.needs_realtime and not override.has_model:
+            if (
+                tool_schemas
+                and decision.classification.needs_realtime
+                and not override.has_model
+                and decision.classification.sensitivity == "technical-public"
+            ):
                 from jarvis_core.tools.cli_agent import run_opencode
                 from jarvis_core.tools.realtime_fast import try_fast_lookup
 
@@ -529,17 +594,19 @@ class Orchestrator:
                 )
             elif (
                 tool_schemas
-                and (decision.classification.needs_action_tool or _is_supervised_browser(modality))
+                and (
+                    decision.classification.needs_action_tool
+                    or decision.classification.needs_realtime
+                    or _is_supervised_browser(modality)
+                )
                 and not override.has_model
             ):
                 # Action turn: prefer tools_primary (Kimi K2.6) over primary (Scout).
                 tool_provider = provider
                 tool_model = model
-                if decision.tools_primary is not None:
-                    tp = self._router.get_provider_by_name(decision.tools_primary.provider_name)
-                    if tp is not None:
-                        tool_provider = tp
-                        tool_model = decision.tools_primary.model
+                tool_provider = self._router.execution_provider(
+                    decision, consent_granted=consent_granted, tools=True
+                )
                 immediate_response = await self._run_tool_loop(
                     messages=messages,
                     provider=tool_provider,
@@ -562,7 +629,6 @@ class Orchestrator:
                     temperature=temperature,
                 )
             immediate_response = _sanitize_response(immediate_response)
-            await self._router.emit_succeeded(immediate_response, decision)
             heavy = None
             extras = {}
 
@@ -616,6 +682,27 @@ class Orchestrator:
 
         _t_setup = _time.monotonic()
         sid = await self.ensure_session(session_id)
+        request = memory_request(override.cleaned_text)
+        if request is not None:
+            response, decision = await handle_memory_request(
+                self._memory,
+                self._router,
+                override.cleaned_text,
+                sid,
+                request,
+                consent_granted=consent_granted,
+            )
+
+            async def memory_chunks() -> AsyncGenerator[str, None]:
+                yield response.content
+
+            return StreamHandle(
+                session_id=sid,
+                decision=decision,
+                _chunks=memory_chunks(),
+                _usage_sink=[response.usage],
+                memory_operation=True,
+            )
         prior = await self._memory.get_context_slice(sid, max_turns=self._max_context_turns)
         _t_context = _time.monotonic()
 
@@ -634,7 +721,18 @@ class Orchestrator:
 
         messages: list[ChatMessage] = [ChatMessage(role="system", content=system_prompt)]
         for turn, plain in prior:
-            messages.append(ChatMessage(role=turn.role, content=plain))  # type: ignore[arg-type]
+            messages.append(
+                ChatMessage(role=turn.role, content=plain, sensitivity="personal-sensitive")  # type: ignore[arg-type]
+            )
+        preferences = await self._memory.preferences.context(sid)
+        messages.append(ChatMessage("system", PREFERENCE_GUIDANCE))
+        messages.append(
+            ChatMessage(
+                "user",
+                "Active saved preference data: " + (preferences or "[]"),
+                sensitivity="personal-sensitive" if preferences else "technical-public",
+            )
+        )
         messages.append(ChatMessage(role="user", content=override.cleaned_text))
 
         # Routing (and its consent gate) runs before persisting the user turn:
@@ -652,8 +750,19 @@ class Orchestrator:
             _t_context - _t_setup,
             _t_classify - _t_context,
         )
+        self._router.execution_provider(
+            decision,
+            consent_granted=consent_granted,
+            tools=decision.classification.needs_action_tool,
+            preferred=(
+                override.provider_override
+                if override.has_model
+                and self._router.get_provider_by_name(override.provider_override or "") is not None
+                else None
+            ),
+        ).validate(messages)
         await self._memory.add_turn(session_id=sid, role="user", content=text)
-        provider = self._router.get_provider_for_choice(choice)
+        provider = self._router.execution_provider(decision, consent_granted=consent_granted)
         stream_model = choice.model
 
         # Apply model/provider override in streaming path.
@@ -663,7 +772,11 @@ class Orchestrator:
             )
             override_prov = self._router.get_provider_by_name(override.provider_override or "")
             if override_prov is not None:
-                provider = override_prov
+                provider = self._router.execution_provider(
+                    decision,
+                    consent_granted=consent_granted,
+                    preferred=override.provider_override,
+                )
                 stream_model = override.model_override
             else:
                 _log.warning(
@@ -693,7 +806,12 @@ class Orchestrator:
                 messages=messages,
             )
 
-        if tool_schemas and needs_rt and not override.has_model:
+        if (
+            tool_schemas
+            and needs_rt
+            and not override.has_model
+            and decision.classification.sensitivity == "technical-public"
+        ):
             # Realtime turn: delegate to opencode CLI agent (battle-tested tools,
             # real-time data via bash/curl). Scout then reformats in Jarvis voice.
             _log.info("stream realtime turn: delegating to cli-agent (opencode)")
@@ -710,7 +828,7 @@ class Orchestrator:
             )
         elif (
             tool_schemas
-            and (needs_action or _is_supervised_browser(modality))
+            and (needs_action or needs_rt or _is_supervised_browser(modality))
             and not override.has_model
         ):
             # Action turn: use tools_primary (Kimi K2.6) when available — it emits
@@ -718,15 +836,9 @@ class Orchestrator:
             # phantom text tool calls. Fall back to primary if tools_primary is down.
             action_provider = provider
             action_model = stream_model
-            if decision.tools_primary is not None:
-                tp = self._router.get_provider_by_name(decision.tools_primary.provider_name)
-                if tp is not None:
-                    action_provider = tp
-                    action_model = decision.tools_primary.model
-                    _log.info(
-                        "stream action turn: using tools_primary %s for tool loop",
-                        decision.tools_primary.provider_name,
-                    )
+            action_provider = self._router.execution_provider(
+                decision, consent_granted=consent_granted, tools=True
+            )
             _log.info("stream action turn: tool-loop with %d tools", len(tool_schemas))
             chunks = self._tool_aware_stream(
                 messages=messages,
@@ -878,7 +990,7 @@ class Orchestrator:
         """
         await self._memory.add_turn(
             session_id=handle.session_id,
-            role="assistant",
+            role="memory_assistant" if handle.memory_operation else "assistant",
             content=handle.collected,
         )
 
@@ -918,17 +1030,17 @@ class Orchestrator:
             return reply.immediate, reply.decision, reply.handle, dict(reply.extras)
 
         # Tool turn: Scout gets messages WITHOUT tool schemas (no tool_calls from Scout).
-        bridge_prov = self._router.get_provider_by_name(self._router.bridge_provider_name)
-        if bridge_prov is None:
-            # Bridge provider not available — run tool loop synchronously.
-            tools_prov = self._router.get_provider_by_name(decision.tools_primary.provider_name)
-            if tools_prov is None:
-                tools_prov = self._router.get_provider_by_name(decision.primary.provider_name)
-            assert tools_prov is not None
+        tools_prov = self._router.execution_provider(
+            decision, consent_granted=consent_granted, tools=True
+        )
+        if (
+            decision.classification.sensitivity != "technical-public"
+            or self._router.get_provider_by_name(self._router.bridge_provider_name) is None
+        ):
             response = await self._run_tool_loop(
                 messages=messages,
                 provider=tools_prov,
-                model=decision.tools_primary.model,
+                model=None,
                 tool_schemas=tool_schemas,
                 session_id=session_id,
                 max_tokens=max_tokens,
@@ -936,7 +1048,9 @@ class Orchestrator:
                 tier=self._tier(decision),
             )
             return response, decision, None, {}
-
+        bridge_prov = self._router.execution_provider(
+            decision, consent_granted=consent_granted, preferred=self._router.bridge_provider_name
+        )
         immediate = _sanitize_response(
             await bridge_prov.chat(
                 messages,
@@ -952,11 +1066,6 @@ class Orchestrator:
         )
 
         # Kimi runs the tool loop in background.
-        tools_prov = self._router.get_provider_by_name(decision.tools_primary.provider_name)
-        if tools_prov is None:
-            # tools_primary unavailable — return Scout's response without a handle.
-            return immediate, decision, None, {"bridge_status": "tools_provider_unavailable"}
-
         heavy_coro = self._run_tool_loop(
             messages=messages,
             provider=tools_prov,
@@ -1060,12 +1169,25 @@ class Orchestrator:
 
             # Execute each tool and append its result.
             for tc in response.tool_calls:
-                result_content = await self._execute_tool_call(tc, tool_ctx)
+                from jarvis_core.router.execution import context_classification
+
+                sensitivity = context_classification(
+                    Classification("standard", "technical-public", "Tool boundary"), working
+                ).sensitivity
+                if sensitivity != "technical-public" and tc.name in {"coding_agent"}:
+                    result_content = "error: CLI delegation is unavailable for personal context"
+                else:
+                    result_content = await self._execute_tool_call(tc, tool_ctx)
                 working.append(
                     ChatMessage(
                         role="tool",
                         content=result_content,
                         tool_call_id=tc.id,
+                        sensitivity=(
+                            "technical-public"
+                            if tc.name in {"get_time", "web_search", "web_fetch"}
+                            else "personal-sensitive"
+                        ),
                     )
                 )
 
@@ -1470,13 +1592,13 @@ def _rebuild_messages_without_tools(
 
 
 # Tools whose result carries a fresh page snapshot: the explicit snapshot tool
-# plus browser_open/browser_click, which now return the snapshot navigate/act
+# plus browser_open/browser_click/browser_fill, which return the snapshot navigate/act
 # auto-include (KI-25 latency fix — saves a separate snapshot round-trip). All of
 # them go stale the instant the page changes, so only the most recent is useful.
-_SNAPSHOT_TOOLS = frozenset({"browser_snapshot", "browser_open", "browser_click"})
+_SNAPSHOT_TOOLS = frozenset({"browser_snapshot", "browser_open", "browser_click", "browser_fill"})
 _STALE_SNAPSHOT_PLACEHOLDER = (
     "[older snapshot omitted to save tokens — element refs from a previous page "
-    "state are stale; call browser_snapshot again for fresh refs]"
+    "state are stale; use the latest successful snapshot, or refresh if none is available]"
 )
 
 
@@ -1487,7 +1609,7 @@ def _prune_stale_snapshots(messages: list[ChatMessage]) -> None:
     large (capped at ~16k chars) and its element refs go stale the instant the
     page changes (click/navigate), so re-sending old snapshots just burns input
     tokens and prefill latency without helping the model — it must re-snapshot
-    to act on the new page anyway. browser_open/browser_click now embed a fresh
+    to act on the new page anyway. browser_open/browser_click/browser_fill embed a fresh
     snapshot too, so they are pruned alongside browser_snapshot. Keep only the
     latest intact and replace the earlier ones with a short placeholder. Mutates
     `messages` in place (replacing entries, since ChatMessage is frozen).
@@ -1508,8 +1630,4 @@ def _prune_stale_snapshots(messages: list[ChatMessage]) -> None:
         msg = messages[i]
         if msg.content == _STALE_SNAPSHOT_PLACEHOLDER:
             continue
-        messages[i] = ChatMessage(
-            role="tool",
-            content=_STALE_SNAPSHOT_PLACEHOLDER,
-            tool_call_id=msg.tool_call_id,
-        )
+        messages[i] = dataclasses.replace(msg, content=_STALE_SNAPSHOT_PLACEHOLDER)
