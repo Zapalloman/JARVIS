@@ -548,3 +548,86 @@ def test_fill_invalidates_old_refs_and_is_pruned_after_the_next_action() -> None
     assert messages[3].content == _STALE_SNAPSHOT_PLACEHOLDER
     assert messages[3].tool_call_id == "fill"
     assert messages[5].content == "submitted [ref=e102]"
+
+
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize("text", ["No abras mi correo", "ábrelo"])
+async def test_browser_negation_and_missing_reference_skip_model(
+    memory: MemoryManager, stream: bool, text: str
+) -> None:
+    provider = _ScriptedProvider("local", responses=[])
+    orch = _make_orch(provider, memory, tools=[_EchoTool()])
+    if stream:
+        handle = await orch.begin_stream(text)
+        content = "".join([chunk async for chunk in handle])
+    else:
+        content = (await orch.process_text(text)).immediate
+    assert content
+    assert "De acuerdo" in content or "Qué elemento" in content
+    assert provider.calls == []
+
+
+async def test_browser_round_exhaustion_cannot_claim_partial_success(memory: MemoryManager) -> None:
+    from jarvis_core.tools.builtins.browser.actor import BrowserActor
+
+    provider = _ScriptedProvider("local", responses=[_tool_call_response("echo", {"message": "x"})])
+    orch = _make_orch(provider, memory, tools=[_EchoTool()], max_tool_rounds=1)
+    actor = BrowserActor()
+    actor.begin("Abre mi correo")
+    actor.navigation_verified = True  # first step succeeded, but the model is still acting
+    response = await orch._run_tool_loop_inner(
+        messages=[ChatMessage("user", "Abre mi correo")],
+        provider=provider,
+        model=None,
+        tool_schemas=[tool_to_openai_schema(_EchoTool())],
+        session_id="browser-budget",
+        max_tokens=None,
+        temperature=None,
+        browser_actor=actor,
+    )
+    assert len(provider.calls) == 1
+    assert actor.status == "blocked"
+    assert actor.finish(response.content).startswith("No pude verificar")
+
+
+async def test_browser_model_cannot_claim_success_without_actions(memory: MemoryManager) -> None:
+    provider = _ScriptedProvider("local", responses=[_plain_response("Ya abrí tu correo")])
+    orch = _make_orch(provider, memory)
+    response = await orch._run_tool_loop(
+        messages=[ChatMessage("user", "Abre mi correo")],
+        provider=provider,
+        model=None,
+        tool_schemas=[],
+        session_id="browser-no-evidence",
+        max_tokens=None,
+        temperature=None,
+    )
+    assert response.content.startswith("No pude verificar")
+
+
+async def test_browser_cancellation_releases_task_lock(
+    memory: MemoryManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    from jarvis_core.tools.builtins.browser.actor import get_actor
+
+    provider = _ScriptedProvider("local", responses=[])
+    orch = _make_orch(provider, memory)
+    monkeypatch.setattr(
+        orch, "_run_tool_loop_inner", AsyncMock(side_effect=asyncio.CancelledError())
+    )
+    with pytest.raises(asyncio.CancelledError):
+        await orch._run_tool_loop(
+            messages=[ChatMessage("user", "Abre mi correo")],
+            provider=provider,
+            model=None,
+            tool_schemas=[],
+            session_id="browser-cancel",
+            max_tokens=None,
+            temperature=None,
+        )
+    actor = get_actor("browser-cancel")
+    assert actor.status == "cancelled"
+    assert not actor.lock.locked()

@@ -133,6 +133,7 @@ def select_modality(
     extra_browser_cues: Iterable[str] = (),
     semantic_browser_intent: bool = False,
     active_supervised_session: bool = False,
+    browser_intent: bool | None = None,
 ) -> ModalityDecision | None:
     """Pick the execution modality for an actionable turn, or ``None`` for pure chat.
 
@@ -165,6 +166,10 @@ def select_modality(
     folded = _fold(text)
     cues = _DEFAULT_BROWSER_CUES + tuple(_fold(c) for c in extra_browser_cues)
     explicit_browser = any(cue in folded for cue in cues)
+    if browser_intent is not None:
+        explicit_browser = browser_intent
+        semantic_browser_intent = False
+        active_supervised_session = False
 
     if explicit_browser:
         return _resolve_supervised(

@@ -36,6 +36,7 @@ from jarvis_core.tools.base import (
     ToolConsentDeniedError,
     ToolContext,
     ToolDuplicateError,
+    ToolError,
     ToolNotFoundError,
     ToolValidationError,
 )
@@ -101,7 +102,21 @@ class ToolDispatcher:
 
         started = time.perf_counter()
         try:
-            result = await tool.execute(validated, ctx)
+            if name.startswith("browser_"):
+                if not ctx.session_id:
+                    raise ToolError("Browser tools require a conversation session_id")
+                if consent_granted is False and name in {"browser_click", "browser_fill"}:
+                    raise ToolConsentDeniedError("Browser effect explicitly denied")
+                from jarvis_core.tools.builtins.browser.actor import get_actor
+
+                result = await get_actor(ctx.session_id).dispatch(
+                    tool,
+                    validated,
+                    ctx,
+                    self._confirmation_provider,
+                )
+            else:
+                result = await tool.execute(validated, ctx)
         except Exception:
             duration_ms = int((time.perf_counter() - started) * 1000)
             await self._record(
@@ -190,6 +205,14 @@ class ToolDispatcher:
             result_json = json.dumps(result, default=str) if result is not None else None
         except Exception:
             result_json = json.dumps({"_unserializable": str(type(result).__name__)})
+        if tool.name.startswith("browser_"):
+            import hashlib
+
+            args_json = json.dumps({"sha256": hashlib.sha256(args_json.encode()).hexdigest()})
+            if result_json is not None:
+                result_json = json.dumps(
+                    {"sha256": hashlib.sha256(result_json.encode()).hexdigest()}
+                )
         # Audit must not break tool execution — swallow recorder errors.
         with contextlib.suppress(Exception):
             await recorder(

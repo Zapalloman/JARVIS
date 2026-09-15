@@ -1298,7 +1298,8 @@ class TestPinnedReplyLanguage:
 
 @pytest.mark.parametrize("stream", [False, True])
 async def test_historical_context_automatic_private_and_preserved_in_chat_prompt(
-    memory: MemoryManager, stream: bool,
+    memory: MemoryManager,
+    stream: bool,
 ) -> None:
     from unittest.mock import AsyncMock
 
@@ -1306,8 +1307,9 @@ async def test_historical_context_automatic_private_and_preserved_in_chat_prompt
     memory.history_context = AsyncMock(return_value=excerpt)  # type: ignore[method-assign]
     local = _FakeProvider("local")
     router = _make_router({"local": local}, _matrix())
-    orch = Orchestrator(memory=memory, router=router, dispatcher=ToolDispatcher(),
-                        prefetch_providers=False)
+    orch = Orchestrator(
+        memory=memory, router=router, dispatcher=ToolDispatcher(), prefetch_providers=False
+    )
     if stream:
         handle = await orch.begin_stream("What database did we choose?")
         async for _ in handle:
@@ -1322,3 +1324,52 @@ async def test_historical_context_automatic_private_and_preserved_in_chat_prompt
     assert seen[-1].content == "What database did we choose?"
     memory.history_context.assert_awaited_once()
     await orch.aclose()
+
+
+@pytest.mark.parametrize("stream", [False, True])
+async def test_browser_override_retains_tools_and_requested_provider(
+    memory: MemoryManager, monkeypatch: pytest.MonkeyPatch, stream: bool
+) -> None:
+    from unittest.mock import AsyncMock, Mock
+
+    from jarvis_core.router.override import MODEL_ALIASES
+
+    local = _FakeProvider("local")
+    router = _make_router({"local": local}, _matrix_supervised())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+    monkeypatch.setitem(MODEL_ALIASES, "fixture", ("local", "fixture-model"))
+    execute = Mock(wraps=router.execution_provider)
+    monkeypatch.setattr(router, "execution_provider", execute)
+    loop = AsyncMock(
+        return_value=ChatResponse(content="Observed", provider="local", model="fixture-model")
+    )
+    monkeypatch.setattr(orch, "_run_tool_loop", loop)
+    monkeypatch.setattr(orch, "_prepare_supervised_session", AsyncMock())
+    if stream:
+        handle = await orch.begin_stream("@fixture: Abre YouTube y busca música")
+        assert "Observed" in "".join([chunk async for chunk in handle])
+    else:
+        result = await orch.process_text("@fixture: Abre YouTube y busca música")
+        assert result.immediate == "Observed"
+    loop.assert_awaited_once()
+    assert loop.await_args is not None
+    assert loop.await_args.kwargs["model"] == "fixture-model"
+    assert not any(call.kwargs.get("tools") for call in execute.call_args_list)
+    assert any(call.kwargs.get("preferred") == "local" for call in execute.call_args_list)
+
+
+async def test_browser_bridge_request_uses_verified_tool_loop(
+    memory: MemoryManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import AsyncMock
+
+    local = _FakeProvider("local")
+    router = _make_router({"local": local}, _matrix_supervised())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+    loop = AsyncMock(return_value=ChatResponse(content="Observed", provider="local", model="test"))
+    monkeypatch.setattr(orch, "_run_tool_loop", loop)
+    monkeypatch.setattr(orch, "_prepare_supervised_session", AsyncMock())
+    result = await orch.process_text("Abre mi correo", use_bridge=True)
+    assert result.heavy_handle is None
+    assert result.immediate == "Observed"
+    loop.assert_awaited_once()

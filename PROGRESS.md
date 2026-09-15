@@ -3,7 +3,18 @@
 ## Goal
 Asistente personal IA 24/7, multi-LLM, multi-dispositivo. Roadmap en `docs/roadmap.md`.
 
-## Current delivery — semantic history, 2026-09-14
+## Current delivery — browser task contract, 2026-09-15
+
+Delivery 2's first slice implements contextual ES/EN intent, selected references,
+conversation-owned tabs, fresh revision checks, effect confirmations and bounded
+execution with observed completion checks. The real BrowserOS localhost workflow
+passes; Gmail/YouTube with a real model and voice still need representative evaluation.
+Running Jarvis processes need a reload. Durable task state remains subsequent work.
+
+- [Browser behavior, evidence and limits](docs/browser-tasks.md)
+- [Session handoff](docs/sessions/2026-09-15-browser-task-contract.md)
+
+## Previous delivery — semantic history, 2026-09-14
 
 Delivery 1B/1C now retrieves relevant ES/EN conversation excerpts automatically in
 chat and streaming. A pinned local semantic model replaces hash recall at runtime;
@@ -14,8 +25,8 @@ has 103 eligible turns indexed; running Jarvis processes still need a restart.
 - [Behavior, migration, evaluation and limits](docs/memory-history.md)
 - [Session handoff](docs/sessions/2026-09-14-semantic-history.md)
 
-Next: contextual BrowserOS execution and measured task completion. Persistent task
-state, unified clients and continuous operation remain subsequent deliveries.
+The browser contract now follows this slice; measured real-account task completion,
+persistent task state, unified clients and continuous operation remain pending.
 
 ## Previous delivery — preferences, 2026-09-14
 

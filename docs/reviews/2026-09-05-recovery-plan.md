@@ -5,7 +5,7 @@ Date: 2026-09-05. Proposed implementation plan based on the
 known context without having to repeat it. Architecture changes below are proposals;
 the audit did not implement or deploy them.
 
-## Implementation status — 2026-09-14
+## Implementation status — 2026-09-15
 
 The owner approved proceeding after this proposal. The first slice is implemented:
 shared memory/classifier construction, the actual LLM execution policy boundary,
@@ -14,8 +14,14 @@ The smallest browser repair also landed: `browser_fill` now returns its fresh sn
 See [the implementation contract](../memory-preferences.md) and
 [handoff](../sessions/2026-09-14-preferences-and-execution.md) for verification and limits.
 Delivery 0 is only partially complete: dispatcher parity, all subprocess boundaries
-and full runtime ownership still need work. Episodic retrieval/1C, contextual browser
-actions, durable tasks and distributed deployment remain separate open deliveries.
+and full runtime ownership still need work. [Episodic retrieval/1C](../memory-history.md)
+is now implemented with real local-model and migration validation. The first
+[browser contract slice](../browser-tasks.md) also ships: contextual references,
+conversation-owned tabs/revisions, scoped confirmations, bounded execution and narrow
+observed postconditions. The real BrowserOS localhost fixture passes. Full compound
+intent, ordered references, exact business-effect verification and the representative
+voice/speed evaluation remain open within delivery 2. Durable tasks and distributed
+deployment remain subsequent deliveries.
 
 ## Intended product behavior
 
@@ -227,7 +233,7 @@ readiness diagnostics and watchdog behavior before unattended VPS operation.
 A VPS fixes availability. It does not fix interpretation, retrieval or browser correctness.
 Move the brain only after those local behaviors can be reproduced through one service.
 
-## First implementation slice to take next
+## Original first implementation slice (now delivered)
 
 Prepare a reviewable change for the shared memory/runtime boundary and the explicit
 preference write/read flow, including a restart test. Address the policy bypass before

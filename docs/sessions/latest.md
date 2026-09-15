@@ -1,1 +1,1 @@
-2026-09-14-semantic-history.md
+2026-09-15-browser-task-contract.md

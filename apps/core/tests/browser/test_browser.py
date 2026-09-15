@@ -569,16 +569,12 @@ async def test_all_browser_tools_register_in_dispatcher() -> None:
     }
 
 
-async def test_browser_open_runs_without_consent() -> None:
-    """browser_open is safe — dispatcher runs it without needing consent."""
-    fake = _make_fake_session()
-    from jarvis_core.tools.dispatcher import always_deny
-
-    d = ToolDispatcher(confirmation_provider=always_deny)
+async def test_browser_dispatch_requires_owned_context() -> None:
+    d = ToolDispatcher()
     d.register(BrowserOpenTool())
-    with patch.object(sess_mod, "_connect", new=AsyncMock(return_value=fake)):
-        result = await d.dispatch("browser_open", {"url": "https://example.com"}, CTX)
-    assert result["page"] == 1
+    with pytest.raises(ToolError, match="session_id"):
+        await d.dispatch("browser_open", {"url": "https://example.com"}, CTX)
+    assert sess_mod._session is None
 
 
 # ── Auto-launch (KI: zero-setup BrowserOS) ───────────────────────────────
@@ -901,3 +897,16 @@ async def test_browser_extract_old_dialect_uses_get_page_content() -> None:
     called = {c.args[0] for c in fake.session.call_tool.await_args_list}
     assert "get_page_content" in called
     assert "Body text." in out["content"]
+
+
+async def test_dead_transport_does_not_replay_action() -> None:
+    import anyio
+
+    dead = _seed_session()
+    dead.session.call_tool = AsyncMock(side_effect=anyio.ClosedResourceError())
+    with patch.object(sess_mod, "_connect", new=AsyncMock()) as connect:
+        with pytest.raises(RuntimeError, match="outcome unknown"):
+            await sess_mod.call_tool("act", {"page": 1, "kind": "click", "ref": "e1"})
+        connect.assert_not_awaited()
+    dead.session.call_tool.assert_awaited_once()
+    assert sess_mod._session is None

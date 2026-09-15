@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -56,7 +57,7 @@ class BrowserExtractTool(Tool[BrowserExtractArgs, dict[str, Any]]):
             raise ToolError(f"Failed to read page content: {exc}") from exc
 
         truncated = len(text) > _MAX_CHARS
-        excerpt = text[:_MAX_CHARS]
+        excerpt = html.escape(text[:_MAX_CHARS], quote=False)
         return {
             "page": page,
             "content": f"<untrusted>\n{excerpt}\n</untrusted>",

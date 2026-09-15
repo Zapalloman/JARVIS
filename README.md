@@ -10,8 +10,10 @@ LET TECH BE ACCESSIBLE FOR EVERYONE
 > now support explicit save, automatic reuse, correction and forgetting, with a
 > shared execution policy. Run `make test-all` for the Python apps. Restart Jarvis
 > to load the code changes. [Semantic conversation history](docs/memory-history.md)
-> now adds local ES/EN retrieval, validated backup and resumable indexing. Dependable
-> browser tasks remain in the [recovery plan](docs/reviews/2026-09-05-recovery-plan.md).
+> now adds local ES/EN retrieval, validated backup and resumable indexing.
+> **2026-09-15:** [conversation-owned browser tasks](docs/browser-tasks.md) add selected
+> references, isolated tabs, scoped confirmations and bounded verified execution.
+> Real-account/voice evaluation and durable autonomy remain in the recovery plan.
 >
 > **2026-09-05 code audit:** the current implementation has confirmed gaps in conversational
 > memory, client parity, routing policy and browser task execution. Start with the

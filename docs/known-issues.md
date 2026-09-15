@@ -5,7 +5,10 @@
 > bootstrap, TUI pilot-test isolation and missing `browser_fill` snapshot are repaired.
 > KI-18's hash-index and missing automatic-read causes are repaired by
 > [semantic history](memory-history.md). Broader relevance/voice UX validation remains.
-> Browser intent, task completion, client parity and broader autonomy remain open.
+> **2026-09-15:** the first [browser task contract](browser-tasks.md) now grounds
+> references in observations, owns tabs by conversation and bounds execution/effects.
+> The real localhost BrowserOS smoke passes. Full semantic postconditions, real-account
+> voice/speed evaluation, client parity and broader autonomy remain open.
 > The following audit notice is the pre-implementation baseline.
 >
 > **2026-09-05 audit:** see the [current findings](reviews/2026-09-05-audit.md) and

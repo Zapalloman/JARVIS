@@ -11,6 +11,21 @@
 
 ---
 
+## ST-29 — Conversation-owned BrowserOS contract (localhost)
+
+**Passed 2026-09-15.** Run `apps/core/.venv/bin/python scripts/smoke_browser.py`.
+Uses real BrowserOS/MCP and synthetic local pages, with no model or owner accounts.
+
+- Own tab + observed URL; inspect → select → “ábrelo” → full body extraction.
+- Separate conversation opens a different tab.
+- Dropping/reconnecting MCP preserves the actor's tab and selected context.
+- Cleanup closes only the fixture tabs after checking their current URL.
+- Final warm sample: open 0.321 s; selected link 0.058 s (adapter-only timing).
+
+See [contract and limitations](browser-tasks.md). This is not a Gmail/YouTube speed
+benchmark or a voice smoke. **ST-25/ST-26 require a fresh run on this implementation**
+before marking delivery 2 complete; their historical green results below are preserved.
+
 ## ST-28 — Semantic history and resumable migration (local)
 
 **Passed 2026-09-14.** Run

@@ -40,8 +40,9 @@ class BrowserSnapshotTool(Tool[BrowserSnapshotArgs, dict[str, Any]]):
     description = (
         "Take an accessibility-tree snapshot of the current page. Each actionable "
         "element carries a stable ref like [ref=e12]; pass that ref to "
-        "browser_click/browser_fill. Re-snapshot after any click or navigation — "
-        "refs are invalidated. Requires an open tab (call browser_open first)."
+        "browser_click/browser_fill. Open/click/fill already return a fresh revision; "
+        "Refresh only when no current snapshot is available or refs are rejected. "
+        "Requires an open tab (call browser_open first)."
     )
     args_schema = BrowserSnapshotArgs
     sensitivity = "safe"

@@ -566,6 +566,7 @@ class JarvisApp(App[None]):
                 BrowserExtractTool,
                 BrowserFillTool,
                 BrowserOpenTool,
+                BrowserSelectTool,
                 BrowserSnapshotTool,
             )
             from jarvis_core.tools.dispatcher import ToolDispatcher
@@ -659,6 +660,7 @@ class JarvisApp(App[None]):
             # Browser tools (Phase 3g.2) — supervised Playwright session.
             dispatcher.register(BrowserOpenTool())
             dispatcher.register(BrowserSnapshotTool())
+            dispatcher.register(BrowserSelectTool())
             dispatcher.register(BrowserClickTool())
             dispatcher.register(BrowserFillTool())
             dispatcher.register(BrowserExtractTool())

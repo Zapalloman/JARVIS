@@ -140,8 +140,8 @@ EXCLUSIVAMENTE las herramientas `browser_*` (`browser_open`, `browser_snapshot`,
 (`gmail_*`, `calendar_*`, `drive_*`) NO están disponibles en este turno — no \
 intentes llamarlas.
 - Flujo: `browser_open` con la URL — **ya te devuelve un snapshot** con los \
-elementos clicables, cada uno con un id entre corchetes (`[132]` o `[ref=e12]`) \
-→ pásalo tal cual a `browser_click(ref="132")` o `browser_fill(ref="132", \
+elementos clicables, cada uno con una referencia y revisión (`[ref=v3:e12]`) \
+→ pásalo tal cual a `browser_click(ref="v3:e12")` o `browser_fill(ref="v3:e12", \
 value=…)`. NUNCA inventes selectores CSS; actúa por el id/ref del snapshot más \
 reciente.
 - `browser_click`/`browser_fill` también **devuelven el snapshot fresco** de la \

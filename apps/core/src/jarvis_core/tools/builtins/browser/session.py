@@ -33,7 +33,8 @@ import re
 import shutil
 import subprocess
 from contextlib import AsyncExitStack, suppress
-from dataclasses import dataclass
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -105,6 +106,23 @@ _session: _McpBrowser | None = None
 _lock: asyncio.Lock = asyncio.Lock()
 _current_page: int | None = None
 
+
+@dataclass
+class PageScope:
+    page: int | None = None
+    known_pages: dict[int, str] = field(default_factory=dict)
+    observation_urls: dict[int, str] | None = None
+    expected_popup_url: str = ""
+
+
+page_scope: ContextVar[PageScope | None] = ContextVar("browser_page_scope", default=None)
+
+
+def has_current_page() -> bool:
+    scope = page_scope.get()
+    return scope.page is not None if scope is not None else _current_page is not None
+
+
 # BrowserOS's MCP tool surface flip-flops between releases — observed THREE times
 # (2026-06-08, 06-27, 06-28). Two known dialects:
 #   "new": tabs / navigate / snapshot / act / read, element refs are strings "eN".
@@ -114,6 +132,7 @@ _current_page: int | None = None
 # from the advertised tool list at connect time and map our operations onto it.
 # Default to "old" (the dialect live on 2026-06-28) when detection hasn't run.
 _dialect: str | None = None
+_available_tools: set[str] = set()
 
 
 def _detect_dialect(tool_names: set[str]) -> str:
@@ -407,9 +426,10 @@ async def _connect() -> _McpBrowser:
             await session.initialize()
             # Detect which tool dialect this BrowserOS build speaks (it changes
             # between releases) so our operations target the right tool names.
-            global _dialect
+            global _dialect, _available_tools
             listed = await session.list_tools()
-            _dialect = _detect_dialect({t.name for t in listed.tools})
+            _available_tools = {t.name for t in listed.tools}
+            _dialect = _detect_dialect(_available_tools)
     except (Exception, asyncio.CancelledError):
         with suppress(Exception):
             await stack.aclose()
@@ -497,7 +517,9 @@ def format_page_view(text: str) -> dict[str, Any]:
     explicit snapshot all hand back the page the same way.
     """
     truncated = len(text) > _SNAPSHOT_MAX_CHARS
-    excerpt = text[:_SNAPSHOT_MAX_CHARS]
+    import html
+
+    excerpt = html.escape(text[:_SNAPSHOT_MAX_CHARS], quote=False)
     return {
         "snapshot": f"<untrusted>\n{excerpt}\n</untrusted>",
         "chars": len(excerpt),
@@ -519,32 +541,44 @@ def _flatten(result: Any) -> str:
 
 
 async def _call_raw(name: str, arguments: dict[str, Any]) -> Any:
-    """Call an MCP tool and return the raw result, reviving a dead session once.
-
-    BrowserOS can die under the cached session — a crash, or the owner simply
-    closes the window. Every later call then fails with a closed-transport
-    error and the whole browser layer stays wedged until the gateway restarts
-    (KI-45). On such an error we drop the cached session and retry once:
-    get_session() reconnects, auto-relaunching BrowserOS if needed. Safe to
-    retry — a dead transport means the call never reached a live browser.
-    """
+    """Reconnect reads once; never replay actions with an unknown outcome."""
+    read_only = name in {
+        "snapshot",
+        "take_snapshot",
+        "read",
+        "get_page_content",
+        "list_pages",
+        "screenshot",
+        "take_screenshot",
+    } or (name == "tabs" and arguments.get("action") == "list")
     sess = await get_session()
     try:
         return await asyncio.wait_for(
             sess.session.call_tool(name, arguments), _CALL_TIMEOUT_SECONDS
         )
     except TimeoutError as exc:
+        if not read_only:
+            raise RuntimeError(
+                "Browser action outcome unknown after timeout; refresh and verify before retrying"
+            ) from exc
         raise RuntimeError(
             f"browser tool {name!r} timed out after {_CALL_TIMEOUT_SECONDS:.0f}s "
             "(BrowserOS did not respond)"
         ) from exc
     except _dead_transport_errors() as exc:
         _log.warning(
-            "[browser] MCP transport dead (%s); reconnecting to retry %r",
+            "[browser] MCP transport dead (%s); dropping connection for %r",
             type(exc).__name__,
             name,
         )
         await _drop_session(sess)
+        # A lost response does not prove the action was never applied. Replaying
+        # a click/send/fill can duplicate an external effect. Only reads retry.
+        if not read_only:
+            raise RuntimeError(
+                "Browser action outcome unknown after connection loss; "
+                "refresh and verify before retrying"
+            ) from exc
         sess = await get_session()
         try:
             return await asyncio.wait_for(
@@ -557,7 +591,7 @@ async def _call_raw(name: str, arguments: dict[str, Any]) -> Any:
             ) from retry_exc
         except _dead_transport_errors() as retry_exc:
             raise RuntimeError(
-                "browser connection lost: BrowserOS died and the reconnected " "session failed too"
+                "browser connection lost: BrowserOS died and the reconnected session failed too"
             ) from retry_exc
 
 
@@ -587,7 +621,9 @@ def _ref_to_int(ref: str) -> int:
     The snapshot the model sees shows `[132]` (old) or `[ref=e132]` (new); either
     way we extract the digits so browser_click(ref="132"|"e132") both work.
     """
-    digits = re.sub(r"\D", "", ref)
+    digits = ref.removeprefix("e")
+    if not digits.isdigit():
+        raise ValueError("invalid element ref")
     if not digits:
         raise ValueError(f"no numeric element id in ref {ref!r}")
     return int(digits)
@@ -661,7 +697,12 @@ async def click_ref(page: int, ref: str) -> str:
     """
     dialect = await _ensure_dialect()
     try:
-        before = {pid for pid, _ in await _list_pages_pairs()}
+        scope = page_scope.get()
+        before = (
+            set(scope.known_pages)
+            if scope is not None and scope.known_pages
+            else {pid for pid, _ in await _list_pages_pairs()}
+        )
     except Exception:
         before = set()
     if dialect == "new":
@@ -671,13 +712,25 @@ async def click_ref(page: int, ref: str) -> str:
         result = await snapshot_page(page)
 
     try:
-        after = {pid for pid, _ in await _list_pages_pairs()}
+        after_pairs = await _list_pages_pairs()
+        after = {pid for pid, _ in after_pairs}
+        scope = page_scope.get()
+        if scope is not None:
+            scope.observation_urls = dict(after_pairs)
     except Exception:
         return result
     # Guard on a non-empty `before`: if the pre-listing failed, "after - before"
     # would be every page and we'd falsely adopt an existing tab.
     newcomers = after - before if before else set()
-    if newcomers:
+    scope = page_scope.get()
+    if scope is not None:
+        newcomers = {
+            pid
+            for pid in newcomers
+            if scope.expected_popup_url
+            and dict(after_pairs)[pid].rstrip("/") == scope.expected_popup_url.rstrip("/")
+        }
+    if len(newcomers) == 1 or (newcomers and scope is None):
         new_page = max(newcomers)
         _log.info("[browser] click opened new tab %d — adopting as current page", new_page)
         set_current_page(new_page)
@@ -750,6 +803,9 @@ async def find_page_for_url(url: str) -> int | None:
     Returns None on no match or any listing failure — callers then fall back to
     opening a new tab.
     """
+    scope = page_scope.get()
+    if scope is not None:
+        return scope.page  # never adopt another conversation's or the owner's tab
     target = _host(url)
     if not target:
         return None
@@ -764,6 +820,10 @@ async def find_page_for_url(url: str) -> int | None:
 
 
 def set_current_page(page: int | None) -> None:
+    scope = page_scope.get()
+    if scope is not None:
+        scope.page = page
+        return
     global _current_page
     _current_page = page
 
@@ -775,6 +835,11 @@ async def get_current_page() -> int:
     adopted a page yet we take the first one it lists (best effort for "read
     what's already open"). Callers that open a page set the current page.
     """
+    scope = page_scope.get()
+    if scope is not None:
+        if scope.page is None:
+            raise RuntimeError("No tab belongs to this conversation; call browser_open first")
+        return scope.page
     global _current_page
     if _current_page is not None:
         return _current_page

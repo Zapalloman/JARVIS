@@ -1,11 +1,11 @@
 {
-  "base_revision": "12dc2f96840305806e962408e1544a48d170e8f2",
+  "base_revision": "b188df686705a68ce77799193a632135165d6a9d",
   "scope": "Versioned text in the working tree; excludes private data and index outputs",
   "counts_by_extension": {
     ".js": 1,
-    ".md": 124,
+    ".md": 126,
     ".mjs": 1,
-    ".py": 256,
+    ".py": 261,
     ".sh": 7,
     ".toml": 3,
     ".ts": 2,
@@ -153,8 +153,8 @@
     },
     {
       "path": "PROGRESS.md",
-      "lines": 267,
-      "sha256": "58acaa47a97039e47861d615c9cd2868281f763787ff334b179b95a99d870e7b",
+      "lines": 278,
+      "sha256": "37ad06fab79931ce4f56be2ca7b7deed6b95c1623400115b235f46605e9f37b8",
       "headings": [
         {
           "level": 1,
@@ -168,70 +168,75 @@
         },
         {
           "level": 2,
-          "title": "Current delivery — semantic history, 2026-09-14",
+          "title": "Current delivery — browser task contract, 2026-09-15",
           "line": 6
         },
         {
           "level": 2,
+          "title": "Previous delivery — semantic history, 2026-09-14",
+          "line": 17
+        },
+        {
+          "level": 2,
           "title": "Previous delivery — preferences, 2026-09-14",
-          "line": 20
+          "line": 31
         },
         {
           "level": 2,
           "title": "Current review — 2026-09-05",
-          "line": 41
+          "line": 52
         },
         {
           "level": 2,
           "title": "Current phase / status",
-          "line": 70
+          "line": 81
         },
         {
           "level": 2,
           "title": "Done (sesión 2026-08-11, 14ª-2 — Mac como hub + portabilidad macOS)",
-          "line": 95
+          "line": 106
         },
         {
           "level": 2,
           "title": "Done (sesión 2026-08-22, I/O macOS — app_launch + ambient BlackHole)",
-          "line": 115
+          "line": 126
         },
         {
           "level": 2,
           "title": "Done (sesión 2026-08-22, voz local — Parakeet + Kokoro + VAD + turn)",
-          "line": 133
+          "line": 144
         },
         {
           "level": 2,
           "title": "Done (sesión 2026-08-22, ST-25 BrowserOS en Mac — instalación + dialect + Ollama)",
-          "line": 161
+          "line": 172
         },
         {
           "level": 2,
           "title": "Next (por orden — ver plan completo en `docs/plan-24-7-distributed.md`)",
-          "line": 192
+          "line": 203
         },
         {
           "level": 2,
           "title": "Done (sesión 2026-08-28 — Router v2 5.0 + voice strip + Google browser-only)",
-          "line": 205
+          "line": 216
         },
         {
           "level": 2,
           "title": "Artifacts & paths",
-          "line": 233
+          "line": 244
         },
         {
           "level": 2,
           "title": "How to resume",
-          "line": 253
+          "line": 264
         }
       ]
     },
     {
       "path": "README.md",
-      "lines": 92,
-      "sha256": "e4d1ea3eb70bf0b3a237586e98a7980b1e7c1041e4db7d5673e2e19d984f4446",
+      "lines": 94,
+      "sha256": "16952aee30d300a1f9209ac4179a147ef52ce75613f9e16ba6c07b64eafc22ff",
       "headings": [
         {
           "level": 1,
@@ -241,32 +246,32 @@
         {
           "level": 2,
           "title": "Vision / Visión",
-          "line": 33
+          "line": 35
         },
         {
           "level": 2,
           "title": "Why this exists / Por qué existe",
-          "line": 39
+          "line": 41
         },
         {
           "level": 2,
           "title": "Quick start / Inicio rápido",
-          "line": 43
+          "line": 45
         },
         {
           "level": 2,
           "title": "Repo structure",
-          "line": 72
+          "line": 74
         },
         {
           "level": 2,
           "title": "Contributing",
-          "line": 86
+          "line": 88
         },
         {
           "level": 2,
           "title": "License",
-          "line": 90
+          "line": 92
         }
       ]
     },
@@ -664,93 +669,93 @@
     },
     {
       "path": "apps/core/src/jarvis_core/cli.py",
-      "lines": 504,
-      "sha256": "c5bf3458cac647765eabc41375993c02e140a045a216cb5f435a6b68d1b2c94b",
+      "lines": 506,
+      "sha256": "0ee5d33f6a233bf881f8c02fe5674970d32250a0da976025500e56309759e642",
       "summary": "`jarvis \"<text>\"` — end-to-end CLI for one-shot turns.",
       "symbols": [
         {
           "name": "make_cli_confirm",
-          "line": 87,
+          "line": 88,
           "kind": "FunctionDef"
         },
         {
           "name": "make_cli_confirm._confirm",
-          "line": 101,
+          "line": 102,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "_build_env",
-          "line": 119,
+          "line": 120,
           "kind": "FunctionDef"
         },
         {
           "name": "_resolve_config",
-          "line": 126,
+          "line": 127,
           "kind": "FunctionDef"
         },
         {
           "name": "_build_memory",
-          "line": 134,
+          "line": 135,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "_build_knowledge_store",
-          "line": 138,
+          "line": 139,
           "kind": "FunctionDef"
         },
         {
           "name": "_build_dispatcher",
-          "line": 150,
+          "line": 151,
           "kind": "FunctionDef"
         },
         {
           "name": "chat",
-          "line": 190,
+          "line": 192,
           "kind": "FunctionDef"
         },
         {
           "name": "_run",
-          "line": 246,
+          "line": 248,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "ingest",
-          "line": 363,
+          "line": 365,
           "kind": "FunctionDef"
         },
         {
           "name": "ingest._run",
-          "line": 370,
+          "line": 372,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "pair",
-          "line": 395,
+          "line": 397,
           "kind": "FunctionDef"
         },
         {
           "name": "_device_store",
-          "line": 429,
+          "line": 431,
           "kind": "FunctionDef"
         },
         {
           "name": "devices_list",
-          "line": 437,
+          "line": 439,
           "kind": "FunctionDef"
         },
         {
           "name": "devices_revoke",
-          "line": 450,
+          "line": 452,
           "kind": "FunctionDef"
         },
         {
           "name": "google_auth",
-          "line": 462,
+          "line": 464,
           "kind": "FunctionDef"
         },
         {
           "name": "main",
-          "line": 480,
+          "line": 482,
           "kind": "FunctionDef"
         }
       ],
@@ -2686,248 +2691,258 @@
     },
     {
       "path": "apps/core/src/jarvis_core/orchestrator.py",
-      "lines": 1654,
-      "sha256": "4fd08ba8ee2be322ff33f26d030a3e0d9c1f102874d49413bd3f076df2ff9d59",
+      "lines": 1825,
+      "sha256": "a393879e0f77638da89df18d8739b5625025cc435677002b1624fce1ac365b68",
       "summary": "End-to-end pipeline: text in → persona+context → router → memory → text out.",
       "symbols": [
         {
           "name": "_strip_thinking",
-          "line": 74,
+          "line": 78,
           "kind": "FunctionDef"
         },
         {
           "name": "_sanitize_response",
-          "line": 84,
+          "line": 88,
           "kind": "FunctionDef"
         },
         {
           "name": "_Unset",
-          "line": 95,
+          "line": 99,
           "kind": "ClassDef"
         },
         {
           "name": "OrchestratorResponse",
-          "line": 103,
+          "line": 107,
           "kind": "ClassDef"
         },
         {
           "name": "StreamHandle",
-          "line": 123,
+          "line": 127,
           "kind": "ClassDef"
         },
         {
           "name": "StreamHandle.__init__",
-          "line": 134,
+          "line": 138,
           "kind": "FunctionDef"
         },
         {
           "name": "StreamHandle.__aiter__",
-          "line": 154,
+          "line": 158,
           "kind": "FunctionDef"
         },
         {
           "name": "StreamHandle.__anext__",
-          "line": 157,
+          "line": 161,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "StreamHandle.collected",
-          "line": 163,
-          "kind": "FunctionDef"
-        },
-        {
-          "name": "StreamHandle.completion_tokens",
           "line": 167,
           "kind": "FunctionDef"
         },
         {
-          "name": "Orchestrator",
+          "name": "StreamHandle.completion_tokens",
           "line": 171,
+          "kind": "FunctionDef"
+        },
+        {
+          "name": "Orchestrator",
+          "line": 175,
           "kind": "ClassDef"
         },
         {
           "name": "Orchestrator.__init__",
-          "line": 174,
+          "line": 178,
           "kind": "FunctionDef"
         },
         {
           "name": "Orchestrator.ensure_session",
-          "line": 207,
+          "line": 211,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "Orchestrator._start_browser_intent_build",
-          "line": 214,
+          "line": 218,
           "kind": "FunctionDef"
         },
         {
           "name": "Orchestrator._start_browser_intent_build._build",
-          "line": 227,
+          "line": 231,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "Orchestrator.prewarm",
-          "line": 233,
+          "line": 237,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "Orchestrator.aclose",
-          "line": 252,
+          "line": 256,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "Orchestrator._prefetch_providers",
-          "line": 258,
+          "line": 262,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "Orchestrator._tier",
-          "line": 294,
+          "line": 298,
           "kind": "FunctionDef"
         },
         {
           "name": "Orchestrator._tier_model",
-          "line": 304,
+          "line": 308,
           "kind": "FunctionDef"
         },
         {
           "name": "Orchestrator._detect_browser_intent",
-          "line": 311,
+          "line": 315,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "Orchestrator._select_and_log_modality",
-          "line": 330,
+          "line": 334,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "Orchestrator._prepare_supervised_session",
-          "line": 383,
+          "line": 396,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "Orchestrator.process_text",
-          "line": 403,
+          "line": 416,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "Orchestrator.begin_stream",
-          "line": 664,
+          "line": 696,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "Orchestrator.begin_stream.memory_chunks",
-          "line": 707,
+          "line": 739,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "Orchestrator.begin_stream.browser_notice",
+          "line": 836,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "Orchestrator._tool_aware_stream",
-          "line": 899,
+          "line": 951,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "Orchestrator._cli_agent_stream",
-          "line": 935,
+          "line": 987,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "Orchestrator.persist_stream",
-          "line": 1006,
+          "line": 1058,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "Orchestrator._run_bridge_tool_turn",
-          "line": 1018,
+          "line": 1070,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "Orchestrator._run_tool_loop",
-          "line": 1106,
+          "line": 1158,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "Orchestrator._run_tool_loop_inner",
+          "line": 1238,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "Orchestrator._chat_with_tool_retry",
-          "line": 1228,
+          "line": 1380,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "Orchestrator._execute_tool_call",
-          "line": 1293,
+          "line": 1445,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "Orchestrator.persist_heavy_response",
-          "line": 1317,
+          "line": 1485,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "make_memory_audit_sink",
-          "line": 1336,
+          "line": 1504,
           "kind": "FunctionDef"
         },
         {
           "name": "make_memory_audit_sink._sink",
-          "line": 1346,
+          "line": 1514,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "_is_tool_validation_error",
-          "line": 1358,
+          "line": 1526,
           "kind": "FunctionDef"
         },
         {
           "name": "_str_or_none",
-          "line": 1372,
+          "line": 1540,
           "kind": "FunctionDef"
         },
         {
           "name": "_truncate",
-          "line": 1378,
+          "line": 1546,
           "kind": "FunctionDef"
         },
         {
           "name": "_compact_detail",
-          "line": 1390,
+          "line": 1558,
           "kind": "FunctionDef"
         },
         {
           "name": "_query_lang",
-          "line": 1451,
+          "line": 1619,
           "kind": "FunctionDef"
         },
         {
           "name": "_lookup_ack",
-          "line": 1457,
+          "line": 1625,
           "kind": "FunctionDef"
         },
         {
           "name": "_action_ack",
-          "line": 1469,
+          "line": 1637,
           "kind": "FunctionDef"
         },
         {
           "name": "_inject_realtime_data",
-          "line": 1524,
+          "line": 1692,
           "kind": "FunctionDef"
         },
         {
           "name": "_is_supervised_browser",
-          "line": 1555,
+          "line": 1723,
           "kind": "FunctionDef"
         },
         {
           "name": "_apply_supervised_browser_tools",
-          "line": 1560,
+          "line": 1728,
           "kind": "FunctionDef"
         },
         {
           "name": "_rebuild_messages_without_tools",
-          "line": 1591,
+          "line": 1762,
           "kind": "FunctionDef"
         },
         {
           "name": "_prune_stale_snapshots",
-          "line": 1626,
+          "line": 1797,
           "kind": "FunctionDef"
         }
       ],
@@ -2951,8 +2966,11 @@
         "jarvis_core.router.override",
         "jarvis_core.router.policy",
         "jarvis_core.router.router",
+        "jarvis_core.router.turn_intent",
         "jarvis_core.tools.base",
+        "jarvis_core.tools.builtins.browser.actor",
         "jarvis_core.tools.builtins.browser.session",
+        "jarvis_core.tools.builtins.browser.snapshot",
         "jarvis_core.tools.cli_agent",
         "jarvis_core.tools.dispatcher",
         "jarvis_core.tools.realtime_fast",
@@ -2967,7 +2985,7 @@
     {
       "path": "apps/core/src/jarvis_core/persona.py",
       "lines": 375,
-      "sha256": "2459de3f2c17744799404821394ff334d312c24a9f6254b5de36c2896c53d0a6",
+      "sha256": "00da74822893fb3a77673f80eaacad4209b86bf9092a9cc29c37b8a5f7019498",
       "summary": "Persona prompt assembler — basic version of ADR 0009.",
       "symbols": [
         {
@@ -3501,8 +3519,8 @@
     },
     {
       "path": "apps/core/src/jarvis_core/router/modality.py",
-      "lines": 213,
-      "sha256": "e3ef29d3fcc7ef8352ec28962d975c3bd2ac1e1c6206c0f6aa4e55fb1d005420",
+      "lines": 218,
+      "sha256": "7808f018ed609af35daa076d372da28ac611642019e1bcfdcba9223b702a34c9",
       "summary": "Execution-modality selector (Phase 3g).",
       "symbols": [
         {
@@ -3522,7 +3540,7 @@
         },
         {
           "name": "_resolve_supervised",
-          "line": 204,
+          "line": 209,
           "kind": "FunctionDef"
         }
       ],
@@ -3980,6 +3998,36 @@
         "os",
         "pathlib",
         "sys"
+      ]
+    },
+    {
+      "path": "apps/core/src/jarvis_core/router/turn_intent.py",
+      "lines": 99,
+      "sha256": "9c38a74edc54e2517f415a6d5a4a1549fdc928a5240c49378e2e73b58090e118",
+      "summary": "Owner turn contract for browser routing; references require observed context.",
+      "symbols": [
+        {
+          "name": "TurnIntent",
+          "line": 20,
+          "kind": "ClassDef"
+        },
+        {
+          "name": "TurnIntent.browser",
+          "line": 28,
+          "kind": "FunctionDef"
+        },
+        {
+          "name": "resolve_turn_intent",
+          "line": 32,
+          "kind": "FunctionDef"
+        }
+      ],
+      "imports": [
+        "__future__",
+        "dataclasses",
+        "jarvis_core.router.modality",
+        "re",
+        "typing"
       ]
     },
     {
@@ -4677,8 +4725,8 @@
     },
     {
       "path": "apps/core/src/jarvis_core/tools/builtins/__init__.py",
-      "lines": 72,
-      "sha256": "28716dfe60eb39dcf1cb17b506447b2c02e2bee5ee9c9f0cdb8c1c4c05580ad3",
+      "lines": 74,
+      "sha256": "38822f18092c29f01bff59a7fb6fe3d748bec2185c134916483ce6736c7e1be9",
       "summary": "Builtin tools shipped with the core.",
       "symbols": [],
       "imports": [
@@ -4737,8 +4785,8 @@
     },
     {
       "path": "apps/core/src/jarvis_core/tools/builtins/browser/__init__.py",
-      "lines": 21,
-      "sha256": "2ec5333e3c433e7d093aa1d69c9d046c153524bc3550df6a0c23cc7d0cffefd9",
+      "lines": 23,
+      "sha256": "fb6ba670bdb495617abcca4c647382db2db061ebe3cdb292531ce947f5ba6381",
       "summary": "Browser automation tools — BrowserOS MCP backend.",
       "symbols": [],
       "imports": [
@@ -4749,7 +4797,118 @@
         "jarvis_core.tools.builtins.browser.fill",
         "jarvis_core.tools.builtins.browser.open",
         "jarvis_core.tools.builtins.browser.screenshot",
+        "jarvis_core.tools.builtins.browser.select",
         "jarvis_core.tools.builtins.browser.snapshot"
+      ]
+    },
+    {
+      "path": "apps/core/src/jarvis_core/tools/builtins/browser/actor.py",
+      "lines": 459,
+      "sha256": "298c66fc50780a0125ffed1c236412ea310ec5eaa1ffee4461d6083b58e28583",
+      "summary": "Conversation-owned browser observations, scoped effects and task evidence.",
+      "symbols": [
+        {
+          "name": "Element",
+          "line": 50,
+          "kind": "ClassDef"
+        },
+        {
+          "name": "elements",
+          "line": 59,
+          "kind": "FunctionDef"
+        },
+        {
+          "name": "_plain",
+          "line": 82,
+          "kind": "FunctionDef"
+        },
+        {
+          "name": "_url",
+          "line": 86,
+          "kind": "FunctionDef"
+        },
+        {
+          "name": "canonical_view",
+          "line": 90,
+          "kind": "FunctionDef"
+        },
+        {
+          "name": "observation_url",
+          "line": 95,
+          "kind": "FunctionDef"
+        },
+        {
+          "name": "observed_links",
+          "line": 100,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "BrowserApproval",
+          "line": 124,
+          "kind": "ClassDef"
+        },
+        {
+          "name": "BrowserActor",
+          "line": 134,
+          "kind": "ClassDef"
+        },
+        {
+          "name": "BrowserActor.begin",
+          "line": 151,
+          "kind": "FunctionDef"
+        },
+        {
+          "name": "BrowserActor.observe",
+          "line": 163,
+          "kind": "FunctionDef"
+        },
+        {
+          "name": "BrowserActor.resolve_ref",
+          "line": 179,
+          "kind": "FunctionDef"
+        },
+        {
+          "name": "BrowserActor.context",
+          "line": 185,
+          "kind": "FunctionDef"
+        },
+        {
+          "name": "BrowserActor.finish",
+          "line": 204,
+          "kind": "FunctionDef"
+        },
+        {
+          "name": "BrowserActor.dispatch",
+          "line": 239,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "BrowserActor._dispatch",
+          "line": 264,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "get_actor",
+          "line": 450,
+          "kind": "FunctionDef"
+        }
+      ],
+      "imports": [
+        "__future__",
+        "asyncio",
+        "copy",
+        "dataclasses",
+        "html",
+        "jarvis_core.router.modality",
+        "jarvis_core.router.turn_intent",
+        "jarvis_core.tools.base",
+        "jarvis_core.tools.builtins.browser",
+        "json",
+        "pydantic",
+        "re",
+        "time",
+        "typing",
+        "urllib.parse"
       ]
     },
     {
@@ -4815,28 +4974,29 @@
     },
     {
       "path": "apps/core/src/jarvis_core/tools/builtins/browser/extract.py",
-      "lines": 65,
-      "sha256": "8823d2966c3a35e06ad8d3a32eb00b159ee6fe9ff5e21c6f19b66a3a253cd585",
+      "lines": 66,
+      "sha256": "9f9330d6e6ca39ac1c589746d3c54e8c9fae26eb3df78daeccca979c82bfa058",
       "summary": "BrowserExtractTool — read the current page's content as text (BrowserOS MCP).",
       "symbols": [
         {
           "name": "BrowserExtractArgs",
-          "line": 19,
+          "line": 20,
           "kind": "ClassDef"
         },
         {
           "name": "BrowserExtractTool",
-          "line": 29,
+          "line": 30,
           "kind": "ClassDef"
         },
         {
           "name": "BrowserExtractTool.execute",
-          "line": 47,
+          "line": 48,
           "kind": "AsyncFunctionDef"
         }
       ],
       "imports": [
         "__future__",
+        "html",
         "jarvis_core.tools.base",
         "jarvis_core.tools.builtins.browser.session",
         "pydantic",
@@ -4876,23 +5036,23 @@
     },
     {
       "path": "apps/core/src/jarvis_core/tools/builtins/browser/open.py",
-      "lines": 85,
-      "sha256": "e5ecc41f6239918539c497671a6f11c33c0dc3173f2338c1938aa5f09a81f10a",
+      "lines": 102,
+      "sha256": "1abf8305b98c96535f14c0e7ab00a68185861e7b7ed4063cdca07b4f8e70f801",
       "summary": "BrowserOpenTool — navigate the browser to a URL (BrowserOS MCP).",
       "symbols": [
         {
           "name": "BrowserOpenArgs",
-          "line": 24,
+          "line": 26,
           "kind": "ClassDef"
         },
         {
           "name": "BrowserOpenTool",
-          "line": 28,
+          "line": 30,
           "kind": "ClassDef"
         },
         {
           "name": "BrowserOpenTool.execute",
-          "line": 48,
+          "line": 49,
           "kind": "AsyncFunctionDef"
         }
       ],
@@ -4937,194 +5097,228 @@
       ]
     },
     {
+      "path": "apps/core/src/jarvis_core/tools/builtins/browser/select.py",
+      "lines": 21,
+      "sha256": "4883d6f38490dfe87fcbd25a92cd9906c2ea70145e66cde5091d0a81b25857fd",
+      "summary": "Record an observed entity for follow-ups without clicking it.",
+      "symbols": [
+        {
+          "name": "BrowserSelectTool",
+          "line": 11,
+          "kind": "ClassDef"
+        },
+        {
+          "name": "BrowserSelectTool.execute",
+          "line": 20,
+          "kind": "AsyncFunctionDef"
+        }
+      ],
+      "imports": [
+        "__future__",
+        "jarvis_core.tools.base",
+        "jarvis_core.tools.builtins.browser.click",
+        "typing"
+      ]
+    },
+    {
       "path": "apps/core/src/jarvis_core/tools/builtins/browser/session.py",
-      "lines": 785,
-      "sha256": "355fe6e86648d651453015ccb74511f2cddd231f9b6fbea054c2df6da0907135",
+      "lines": 850,
+      "sha256": "b01faf05f114e982d33cab40dfd005e48cd430ff530a4de93da55e75d6497e63",
       "summary": "Browser session — BrowserOS MCP client (process-level singleton).",
       "symbols": [
         {
           "name": "_McpBrowser",
-          "line": 97,
+          "line": 98,
           "kind": "ClassDef"
         },
         {
+          "name": "PageScope",
+          "line": 111,
+          "kind": "ClassDef"
+        },
+        {
+          "name": "has_current_page",
+          "line": 121,
+          "kind": "FunctionDef"
+        },
+        {
           "name": "_detect_dialect",
-          "line": 119,
+          "line": 138,
           "kind": "FunctionDef"
         },
         {
           "name": "_active_dialect",
-          "line": 126,
+          "line": 145,
           "kind": "FunctionDef"
         },
         {
           "name": "_ensure_dialect",
-          "line": 130,
+          "line": 149,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "set_supervised",
-          "line": 148,
+          "line": 167,
           "kind": "FunctionDef"
         },
         {
           "name": "is_session_supervised",
-          "line": 153,
+          "line": 172,
           "kind": "FunctionDef"
         },
         {
           "name": "_resolve_appimage",
-          "line": 161,
+          "line": 180,
           "kind": "FunctionDef"
         },
         {
           "name": "_resolve_bundle",
-          "line": 182,
+          "line": 201,
           "kind": "FunctionDef"
         },
         {
           "name": "_find_browseros_bin",
-          "line": 198,
+          "line": 217,
           "kind": "FunctionDef"
         },
         {
           "name": "_graphical_env",
-          "line": 220,
+          "line": 239,
           "kind": "FunctionDef"
         },
         {
           "name": "_spawn_detached",
-          "line": 263,
+          "line": 282,
           "kind": "FunctionDef"
         },
         {
           "name": "_mcp_endpoint_up",
-          "line": 301,
+          "line": 320,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "_ensure_browseros_running",
-          "line": 334,
+          "line": 353,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "_connect",
-          "line": 376,
+          "line": 395,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "get_session",
-          "line": 421,
+          "line": 441,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "close_session",
-          "line": 430,
+          "line": 450,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "is_session_active",
-          "line": 448,
+          "line": 468,
           "kind": "FunctionDef"
         },
         {
           "name": "_dead_transport_errors",
-          "line": 453,
+          "line": 473,
           "kind": "FunctionDef"
         },
         {
           "name": "_drop_session",
-          "line": 462,
+          "line": 482,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "format_page_view",
-          "line": 491,
+          "line": 511,
           "kind": "FunctionDef"
         },
         {
           "name": "_flatten",
-          "line": 512,
+          "line": 534,
           "kind": "FunctionDef"
         },
         {
           "name": "_call_raw",
-          "line": 521,
+          "line": 543,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "call_tool",
-          "line": 564,
+          "line": 598,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "_ref_to_int",
-          "line": 584,
+          "line": 618,
           "kind": "FunctionDef"
         },
         {
           "name": "_list_pages_text",
-          "line": 596,
+          "line": 632,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "_list_pages_pairs",
-          "line": 603,
+          "line": 639,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "nav_page",
-          "line": 626,
+          "line": 662,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "open_new_tab",
-          "line": 633,
+          "line": 669,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "snapshot_page",
-          "line": 642,
+          "line": 678,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "click_ref",
-          "line": 649,
+          "line": 685,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "fill_ref",
-          "line": 688,
+          "line": 741,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "screenshot_page",
-          "line": 697,
+          "line": 750,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "read_page",
-          "line": 725,
+          "line": 778,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "_host",
-          "line": 742,
+          "line": 795,
           "kind": "FunctionDef"
         },
         {
           "name": "find_page_for_url",
-          "line": 747,
+          "line": 800,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "set_current_page",
-          "line": 766,
+          "line": 822,
           "kind": "FunctionDef"
         },
         {
           "name": "get_current_page",
-          "line": 771,
+          "line": 831,
           "kind": "AsyncFunctionDef"
         }
       ],
@@ -5134,7 +5328,9 @@
         "asyncio",
         "base64",
         "contextlib",
+        "contextvars",
         "dataclasses",
+        "html",
         "httpx",
         "logging",
         "mcp",
@@ -5150,8 +5346,8 @@
     },
     {
       "path": "apps/core/src/jarvis_core/tools/builtins/browser/snapshot.py",
-      "lines": 59,
-      "sha256": "4338eea9f7d5770c13380fc8ef2926848e4b156da62285985a97e703f9617886",
+      "lines": 60,
+      "sha256": "0d03cda034488837ea53e51e68e1c45ab62026f0ebd2b262080ade6fb1c4a880",
       "summary": "BrowserSnapshotTool — accessibility-tree snapshot of the page.",
       "symbols": [
         {
@@ -5166,7 +5362,7 @@
         },
         {
           "name": "BrowserSnapshotTool.execute",
-          "line": 49,
+          "line": 50,
           "kind": "AsyncFunctionDef"
         }
       ],
@@ -6002,71 +6198,73 @@
     },
     {
       "path": "apps/core/src/jarvis_core/tools/dispatcher.py",
-      "lines": 218,
-      "sha256": "08079a98930e6e62a65f026609539be195d17aed074a91751e48c28e9effa689",
+      "lines": 241,
+      "sha256": "b33fe990034c5a46faf113f56204ff6f68af282e659a4656597a6d960da159e3",
       "summary": "Tool registry + dispatcher.",
       "symbols": [
         {
           "name": "ToolDispatcher",
-          "line": 44,
+          "line": 45,
           "kind": "ClassDef"
         },
         {
           "name": "ToolDispatcher.__init__",
-          "line": 47,
+          "line": 48,
           "kind": "FunctionDef"
         },
         {
           "name": "ToolDispatcher.register",
-          "line": 57,
+          "line": 58,
           "kind": "FunctionDef"
         },
         {
           "name": "ToolDispatcher.get",
-          "line": 62,
+          "line": 63,
           "kind": "FunctionDef"
         },
         {
           "name": "ToolDispatcher.list_tools",
-          "line": 68,
+          "line": 69,
           "kind": "FunctionDef"
         },
         {
           "name": "ToolDispatcher.dispatch",
-          "line": 74,
+          "line": 75,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "ToolDispatcher._validate_args",
-          "line": 120,
+          "line": 135,
           "kind": "FunctionDef"
         },
         {
           "name": "ToolDispatcher._gate",
-          "line": 134,
+          "line": 149,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "ToolDispatcher._record",
-          "line": 171,
+          "line": 186,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "always_grant",
-          "line": 208,
+          "line": 231,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "always_deny",
-          "line": 215,
+          "line": 238,
           "kind": "AsyncFunctionDef"
         }
       ],
       "imports": [
         "__future__",
         "contextlib",
+        "hashlib",
         "jarvis_core.tools.activity",
         "jarvis_core.tools.base",
+        "jarvis_core.tools.builtins.browser.actor",
         "json",
         "pydantic",
         "time",
@@ -6900,9 +7098,181 @@
       "imports": []
     },
     {
+      "path": "apps/core/tests/browser/test_actor.py",
+      "lines": 389,
+      "sha256": "df139593fb91035f800f1950cb12d596aa3bc25863115f1ffb73058cb09fbe6f",
+      "summary": "Synthetic multi-turn BrowserOS contract; no owner account or external effect.",
+      "symbols": [
+        {
+          "name": "Browser",
+          "line": 41,
+          "kind": "ClassDef"
+        },
+        {
+          "name": "Browser.__init__",
+          "line": 42,
+          "kind": "FunctionDef"
+        },
+        {
+          "name": "Browser.call",
+          "line": 47,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "browser",
+          "line": 79,
+          "kind": "FunctionDef"
+        },
+        {
+          "name": "dispatcher",
+          "line": 92,
+          "kind": "FunctionDef"
+        },
+        {
+          "name": "owned_page",
+          "line": 106,
+          "kind": "FunctionDef"
+        },
+        {
+          "name": "opened",
+          "line": 111,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_owner_intent_matrix",
+          "line": 142,
+          "kind": "FunctionDef"
+        },
+        {
+          "name": "test_inspect_select_open_read_across_turns",
+          "line": 146,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_two_conversations_keep_distinct_tabs",
+          "line": 169,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_stale_revision_rejected_before_io",
+          "line": 181,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_same_ref_new_element_rejected",
+          "line": 191,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_reference_cannot_click_other_entity",
+          "line": 202,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_effect_confirmation_is_specific_and_never_cached",
+          "line": 211,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_generic_consent_flag_does_not_authorize_effect",
+          "line": 227,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_form_change_while_approving_blocks_click",
+          "line": 235,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_form_change_while_approving_blocks_click.approve",
+          "line": 236,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_never_claim_completion_without_observed_result",
+          "line": 249,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_gmail_inbox_is_not_message_body",
+          "line": 256,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_safe_navigation_reuses_post_action_listing",
+          "line": 268,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_read_rejects_external_tab_navigation",
+          "line": 276,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_search_evidence_cannot_override_failure",
+          "line": 290,
+          "kind": "FunctionDef"
+        },
+        {
+          "name": "test_timeout_action_is_not_replayed",
+          "line": 299,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_timeout_action_is_not_replayed.apply_then_stall",
+          "line": 306,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_nonce_changes_do_not_invalidate_identical_approval",
+          "line": 323,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_nonce_changes_do_not_invalidate_identical_approval.approve",
+          "line": 333,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_missing_href_is_enriched_only_for_unique_label",
+          "line": 342,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_missing_href_is_enriched_only_for_unique_label.with_evaluate",
+          "line": 355,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_closed_task_tab_never_adopts_owner_tab",
+          "line": 373,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_new_task_does_not_reuse_previous_target",
+          "line": 382,
+          "kind": "AsyncFunctionDef"
+        }
+      ],
+      "imports": [
+        "__future__",
+        "asyncio",
+        "jarvis_core.router.turn_intent",
+        "jarvis_core.tools.base",
+        "jarvis_core.tools.builtins.browser",
+        "jarvis_core.tools.dispatcher",
+        "jarvis_core.tools.session_consent",
+        "json",
+        "pydantic",
+        "pytest",
+        "typing",
+        "unittest.mock"
+      ]
+    },
+    {
       "path": "apps/core/tests/browser/test_browser.py",
-      "lines": 903,
-      "sha256": "7b2580e547f95aa42de901bd9db44171a8428e9fa6e46dbf008642082922dae0",
+      "lines": 912,
+      "sha256": "ccda1cb25281abd3ad4fb3849d9f0d0795d43c94d45059bd9a3e553ff44f4dfe",
       "summary": "Tests for browser automation tools (BrowserOS MCP backend).",
       "symbols": [
         {
@@ -7176,163 +7546,168 @@
           "kind": "AsyncFunctionDef"
         },
         {
-          "name": "test_browser_open_runs_without_consent",
+          "name": "test_browser_dispatch_requires_owned_context",
           "line": 572,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "test_ensure_running_noop_when_endpoint_up",
-          "line": 588,
+          "line": 584,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "test_ensure_running_launches_then_waits",
-          "line": 598,
+          "line": 594,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "test_mcp_endpoint_up_treats_503_as_not_ready",
-          "line": 613,
+          "line": 609,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "test_mcp_endpoint_up_ready_on_non_503",
-          "line": 625,
+          "line": 621,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "test_ensure_running_no_binary_returns_false",
-          "line": 636,
+          "line": 632,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "test_ensure_running_disabled_skips_launch",
-          "line": 647,
+          "line": 643,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "_image_result",
-          "line": 660,
+          "line": 656,
           "kind": "FunctionDef"
         },
         {
           "name": "test_screenshot_page_decodes_image_block",
-          "line": 671,
+          "line": 667,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "test_screenshot_page_old_dialect_uses_take_screenshot",
-          "line": 683,
+          "line": 679,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "test_screenshot_page_raises_without_image_block",
-          "line": 696,
+          "line": 692,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "test_screenshot_page_raises_without_image_block._text_only",
-          "line": 697,
+          "line": 693,
           "kind": "FunctionDef"
         },
         {
           "name": "test_browser_screenshot_delivers_via_attachment_sink",
-          "line": 710,
+          "line": 706,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "test_browser_screenshot_delivers_via_attachment_sink._sink",
-          "line": 720,
+          "line": 716,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "test_browser_screenshot_reports_when_no_channel",
-          "line": 734,
+          "line": 730,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "test_browser_screenshot_sensitivity_is_safe",
-          "line": 747,
+          "line": 743,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "_make_appimage",
-          "line": 756,
+          "line": 752,
           "kind": "FunctionDef"
         },
         {
           "name": "test_resolve_appimage_prefers_fresh_extraction",
-          "line": 762,
+          "line": 758,
           "kind": "FunctionDef"
         },
         {
           "name": "test_resolve_appimage_ignores_stale_extraction",
-          "line": 771,
+          "line": 767,
           "kind": "FunctionDef"
         },
         {
           "name": "test_resolve_appimage_no_extraction_falls_back",
-          "line": 781,
+          "line": 777,
           "kind": "FunctionDef"
         },
         {
           "name": "test_find_bin_env_override_resolves_extraction",
-          "line": 786,
+          "line": 782,
           "kind": "FunctionDef"
         },
         {
           "name": "_make_bundle",
-          "line": 801,
+          "line": 797,
           "kind": "FunctionDef"
         },
         {
           "name": "test_resolve_bundle_returns_inner_executable",
-          "line": 809,
+          "line": 805,
           "kind": "FunctionDef"
         },
         {
           "name": "test_resolve_bundle_passthrough_for_plain_dir",
-          "line": 815,
+          "line": 811,
           "kind": "FunctionDef"
         },
         {
           "name": "test_find_bin_macos_bundle_in_candidates",
-          "line": 821,
+          "line": 817,
           "kind": "FunctionDef"
         },
         {
           "name": "test_find_bin_env_override_resolves_macos_bundle",
-          "line": 833,
+          "line": 829,
           "kind": "FunctionDef"
         },
         {
           "name": "_seed_old_session",
-          "line": 855,
+          "line": 851,
           "kind": "FunctionDef"
         },
         {
           "name": "test_detect_dialect_new",
-          "line": 863,
+          "line": 859,
           "kind": "FunctionDef"
         },
         {
           "name": "test_detect_dialect_old",
-          "line": 868,
+          "line": 864,
           "kind": "FunctionDef"
         },
         {
           "name": "test_browser_open_old_dialect_uses_old_tool_names",
-          "line": 873,
+          "line": 869,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "test_browser_click_old_dialect_converts_ref_and_resnapshots",
-          "line": 885,
+          "line": 881,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "test_browser_extract_old_dialect_uses_get_page_content",
-          "line": 897,
+          "line": 893,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_dead_transport_does_not_replay_action",
+          "line": 902,
           "kind": "AsyncFunctionDef"
         }
       ],
@@ -10946,8 +11321,8 @@
     },
     {
       "path": "apps/core/tests/test_orchestrator.py",
-      "lines": 1324,
-      "sha256": "d922e0f3f7298abfe5021f3d3adf57ccc37b650eab59572f1de77df159ca2067",
+      "lines": 1375,
+      "sha256": "14d650d700114addff69759971866a0e4332fe01ab205a807f3b4f717b8b1fdd",
       "summary": "End-to-end orchestrator pipeline: text → router → memory.",
       "symbols": [
         {
@@ -11524,6 +11899,16 @@
           "name": "test_historical_context_automatic_private_and_preserved_in_chat_prompt",
           "line": 1300,
           "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_browser_override_retains_tools_and_requested_provider",
+          "line": 1330,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_browser_bridge_request_uses_verified_tool_loop",
+          "line": 1361,
+          "kind": "AsyncFunctionDef"
         }
       ],
       "imports": [
@@ -11543,6 +11928,7 @@
         "jarvis_core.router.browser_intent",
         "jarvis_core.router.classifier",
         "jarvis_core.router.modality",
+        "jarvis_core.router.override",
         "jarvis_core.router.policy",
         "jarvis_core.router.router",
         "jarvis_core.tools.base",
@@ -12498,8 +12884,8 @@
     },
     {
       "path": "apps/core/tests/test_tool_loop.py",
-      "lines": 550,
-      "sha256": "6dd939bd74dad177b8963785b0e86d93ef7666c79ed94a8407c4ffe70984fb08",
+      "lines": 633,
+      "sha256": "53bceedf7e7050409b639d59375ad088ad220286ac9dce07ac76bec725f90bb1",
       "summary": "Tests for the orchestrator tool-call loop (KI-01).",
       "symbols": [
         {
@@ -12736,10 +13122,31 @@
           "name": "test_fill_invalidates_old_refs_and_is_pruned_after_the_next_action",
           "line": 536,
           "kind": "FunctionDef"
+        },
+        {
+          "name": "test_browser_negation_and_missing_reference_skip_model",
+          "line": 555,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_browser_round_exhaustion_cannot_claim_partial_success",
+          "line": 570,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_browser_model_cannot_claim_success_without_actions",
+          "line": 593,
+          "kind": "AsyncFunctionDef"
+        },
+        {
+          "name": "test_browser_cancellation_releases_task_lock",
+          "line": 608,
+          "kind": "AsyncFunctionDef"
         }
       ],
       "imports": [
         "__future__",
+        "asyncio",
         "collections.abc",
         "jarvis_core.llm.base",
         "jarvis_core.memory.crypto",
@@ -12751,6 +13158,7 @@
         "jarvis_core.router.policy",
         "jarvis_core.router.router",
         "jarvis_core.tools.base",
+        "jarvis_core.tools.builtins.browser.actor",
         "jarvis_core.tools.dispatcher",
         "jarvis_core.tools.schema",
         "json",
@@ -12760,7 +13168,8 @@
         "pytest_asyncio",
         "secrets",
         "sqlalchemy.ext.asyncio",
-        "typing"
+        "typing",
+        "unittest.mock"
       ]
     },
     {
@@ -16426,8 +16835,8 @@
     },
     {
       "path": "apps/tui/src/jarvis_tui/app.py",
-      "lines": 1155,
-      "sha256": "2f97eff735f8265d8952b6fdfe9a0474a91346b31d2ca4e8040ffce191919bf0",
+      "lines": 1157,
+      "sha256": "9386ccde09711a89c1515936389e1fbb8aff15a02525aebbdd13f8eb02237042",
       "summary": "JarvisApp — full-screen Textual TUI for the Jarvis assistant.",
       "symbols": [
         {
@@ -16622,97 +17031,97 @@
         },
         {
           "name": "JarvisApp._boot_orchestrator._resolve",
-          "line": 583,
+          "line": 584,
           "kind": "FunctionDef"
         },
         {
           "name": "JarvisApp._refresh_voice_indicator",
-          "line": 707,
+          "line": 709,
           "kind": "FunctionDef"
         },
         {
           "name": "JarvisApp._neural_state",
-          "line": 719,
+          "line": 721,
           "kind": "FunctionDef"
         },
         {
           "name": "JarvisApp._drive_neural",
-          "line": 725,
+          "line": 727,
           "kind": "FunctionDef"
         },
         {
           "name": "JarvisApp._boot_voice",
-          "line": 732,
+          "line": 734,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "JarvisApp._run_voice_watcher",
-          "line": 760,
+          "line": 762,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "JarvisApp._consume_for_pending_confirm",
-          "line": 809,
+          "line": 811,
           "kind": "FunctionDef"
         },
         {
           "name": "JarvisApp.handle_submit",
-          "line": 839,
+          "line": 841,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "JarvisApp._send_message",
-          "line": 851,
+          "line": 853,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "JarvisApp.action_quit",
-          "line": 990,
+          "line": 992,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "JarvisApp.on_unmount",
-          "line": 999,
+          "line": 1001,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "JarvisApp.action_clear_context",
-          "line": 1018,
+          "line": 1020,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "JarvisApp.action_toggle_log",
-          "line": 1024,
+          "line": 1026,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "JarvisApp.action_copy_last",
-          "line": 1027,
+          "line": 1029,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "JarvisApp.action_toggle_voice",
-          "line": 1032,
+          "line": 1034,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "JarvisApp._begin_stream_with_consent",
-          "line": 1047,
+          "line": 1049,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "JarvisApp._ask_routing_consent",
-          "line": 1079,
+          "line": 1081,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "JarvisApp._tui_confirm",
-          "line": 1097,
+          "line": 1099,
           "kind": "AsyncFunctionDef"
         },
         {
           "name": "JarvisApp.action_ptt_toggle",
-          "line": 1138,
+          "line": 1140,
           "kind": "AsyncFunctionDef"
         }
       ],
@@ -18168,6 +18577,38 @@
       ]
     },
     {
+      "path": "docs/browser-tasks.md",
+      "lines": 112,
+      "sha256": "2f6edacadf9ab1b6c951375dc0d7d5adefb47ae0e7df996961df305fb01b580b",
+      "headings": [
+        {
+          "level": 1,
+          "title": "Conversation-owned browser tasks",
+          "line": 1
+        },
+        {
+          "level": 2,
+          "title": "Behavior",
+          "line": 9
+        },
+        {
+          "level": 2,
+          "title": "Evidence and limits",
+          "line": 32
+        },
+        {
+          "level": 2,
+          "title": "Effect confirmation and external data",
+          "line": 63
+        },
+        {
+          "level": 2,
+          "title": "Validation",
+          "line": 86
+        }
+      ]
+    },
+    {
       "path": "docs/decisions/0001-language.md",
       "lines": 28,
       "sha256": "90c7644b2a55c8fbdd7aaa8f1acd5ee6da27b56610a98b06e9e37fd18f838488",
@@ -18615,8 +19056,8 @@
     },
     {
       "path": "docs/known-issues.md",
-      "lines": 901,
-      "sha256": "e75819a5b49d4dc49f29fc22fac6d5e5ca49633aae82da425cb6bb2098290dae",
+      "lines": 904,
+      "sha256": "bcc6570c9facc8a0d45cfcf4a88d0dfd8c053de2804a549df2e0553cc61de567",
       "headings": [
         {
           "level": 1,
@@ -18626,257 +19067,257 @@
         {
           "level": 3,
           "title": "KI-40 — Mezcla de idiomas en modo auto (texto en un idioma, voz en otro) 🟡 MITIGADO con pin manual (2026-07-05)",
-          "line": 42
+          "line": 45
         },
         {
           "level": 3,
           "title": "KI-41 — jarvis-core muere al boot si arranca antes que Tailscale asigne la IP ✅ RESUELTO (2026-07-06, pendiente validar en un boot real)",
-          "line": 54
+          "line": 57
         },
         {
           "level": 3,
           "title": "~~KI-31 — Primer turno tarda ~30s (cold-load del detector semántico de browser)~~ ✅ RESUELTO (validado live 2026-06-27)",
-          "line": 65
+          "line": 68
         },
         {
           "level": 3,
           "title": "KI-32 — No abre Gmail / \"la sesión no responde\" 🟢 RE-RESUELTO (2026-06-28, 3er flip de API)",
-          "line": 104
+          "line": 107
         },
         {
           "level": 3,
           "title": "~~KI-32 (orig) — Jarvis se cuelga/no abre Gmail tras abrir el navegador~~ ✅ RESUELTO (validado live 2026-06-27)",
-          "line": 121
+          "line": 124
         },
         {
           "level": 3,
           "title": "~~KI-33 — TTS falla con `PortAudioError: Invalid sample rate`~~ ✅ RESUELTO (validado live 2026-07-02: \"el audio está bien arreglado\")",
-          "line": 173
+          "line": 176
         },
         {
           "level": 3,
           "title": "KI-34 — STT/TTS lentos + calidad de voz 🟢 FASES A+B+C+D SHIPPED (reconciliado + guard 2026-07-03) — Fase 2.8 sustancialmente completa",
-          "line": 189
+          "line": 192
         },
         {
           "level": 3,
           "title": "KI-34 (research previa) — endpointing y quick wins 2026-06-28",
-          "line": 292
+          "line": 295
         },
         {
           "level": 3,
           "title": "~~KI-39 — STT inglés-first: traducía EN→ES / contestaba en español~~ ✅ RESUELTO (3 causas; validado live 2026-07-03)",
-          "line": 333
+          "line": 336
         },
         {
           "level": 3,
           "title": "KI-38 — Respuesta del modelo con corchetes rompía el render del TUI (`MarkupError`) 🟡 RENDER FIX v2 SHIPPED · modelo en observación (2 ocurrencias)",
-          "line": 396
+          "line": 399
         },
         {
           "level": 3,
           "title": "KI-37 — Crash `free(): invalid pointer` al hacer barge-in durante el TTS 🟡 FIX SHIPPED (pendiente validación live)",
-          "line": 418
+          "line": 421
         },
         {
           "level": 3,
           "title": "KI-36 — Eco acústico: el mic capta el TTS del parlante y Jarvis se repite 🔵 ABIERTO (Media — reportado 2026-06-28)",
-          "line": 437
+          "line": 440
         },
         {
           "level": 3,
           "title": "~~KI-35 — Al \"mostrar el correo\" el TTS lee TODO el contenido (rompe la persona breve)~~ ✅ RESUELTO (validado live 2026-07-02)",
-          "line": 456
+          "line": 459
         },
         {
           "level": 2,
           "title": "Migración del backend de navegador → BrowserOS-MCP (2026-06-08) ✅",
-          "line": 482
+          "line": 485
         },
         {
           "level": 2,
           "title": "Críticos (bloquean funcionalidad real)",
-          "line": 501
+          "line": 504
         },
         {
           "level": 3,
           "title": "KI-28 — No entra al navegador con lenguaje natural (\"no tengo acceso a tu correo\") 🔴 ABIERTO (Alta — dolor #1 del usuario, 2026-06-17)",
-          "line": 503
+          "line": 506
         },
         {
           "level": 3,
           "title": "~~KI-29 — Chitchat con palabra temporal (\"¿cómo estás hoy?\") se iba al CLI realtime (~20s)~~ ✅ RESUELTO (2026-06-17)",
-          "line": 537
+          "line": 540
         },
         {
           "level": 3,
           "title": "KI-30 — Latencia realtime/chat 🟢 LOOKUPS RESUELTOS (fast-path + ack, validado live 2026-07-03) — queda TTFT de chat (~1.3-5.9 s) como mejora menor",
-          "line": 547
+          "line": 550
         },
         {
           "level": 3,
           "title": "~~KI-12 — Llama 4 Scout (groq-fast) inestable en tool-calling~~ ✅ RESUELTO (2026-05-23)",
-          "line": 584
+          "line": 587
         },
         {
           "level": 3,
           "title": "~~KI-09 — Tool calls no funcionan en path streaming (TUI/voz)~~ ✅ RESUELTO (2026-05-23)",
-          "line": 588
+          "line": 591
         },
         {
           "level": 2,
           "title": "Menores (no bloquean pero degradan experiencia)",
-          "line": 598
+          "line": 601
         },
         {
           "level": 3,
           "title": "~~KI-01 — Tool-call loop no implementado~~ ✅ RESUELTO (path no-streaming)",
-          "line": 600
-        },
-        {
-          "level": 3,
-          "title": "~~KI-02 — Voz no conectada al TUI~~ ✅ RESUELTO",
           "line": 603
         },
         {
           "level": 3,
-          "title": "~~KI-03 — Personalidad: ajustes pendientes del usuario~~ ✅ RESUELTO (2026-05-18)",
+          "title": "~~KI-02 — Voz no conectada al TUI~~ ✅ RESUELTO",
           "line": 606
         },
         {
           "level": 3,
-          "title": "~~KI-04 — Cost tracking acumulativo no implementado~~ ✅ RESUELTO (2026-05-24)",
+          "title": "~~KI-03 — Personalidad: ajustes pendientes del usuario~~ ✅ RESUELTO (2026-05-18)",
           "line": 609
         },
         {
           "level": 3,
-          "title": "KI-05 — `jarvis-tui` requiere `uv run` + `cd`",
+          "title": "~~KI-04 — Cost tracking acumulativo no implementado~~ ✅ RESUELTO (2026-05-24)",
           "line": 612
         },
         {
           "level": 3,
-          "title": "~~KI-06 — LLM puede alucinar tool calls (no wired)~~ ⤴ MIGRADO a KI-09",
-          "line": 617
+          "title": "KI-05 — `jarvis-tui` requiere `uv run` + `cd`",
+          "line": 615
         },
         {
           "level": 3,
-          "title": "~~KI-07 — Browser session no persiste entre sesiones CLI~~ ✅ RESUELTO (2026-06-02)",
+          "title": "~~KI-06 — LLM puede alucinar tool calls (no wired)~~ ⤴ MIGRADO a KI-09",
           "line": 620
         },
         {
           "level": 3,
+          "title": "~~KI-07 — Browser session no persiste entre sesiones CLI~~ ✅ RESUELTO (2026-06-02)",
+          "line": 623
+        },
+        {
+          "level": 3,
           "title": "~~KI-23 — Google bloquea login en Playwright Chromium (detección de automatización)~~ ✅ RESUELTO (2026-06-06)",
-          "line": 624
+          "line": 627
         },
         {
           "level": 3,
           "title": "~~KI-08 — mypy error pre-existente en embedder.py~~ ✅ RESUELTO",
-          "line": 631
-        },
-        {
-          "level": 3,
-          "title": "KI-10 — `pipewire-alsa` no instalado en hub silenciosamente rompe device 8 🟡 NUEVO",
           "line": 634
         },
         {
           "level": 3,
+          "title": "KI-10 — `pipewire-alsa` no instalado en hub silenciosamente rompe device 8 🟡 NUEVO",
+          "line": 637
+        },
+        {
+          "level": 3,
           "title": "~~KI-13 — PortAudio `Invalid number of channels [PaErrorCode -9998]`~~ ✅ RESUELTO (2026-05-23)",
-          "line": 642
+          "line": 645
         },
         {
           "level": 3,
           "title": "~~KI-14 — Whisper alucina sobre silencio/ruido~~ ✅ RESUELTO (2026-05-24)",
-          "line": 647
+          "line": 650
         },
         {
           "level": 3,
           "title": "~~KI-15 — TUI no podía conceder consentimiento de routing (personal-sensitive → nube)~~ ✅ RESUELTO (2026-05-26)",
-          "line": 655
+          "line": 658
         },
         {
           "level": 3,
           "title": "~~KI-16 — Confirmación de tools (y/n) se rompía en modo voz~~ ✅ RESUELTO (2026-05-26)",
-          "line": 659
+          "line": 662
         },
         {
           "level": 3,
           "title": "~~KI-17 — TUI: \"No puedo enviar correos\" sin compuerta (envío no ocurre)~~ ✅ RESUELTO (2026-05-26)",
-          "line": 664
+          "line": 667
         },
         {
           "level": 3,
           "title": "KI-11 — Ambient stream STT sin language hint 🟡",
-          "line": 673
+          "line": 676
         },
         {
           "level": 3,
           "title": "KI-18 — `recall` no recupera bien la memoria 🟡 CORE REPAIRED; UX VALIDATION OPEN",
-          "line": 678
+          "line": 681
         },
         {
           "level": 3,
           "title": "KI-19 — STT escribe mal el cuerpo de algunos correos 🟡 ABIERTO",
-          "line": 690
+          "line": 693
         },
         {
           "level": 3,
           "title": "KI-20 — Confirmaciones de seguimiento (\"sí\") pierden la intención de acción 🔴 ABIERTO",
-          "line": 695
+          "line": 698
         },
         {
           "level": 3,
           "title": "KI-21 — `drive_read` no extrae contenido de PDF/DOCX (solo metadata) 🟡 ABIERTO",
-          "line": 703
+          "line": 706
         },
         {
           "level": 3,
           "title": "~~KI-22 — Error 400 `tool_use_failed` crudo llegaba al usuario~~ ✅ RESUELTO (2026-05-26)",
-          "line": 715
+          "line": 718
         },
         {
           "level": 3,
           "title": "KI-24 — Gmail API token expirado (la API directa falla, cae al navegador) 🟡 ABIERTO",
-          "line": 719
+          "line": 722
         },
         {
           "level": 3,
           "title": "KI-25 — Latencia del tool-loop de browser (≈15s por mensaje) 🟡 ABIERTO (Media — es el modelo, no el backend)",
-          "line": 730
+          "line": 733
         },
         {
           "level": 3,
           "title": "~~KI-26 — Modalidad `supervised_browser` no fuerza browser tools (el modelo elige la API)~~ ✅ RESUELTO (2026-06-07, paths principales)",
-          "line": 762
+          "line": 765
         },
         {
           "level": 3,
           "title": "~~KI-27 — Modalidad no es pegajosa: follow-ups sin cue salen del navegador~~ ✅ RESUELTO (2026-06-07)",
-          "line": 770
+          "line": 773
         },
         {
           "level": 3,
           "title": "KI-42 — El agente no abre el correo pedido: devuelve la bandeja y agota el tool-loop 🟢 NO REPRODUCIDO (2026-07-12)",
-          "line": 777
+          "line": 780
         },
         {
           "level": 3,
           "title": "KI-43 — BrowserOS no arranca desde el servicio systemd: sin `WAYLAND_DISPLAY`/`DISPLAY` ✅ RESUELTO (2026-07-09)",
-          "line": 814
+          "line": 817
         },
         {
           "level": 3,
           "title": "KI-44 — Windowrule de ws10 no dispara: BrowserOS corre en XWayland y la clase va capitalizada ✅ RESUELTO (2026-07-12)",
-          "line": 850
+          "line": 853
         },
         {
           "level": 3,
           "title": "KI-45 — Sesión MCP cacheada queda muerta si BrowserOS muere: el browser entero se atasca ✅ FIX APLICADO — smoke en vivo pendiente (2026-07-12)",
-          "line": 867
+          "line": 870
         },
         {
           "level": 2,
           "title": "Verificar antes de cada avance de fase",
-          "line": 892
+          "line": 895
         }
       ]
     },
@@ -19306,8 +19747,8 @@
     },
     {
       "path": "docs/reviews/2026-09-05-recovery-plan.md",
-      "lines": 236,
-      "sha256": "8520c47450e9ed7c19b0c1736f4c3c381d16510124a3ebaf0dab1758dcc6630a",
+      "lines": 242,
+      "sha256": "290c5fb9d5fdbb8f9f5e07b4346fa9b8aec0d94c42050ee2464df0461b7f4c40",
       "headings": [
         {
           "level": 1,
@@ -19316,63 +19757,63 @@
         },
         {
           "level": 2,
-          "title": "Implementation status — 2026-09-14",
+          "title": "Implementation status — 2026-09-15",
           "line": 8
         },
         {
           "level": 2,
           "title": "Intended product behavior",
-          "line": 20
+          "line": 26
         },
         {
           "level": 2,
           "title": "Strategy choice",
-          "line": 32
+          "line": 38
         },
         {
           "level": 2,
           "title": "Delivery 0 — Shared runtime and a trustworthy execution boundary",
-          "line": 44
+          "line": 50
         },
         {
           "level": 2,
           "title": "Delivery 1 — Useful persistent preferences",
-          "line": 78
+          "line": 84
         },
         {
           "level": 3,
           "title": "1A. Explicit memory write / correction / forgetting",
-          "line": 82
+          "line": 88
         },
         {
           "level": 3,
           "title": "1B. Automatic read path on every turn",
-          "line": 100
+          "line": 106
         },
         {
           "level": 3,
           "title": "1C. Replace hash recall without losing history",
-          "line": 120
+          "line": 126
         },
         {
           "level": 2,
           "title": "Delivery 2 — Browser actions that understand and finish the request",
-          "line": 168
+          "line": 174
         },
         {
           "level": 2,
           "title": "Delivery 3 — Persistent task execution and proactive features",
-          "line": 207
+          "line": 213
         },
         {
           "level": 2,
           "title": "Delivery 4 — One brain, remote nodes and 24/7 operation",
-          "line": 219
+          "line": 225
         },
         {
           "level": 2,
-          "title": "First implementation slice to take next",
-          "line": 230
+          "title": "Original first implementation slice (now delivered)",
+          "line": 236
         }
       ]
     },
@@ -26063,6 +26504,73 @@
       ]
     },
     {
+      "path": "docs/sessions/2026-09-15-browser-task-contract.md",
+      "lines": 103,
+      "sha256": "54abbe9f7ee341ef3b24bffdddbbc42c1a28c6ed10fbcd61b356f9425565c547",
+      "headings": [
+        {
+          "level": 1,
+          "title": "Session handoff — conversation-owned browser task contract",
+          "line": 1
+        },
+        {
+          "level": 2,
+          "title": "Date / Date range",
+          "line": 3
+        },
+        {
+          "level": 2,
+          "title": "Phase / sub-phase",
+          "line": 6
+        },
+        {
+          "level": 2,
+          "title": "Goal of this session",
+          "line": 9
+        },
+        {
+          "level": 2,
+          "title": "What was done",
+          "line": 14
+        },
+        {
+          "level": 2,
+          "title": "Decisions taken in this session",
+          "line": 39
+        },
+        {
+          "level": 2,
+          "title": "What is NOT done (carry-over)",
+          "line": 54
+        },
+        {
+          "level": 2,
+          "title": "How to retake",
+          "line": 68
+        },
+        {
+          "level": 2,
+          "title": "Risks / surprises",
+          "line": 77
+        },
+        {
+          "level": 2,
+          "title": "Tests / validation status",
+          "line": 88
+        },
+        {
+          "level": 2,
+          "title": "Smoke tests pendientes (gate para avanzar)",
+          "line": 97
+        },
+        {
+          "level": 2,
+          "title": "Token / time budget used",
+          "line": 102
+        }
+      ]
+    },
+    {
       "path": "docs/setup/google-integration.md",
       "lines": 101,
       "sha256": "e1a47b291c705dd8d2e609cb17fb2f07ae0a5659362232a7ac82a1b08b5ad77f",
@@ -26153,8 +26661,8 @@
     },
     {
       "path": "docs/smoke-test-diary.md",
-      "lines": 837,
-      "sha256": "132c63322deb6306b6b38b5f775f8dca691b2bf106de8302a6e7d9ad85e927e6",
+      "lines": 852,
+      "sha256": "e0fe13213d6a40f504acecc68928dd271aee2c1f6c969bb87ec31b6a554a95c6",
       "headings": [
         {
           "level": 1,
@@ -26163,138 +26671,143 @@
         },
         {
           "level": 2,
-          "title": "ST-28 — Semantic history and resumable migration (local)",
+          "title": "ST-29 — Conversation-owned BrowserOS contract (localhost)",
           "line": 14
         },
         {
           "level": 2,
+          "title": "ST-28 — Semantic history and resumable migration (local)",
+          "line": 29
+        },
+        {
+          "level": 2,
           "title": "ST-27 — Persistent explicit preferences (local inference)",
-          "line": 33
+          "line": 48
         },
         {
           "level": 2,
           "title": "Política de gate — LEER ANTES DE AVANZAR",
-          "line": 47
+          "line": 62
         },
         {
           "level": 2,
           "title": "Pre-requisitos globales (instalar UNA vez en el Hub)",
-          "line": 61
+          "line": 76
         },
         {
           "level": 2,
           "title": "ST-01 — jarvis-core: healthz y CLI básico",
-          "line": 80
+          "line": 95
         },
         {
           "level": 2,
           "title": "ST-02 — jarvis CLI end-to-end (con LLM)",
-          "line": 100
+          "line": 115
         },
         {
           "level": 2,
           "title": "ST-03 — TUI (interfaz de terminal)",
-          "line": 120
+          "line": 135
         },
         {
           "level": 2,
           "title": "ST-04 — STT (faster-whisper)",
-          "line": 138
+          "line": 153
         },
         {
           "level": 2,
           "title": "ST-05 — TTS (Piper)",
-          "line": 170
+          "line": 185
         },
         {
           "level": 2,
           "title": "ST-06 — Wake word (openWakeWord)",
-          "line": 211
+          "line": 226
         },
         {
           "level": 2,
           "title": "ST-07 — Speaker enrollment + verification (SpeechBrain)",
-          "line": 250
+          "line": 265
         },
         {
           "level": 2,
           "title": "ST-08 — Voice loop completo (jarvis-host)",
-          "line": 296
+          "line": 311
         },
         {
           "level": 2,
           "title": "ST-09 — Ambient session core (jarvis_core/ambient/)",
-          "line": 326
+          "line": 341
         },
         {
           "level": 2,
           "title": "ST-10 — Ambient mode completo (jarvis-host --ambient)",
-          "line": 361
+          "line": 376
         },
         {
           "level": 2,
           "title": "ST-11 — OS control tools (Phase 3a)",
-          "line": 408
+          "line": 423
         },
         {
           "level": 2,
           "title": "ST-12 — Web tools (Phase 3b.1)",
-          "line": 451
+          "line": 466
         },
         {
           "level": 2,
           "title": "ST-13 — Personal knowledge ingest (Phase 3e)",
-          "line": 491
+          "line": 506
         },
         {
           "level": 2,
           "title": "ST-15 — TUI voice mode con Groq (Phase 2 polish)",
-          "line": 541
+          "line": 556
         },
         {
           "level": 2,
           "title": "ST-16 — Tool execution end-to-end en streaming (Phase 2.7)",
-          "line": 584
+          "line": 599
         },
         {
           "level": 2,
           "title": "ST-17 — Code execution sandbox (Phase 3c)",
-          "line": 626
+          "line": 641
         },
         {
           "level": 2,
           "title": "Checklist de estado",
-          "line": 671
+          "line": 686
         },
         {
           "level": 3,
           "title": "ST-18 / ST-19 — cómo correrlos en el Hub",
-          "line": 701
+          "line": 716
         },
         {
           "level": 3,
           "title": "ST-20 — Parakeet-TDT STT local (Fase B) — cómo correrlo en el Hub",
-          "line": 732
+          "line": 747
         },
         {
           "level": 3,
           "title": "ST-25 / ST-26 — Browser por voz: gate de cierre KI-44/KI-45 (cómo correrlos en el Hub)",
-          "line": 765
+          "line": 780
         },
         {
           "level": 4,
           "title": "ST-25 / ST-26 en Mac hub (actual, 2026-08-22)",
-          "line": 778
+          "line": 793
         },
         {
           "level": 2,
           "title": "Cómo reportar resultados a Claude",
-          "line": 818
+          "line": 833
         },
         {
           "level": 2,
           "title": "Issues abiertos (durante smoke testing)",
-          "line": 828
+          "line": 843
         }
       ]
     },
@@ -26507,6 +27020,47 @@
       "path": "scripts/setup-keyring-unlock.sh",
       "lines": 40,
       "sha256": "1a22539db699b159cacc63373d065259c59ba0e329cd8d686116656dad316dc1"
+    },
+    {
+      "path": "scripts/smoke_browser.py",
+      "lines": 136,
+      "sha256": "a5239cc20f8f9abfef07e3297857d13feeecc403fffaa556262d05cffebfaf35",
+      "summary": "Live BrowserOS contract on localhost fixtures; never opens an owner account.",
+      "symbols": [
+        {
+          "name": "Fixture",
+          "line": 30,
+          "kind": "ClassDef"
+        },
+        {
+          "name": "Fixture.do_GET",
+          "line": 31,
+          "kind": "FunctionDef"
+        },
+        {
+          "name": "Fixture.log_message",
+          "line": 49,
+          "kind": "FunctionDef"
+        },
+        {
+          "name": "main",
+          "line": 53,
+          "kind": "AsyncFunctionDef"
+        }
+      ],
+      "imports": [
+        "__future__",
+        "asyncio",
+        "http.server",
+        "jarvis_core.tools.base",
+        "jarvis_core.tools.builtins.browser",
+        "jarvis_core.tools.builtins.browser.actor",
+        "jarvis_core.tools.dispatcher",
+        "json",
+        "threading",
+        "time",
+        "typing"
+      ]
     },
     {
       "path": "scripts/smoke_history.py",

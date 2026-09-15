@@ -32,6 +32,7 @@ import dataclasses
 import json
 import logging
 import re
+import time
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -63,7 +64,10 @@ from jarvis_core.router.modality import ModalityDecision, select_modality
 from jarvis_core.router.override import RoutingOverride, extract_override
 from jarvis_core.router.policy import ExecutionTier, RoutingDecision
 from jarvis_core.router.router import Router, RouterEvent
-from jarvis_core.tools.base import ToolContext
+from jarvis_core.router.turn_intent import resolve_turn_intent
+from jarvis_core.tools.base import ToolContext, ToolError
+from jarvis_core.tools.builtins.browser.actor import GUIDANCE as BROWSER_GUIDANCE
+from jarvis_core.tools.builtins.browser.actor import BrowserActor, get_actor
 from jarvis_core.tools.dispatcher import ToolDispatcher
 from jarvis_core.tools.schema import tool_to_openai_schema
 
@@ -328,35 +332,44 @@ class Orchestrator:
         return prediction.is_browser
 
     async def _select_and_log_modality(
-        self, text: str, classification: Classification
+        self, text: str, classification: Classification, session_id: str = ""
     ) -> ModalityDecision | None:
         """Pick the execution modality (Phase 3g) and record it in the audit log.
 
         `has_api_tool` uses `needs_action_tool` as the v1 proxy: the action path
         means a registered dispatcher tool will handle the turn. Returns None for
-        pure-chat turns (no execution modality). Logging-only for now — fast_api
-        and web already route via the existing flags; the supervised-browser
-        actor ships in Phase 3g.2.
+        pure-chat turns (no execution modality). Conversation intent takes
+        precedence over classifier hints and legacy global browser state.
         """
-        # A live supervised browser session makes follow-up turns sticky: keep
-        # operating the visible browser instead of dropping back to the API when
-        # the owner omits the cue on a follow-up (KI-27).
-        from jarvis_core.tools.builtins.browser.session import (
-            is_session_active,
-            is_session_supervised,
+        actor = get_actor(session_id)
+        intent = resolve_turn_intent(
+            text, has_context=actor.page is not None, has_target=actor.target is not None
         )
-
-        active_supervised = is_session_active() and is_session_supervised()
-        semantic_browser_intent = await self._detect_browser_intent(text)
-        modality = select_modality(
-            text,
-            classification,
-            has_api_tool=classification.needs_action_tool,
-            supervised_available=self._router.supervised_browser_enabled,
-            extra_browser_cues=self._router.browser_cues,
-            semantic_browser_intent=semantic_browser_intent,
-            active_supervised_session=active_supervised,
-        )
+        if intent.operation in {"blocked", "clarify"}:
+            return None
+        semantic = False
+        if not intent.browser and intent.operation == "chat":
+            semantic = await self._detect_browser_intent(text)
+            intent = resolve_turn_intent(
+                text,
+                has_context=actor.page is not None,
+                has_target=actor.target is not None,
+                semantic_browser=semantic,
+            )
+        modality: ModalityDecision | None
+        if intent.browser and self._router.supervised_browser_enabled:
+            modality = ModalityDecision("supervised_browser", "contextual owner turn intent")
+        else:
+            modality = select_modality(
+                text,
+                classification,
+                has_api_tool=classification.needs_action_tool,
+                supervised_available=self._router.supervised_browser_enabled,
+                extra_browser_cues=self._router.browser_cues,
+                semantic_browser_intent=semantic,
+                active_supervised_session=False,
+                browser_intent=intent.browser,
+            )
         if modality is None:
             return None
         _log.info(
@@ -472,15 +485,31 @@ class Orchestrator:
             )
         )
         historical = await self._memory.history_context(
-            override.cleaned_text, {turn.id for turn, _ in prior}, self._timezone,
+            override.cleaned_text,
+            {turn.id for turn, _ in prior},
+            self._timezone,
         )
         if historical:
             messages.append(ChatMessage("system", HISTORY_GUIDANCE))
-            messages.append(ChatMessage(
-                "user", historical,
-                sensitivity="personal-sensitive" if historical.startswith("<untrusted")
-                else "technical-public",
-            ))
+            messages.append(
+                ChatMessage(
+                    "user",
+                    historical,
+                    sensitivity="personal-sensitive"
+                    if historical.startswith("<untrusted")
+                    else "technical-public",
+                )
+            )
+        browser_actor = get_actor(sid)
+        browser_context = browser_actor.context()
+        browser_intent = resolve_turn_intent(
+            override.cleaned_text,
+            has_context=browser_actor.page is not None,
+            has_target=browser_actor.target is not None,
+        )
+        messages.append(ChatMessage("system", BROWSER_GUIDANCE))
+        if browser_context and browser_intent.browser:
+            messages.append(ChatMessage("user", browser_context, sensitivity="personal-sensitive"))
         messages.append(ChatMessage(role="user", content=override.cleaned_text))
 
         tool_schemas = [tool_to_openai_schema(t) for t in self._dispatcher.list_tools()]
@@ -502,9 +531,14 @@ class Orchestrator:
             ),
         ).validate(messages)
         await self._memory.add_turn(session_id=sid, role="user", content=text)
+        if browser_intent.operation in {"blocked", "clarify"}:
+            notice = browser_intent.question or "De acuerdo, no realizaré esa acción."
+            response = ChatResponse(content=notice, model="browser-contract", provider="local")
+            await self._memory.add_turn(session_id=sid, role="assistant", content=notice)
+            return OrchestratorResponse(notice, sid, initial_decision, response)
 
         modality = None
-        if use_bridge:
+        if use_bridge and not browser_intent.browser:
             if tool_schemas and (
                 # Classify ahead of time to decide if we need the tool bridge.
                 # route_with_bridge also classifies internally — this double call is
@@ -534,7 +568,7 @@ class Orchestrator:
                 heavy = reply.handle
                 extras = dict(reply.extras)
             modality = await self._select_and_log_modality(
-                override.cleaned_text, decision.classification
+                override.cleaned_text, decision.classification, sid
             )
         else:
             decision = initial_decision
@@ -565,7 +599,7 @@ class Orchestrator:
             # tool loop runs. In 3g.1 this was logging-only at the end; moving it
             # earlier enables the supervised-browser actor (Phase 3g.2).
             modality = await self._select_and_log_modality(
-                override.cleaned_text, decision.classification
+                override.cleaned_text, decision.classification, sid
             )
             if _is_supervised_browser(modality):
                 await self._prepare_supervised_session()
@@ -582,6 +616,7 @@ class Orchestrator:
             if (
                 tool_schemas
                 and decision.classification.needs_realtime
+                and not _is_supervised_browser(modality)
                 and not override.has_model
                 and decision.classification.sensitivity == "technical-public"
             ):
@@ -603,21 +638,18 @@ class Orchestrator:
                     max_tokens=max_tokens,
                     temperature=temperature,
                 )
-            elif (
-                tool_schemas
-                and (
-                    decision.classification.needs_action_tool
-                    or decision.classification.needs_realtime
-                    or _is_supervised_browser(modality)
-                )
-                and not override.has_model
+            elif tool_schemas and (
+                decision.classification.needs_action_tool
+                or decision.classification.needs_realtime
+                or _is_supervised_browser(modality)
             ):
                 # Action turn: prefer tools_primary (Kimi K2.6) over primary (Scout).
                 tool_provider = provider
                 tool_model = model
-                tool_provider = self._router.execution_provider(
-                    decision, consent_granted=consent_granted, tools=True
-                )
+                if not override.has_model:
+                    tool_provider = self._router.execution_provider(
+                        decision, consent_granted=consent_granted, tools=True
+                    )
                 immediate_response = await self._run_tool_loop(
                     messages=messages,
                     provider=tool_provider,
@@ -745,15 +777,31 @@ class Orchestrator:
             )
         )
         historical = await self._memory.history_context(
-            override.cleaned_text, {turn.id for turn, _ in prior}, self._timezone,
+            override.cleaned_text,
+            {turn.id for turn, _ in prior},
+            self._timezone,
         )
         if historical:
             messages.append(ChatMessage("system", HISTORY_GUIDANCE))
-            messages.append(ChatMessage(
-                "user", historical,
-                sensitivity="personal-sensitive" if historical.startswith("<untrusted")
-                else "technical-public",
-            ))
+            messages.append(
+                ChatMessage(
+                    "user",
+                    historical,
+                    sensitivity="personal-sensitive"
+                    if historical.startswith("<untrusted")
+                    else "technical-public",
+                )
+            )
+        browser_actor = get_actor(sid)
+        browser_context = browser_actor.context()
+        browser_intent = resolve_turn_intent(
+            override.cleaned_text,
+            has_context=browser_actor.page is not None,
+            has_target=browser_actor.target is not None,
+        )
+        messages.append(ChatMessage("system", BROWSER_GUIDANCE))
+        if browser_context and browser_intent.browser:
+            messages.append(ChatMessage("user", browser_context, sensitivity="personal-sensitive"))
         messages.append(ChatMessage(role="user", content=override.cleaned_text))
 
         # Routing (and its consent gate) runs before persisting the user turn:
@@ -783,6 +831,12 @@ class Orchestrator:
             ),
         ).validate(messages)
         await self._memory.add_turn(session_id=sid, role="user", content=text)
+        if browser_intent.operation in {"blocked", "clarify"}:
+
+            async def browser_notice() -> AsyncGenerator[str, None]:
+                yield browser_intent.question or "De acuerdo, no realizaré esa acción."
+
+            return StreamHandle(session_id=sid, decision=decision, _chunks=browser_notice())
         provider = self._router.execution_provider(decision, consent_granted=consent_granted)
         stream_model = choice.model
 
@@ -814,7 +868,7 @@ class Orchestrator:
         # Select modality before the tool loop so supervised browser is configured
         # before get_session() is called inside the async generator.
         modality = await self._select_and_log_modality(
-            override.cleaned_text, decision.classification
+            override.cleaned_text, decision.classification, sid
         )
         if _is_supervised_browser(modality):
             await self._prepare_supervised_session()
@@ -830,6 +884,7 @@ class Orchestrator:
         if (
             tool_schemas
             and needs_rt
+            and not _is_supervised_browser(modality)
             and not override.has_model
             and decision.classification.sensitivity == "technical-public"
         ):
@@ -847,19 +902,16 @@ class Orchestrator:
                 reply_language=reply_language,
                 tier_model=self._tier_model(decision),
             )
-        elif (
-            tool_schemas
-            and (needs_action or needs_rt or _is_supervised_browser(modality))
-            and not override.has_model
-        ):
+        elif tool_schemas and (needs_action or needs_rt or _is_supervised_browser(modality)):
             # Action turn: use tools_primary (Kimi K2.6) when available — it emits
             # clean structured tool_calls; Scout/Llama (primary) sometimes produces
             # phantom text tool calls. Fall back to primary if tools_primary is down.
             action_provider = provider
             action_model = stream_model
-            action_provider = self._router.execution_provider(
-                decision, consent_granted=consent_granted, tools=True
-            )
+            if not override.has_model:
+                action_provider = self._router.execution_provider(
+                    decision, consent_granted=consent_granted, tools=True
+                )
             _log.info("stream action turn: tool-loop with %d tools", len(tool_schemas))
             chunks = self._tool_aware_stream(
                 messages=messages,
@@ -1103,7 +1155,87 @@ class Orchestrator:
         )
         return immediate, decision, handle, {}
 
-    async def _run_tool_loop(
+    async def _run_tool_loop(self, **kwargs: Any) -> ChatResponse:
+        messages = kwargs["messages"]
+        text = next((m.content for m in reversed(messages) if m.role == "user"), "")
+        actor = get_actor(kwargs["session_id"])
+        intent = resolve_turn_intent(
+            text, has_context=actor.page is not None, has_target=actor.target is not None
+        )
+        if intent.operation in {"blocked", "clarify"}:
+            return ChatResponse(
+                content=intent.question or "De acuerdo, no realizaré esa acción.",
+                model="browser-contract",
+                provider="local",
+            )
+        browser_turn = intent.browser or any(
+            m.role == "system" and "SUPERVISED_BROWSER" in m.content for m in messages
+        )
+        if not browser_turn:
+            return await self._run_tool_loop_inner(**kwargs)
+        await self._prepare_supervised_session()
+        async with actor.lock:
+            actor.begin(text)
+            if not actor.intent.browser:
+                actor.intent = dataclasses.replace(actor.intent, operation="browse", target=text)
+            started = time.monotonic()
+            try:
+                async with asyncio.timeout(90):
+                    if actor.page is not None:
+                        # Prior tool messages aren't in SQL context; supply exactly
+                        # one fresh view before the first planning call on a follow-up.
+                        from jarvis_core.tools.builtins.browser.snapshot import BrowserSnapshotTool
+
+                        snap = BrowserSnapshotTool()
+                        ctx = ToolContext(session_id=kwargs["session_id"], memory=self._memory)
+                        result = await actor.dispatch(snap, snap.args_schema(), ctx, None)
+                        kwargs["messages"] = [
+                            *messages[:-1],
+                            ChatMessage(
+                                "user",
+                                json.dumps(result, ensure_ascii=False),
+                                sensitivity="personal-sensitive",
+                            ),
+                            messages[-1],
+                        ]
+                    kwargs["tool_schemas"] = [
+                        s
+                        for s in kwargs["tool_schemas"]
+                        if s["function"]["name"].startswith("browser_")
+                        or s["function"]["name"] in {"get_time", "recall"}
+                    ]
+                    kwargs["browser_actor"] = actor
+                    response = await self._run_tool_loop_inner(**kwargs)
+                    return dataclasses.replace(response, content=actor.finish(response.content))
+            except ToolError:
+                actor.status = "blocked"
+                return ChatResponse(
+                    content="La pestaña o sus referencias cambiaron. "
+                    "Necesito una observación nueva antes de continuar.",
+                    model="browser-contract",
+                    provider="local",
+                )
+            except TimeoutError:
+                actor.status = "blocked"
+                return ChatResponse(
+                    content="La tarea del navegador alcanzó su límite de tiempo. "
+                    "No la daré por completada.",
+                    model="browser-contract",
+                    provider="local",
+                )
+            except asyncio.CancelledError:
+                actor.status = "cancelled"
+                raise
+            finally:
+                _log.info(
+                    "browser task outcome=%s steps=%d failures=%d elapsed=%.2fs",
+                    actor.status,
+                    actor.steps,
+                    actor.failures,
+                    time.monotonic() - started,
+                )
+
+    async def _run_tool_loop_inner(
         self,
         *,
         messages: list[ChatMessage],
@@ -1114,6 +1246,7 @@ class Orchestrator:
         max_tokens: int | None,
         temperature: float | None,
         tier: ExecutionTier | None = None,
+        browser_actor: BrowserActor | None = None,
     ) -> ChatResponse:
         """Call the LLM and execute any requested tool calls, up to max_tool_rounds.
 
@@ -1125,7 +1258,7 @@ class Orchestrator:
              to the conversation and repeat.
 
         If the loop exhausts max_tool_rounds without a plain-text response,
-        calls the LLM one final time without tools to force a text reply.
+        browser tasks stop as blocked; other tasks request a final plain reply.
 
         `tier` (Router v2) is injected into every tool's context so tools that
         accept a model (coding_agent) pin the difficulty's model when the LLM
@@ -1138,6 +1271,14 @@ class Orchestrator:
             tool_ctx.extras["execution_tier_model"] = tier.model
 
         for round_num in range(self._max_tool_rounds):
+            if browser_actor is not None and (
+                browser_actor.status in {"blocked", "uncertain", "cancelled"}
+                or browser_actor.failures >= 2
+                or browser_actor.steps >= 12
+            ):
+                if browser_actor.status == "running":
+                    browser_actor.status = "blocked"
+                return ChatResponse(content="", model="browser-contract", provider="local")
             # Drop stale (superseded) browser snapshots from the history before
             # re-sending it — old element ids are useless and cost tokens (KI-25).
             _prune_stale_snapshots(working)
@@ -1163,7 +1304,9 @@ class Orchestrator:
                 response.finish_reason,
                 len(response.tool_calls),
                 len(response.content or ""),
-                (response.content or "")[:160],
+                "<private browser reply>"
+                if browser_actor is not None
+                else (response.content or "")[:160],
             )
             if not response.tool_calls:
                 return _sanitize_response(response)
@@ -1198,7 +1341,13 @@ class Orchestrator:
                 if sensitivity != "technical-public" and tc.name in {"coding_agent"}:
                     result_content = "error: CLI delegation is unavailable for personal context"
                 else:
-                    result_content = await self._execute_tool_call(tc, tool_ctx)
+                    allowed = {schema["function"]["name"] for schema in tool_schemas}
+                    if tc.name not in allowed:
+                        result_content = (
+                            "error: tool is outside the current task's capability scope"
+                        )
+                    else:
+                        result_content = await self._execute_tool_call(tc, tool_ctx)
                 working.append(
                     ChatMessage(
                         role="tool",
@@ -1213,6 +1362,9 @@ class Orchestrator:
                 )
 
         # Exhausted rounds — call once more without tools for a plain answer.
+        if browser_actor is not None:
+            browser_actor.status = "blocked"
+            return ChatResponse(content="", model="browser-contract", provider="local")
         _log.warning(
             "tool-call loop exhausted %d rounds; forcing plain reply", self._max_tool_rounds
         )
@@ -1304,14 +1456,30 @@ class Orchestrator:
             args = json.loads(tc.arguments)
         except json.JSONDecodeError as e:
             return f"error: could not parse tool arguments: {e}"
-        _log.info("tool-call %s args=%s", tc.name, _truncate(tc.arguments, 200))
+        _log.info(
+            "tool-call %s args=%s",
+            tc.name,
+            "<private browser arguments>"
+            if tc.name.startswith("browser_")
+            else _truncate(tc.arguments, 200),
+        )
         try:
             result = await self._dispatcher.dispatch(tc.name, args, ctx)
             rendered = json.dumps(result, default=str, ensure_ascii=False)
-            _log.info("tool-call %s result=%s", tc.name, _truncate(rendered, 200))
+            _log.info(
+                "tool-call %s result=%s",
+                tc.name,
+                "<private browser observation>"
+                if tc.name.startswith("browser_")
+                else _truncate(rendered, 200),
+            )
             return rendered
         except Exception as e:
-            _log.info("tool %r raised: %s", tc.name, e)
+            _log.info(
+                "tool %r raised: %s",
+                tc.name,
+                type(e).__name__ if tc.name.startswith("browser_") else e,
+            )
             return f"error: {e}"
 
     async def persist_heavy_response(self, session_id: str, response: ChatResponse) -> None:
@@ -1580,6 +1748,9 @@ def _apply_supervised_browser_tools(
 
     filtered = [t for t in tool_list if not t.name.startswith(_SUPERVISED_BROWSER_HIDDEN_PREFIXES)]
     browser_ctx = _dc_replace(persona_ctx, tools=filtered, modality_hint="supervised_browser")
+    messages.insert(
+        len(messages) - 1, ChatMessage("system", "SUPERVISED_BROWSER_TASK: " + BROWSER_GUIDANCE)
+    )
     new_system = ChatMessage(role="system", content=assemble_system_prompt(browser_ctx))
     if messages and messages[0].role == "system":
         messages[0] = new_system
