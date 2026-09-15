@@ -8,8 +8,10 @@ consistent in one place.
 from __future__ import annotations
 
 import hashlib
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -18,6 +20,9 @@ from jarvis_core.memory.crypto import MemoryCipher
 from jarvis_core.memory.db import session_scope
 from jarvis_core.memory.models import AuditLog, Fact, Session, ToolCall, Turn
 from jarvis_core.memory.vector import LanceVectorStore, VectorHit
+
+if TYPE_CHECKING:
+    from jarvis_core.memory.episodic import EpisodicMemory
 
 
 @dataclass(frozen=True)
@@ -44,10 +49,14 @@ class MemoryManager:
         sessionmaker: async_sessionmaker[AsyncSession],
         vector_store: LanceVectorStore,
         cipher: MemoryCipher,
+        *,
+        episodic: EpisodicMemory | None = None,
     ) -> None:
         self._sm = sessionmaker
         self._vec = vector_store
         self._cipher = cipher
+        self.episodic = episodic
+        self.history_disabled = False
         from jarvis_core.memory.preferences import PreferenceStore
 
         self.preferences = PreferenceStore(sessionmaker, cipher)
@@ -96,13 +105,25 @@ class MemoryManager:
         if role.startswith("memory_"):
             return row
 
-        await self._vec.add(
-            id=turn_id,
-            text=content,
-            session_id=session_id,
-            role=role,
-            created_at=created_at_iso,
-        )
+        if self.history_disabled:
+            return row
+        if self.episodic is not None:
+            self.episodic.notify()
+        else:
+            # Legacy/test store; a derived index outage must not lose a SQL turn.
+            try:
+                await self._vec.add(
+                    id=turn_id,
+                    text=content,
+                    session_id=session_id,
+                    role=role,
+                    created_at=created_at_iso,
+                )
+            except Exception as exc:
+                logging.getLogger(__name__).warning(
+                    "Legacy indexing failed (%s); turn persisted in SQL",
+                    type(exc).__name__,
+                )
         return row
 
     def decrypt_turn(self, turn: Turn) -> str:
@@ -130,6 +151,26 @@ class MemoryManager:
 
     # ── Recall (vector) ────────────────────────────────────────────
     async def recall(self, query: str, k: int = 5) -> list[RecallHit]:
+        if self.history_disabled:
+            return []
+        if self.episodic is not None:
+            rows = await self.episodic.search(query, k=k)
+            return [
+                RecallHit(
+                    **{
+                        key: row[key]
+                        for key in (
+                            "turn_id",
+                            "session_id",
+                            "role",
+                            "text",
+                            "created_at",
+                            "distance",
+                        )
+                    }
+                )
+                for row in rows
+            ]
         hits: list[VectorHit] = await self._vec.search(query, k=k)
         return [
             RecallHit(
@@ -143,6 +184,16 @@ class MemoryManager:
             for h in hits
             if not h.role.startswith("memory_")
         ]
+
+    async def history_context(
+        self,
+        query: str,
+        exclude_ids: set[str],
+        timezone: str | None = None,
+    ) -> str:
+        if self.episodic is None:
+            return ""
+        return await self.episodic.context(query, exclude_ids, timezone)
 
     # ── Facts ──────────────────────────────────────────────────────
     async def upsert_fact(

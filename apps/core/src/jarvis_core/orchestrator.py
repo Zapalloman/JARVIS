@@ -50,6 +50,7 @@ from jarvis_core.memory.conversation import (
     handle_memory_request,
     memory_request,
 )
+from jarvis_core.memory.episodic import HISTORY_GUIDANCE
 from jarvis_core.memory.manager import MemoryManager
 from jarvis_core.persona import PersonaContext, assemble_system_prompt
 from jarvis_core.router.bridge import BridgeHandle
@@ -470,6 +471,16 @@ class Orchestrator:
                 sensitivity="personal-sensitive" if preferences else "technical-public",
             )
         )
+        historical = await self._memory.history_context(
+            override.cleaned_text, {turn.id for turn, _ in prior}, self._timezone,
+        )
+        if historical:
+            messages.append(ChatMessage("system", HISTORY_GUIDANCE))
+            messages.append(ChatMessage(
+                "user", historical,
+                sensitivity="personal-sensitive" if historical.startswith("<untrusted")
+                else "technical-public",
+            ))
         messages.append(ChatMessage(role="user", content=override.cleaned_text))
 
         tool_schemas = [tool_to_openai_schema(t) for t in self._dispatcher.list_tools()]
@@ -733,6 +744,16 @@ class Orchestrator:
                 sensitivity="personal-sensitive" if preferences else "technical-public",
             )
         )
+        historical = await self._memory.history_context(
+            override.cleaned_text, {turn.id for turn, _ in prior}, self._timezone,
+        )
+        if historical:
+            messages.append(ChatMessage("system", HISTORY_GUIDANCE))
+            messages.append(ChatMessage(
+                "user", historical,
+                sensitivity="personal-sensitive" if historical.startswith("<untrusted")
+                else "technical-public",
+            ))
         messages.append(ChatMessage(role="user", content=override.cleaned_text))
 
         # Routing (and its consent gate) runs before persisting the user turn:

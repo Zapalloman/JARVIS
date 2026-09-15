@@ -9,8 +9,9 @@ LET TECH BE ACCESSIBLE FOR EVERYONE
 > **2026-09-14 implementation:** [persistent preferences](docs/memory-preferences.md)
 > now support explicit save, automatic reuse, correction and forgetting, with a
 > shared execution policy. Run `make test-all` for the Python apps. Restart Jarvis
-> to load the code changes. Semantic history recall and dependable browser tasks
-> remain in the [recovery plan](docs/reviews/2026-09-05-recovery-plan.md).
+> to load the code changes. [Semantic conversation history](docs/memory-history.md)
+> now adds local ES/EN retrieval, validated backup and resumable indexing. Dependable
+> browser tasks remain in the [recovery plan](docs/reviews/2026-09-05-recovery-plan.md).
 >
 > **2026-09-05 code audit:** the current implementation has confirmed gaps in conversational
 > memory, client parity, routing policy and browser task execution. Start with the

@@ -114,9 +114,10 @@ and fallback before versus after streaming output.
 
 ## Next work
 
-Historical semantic recall still uses `StubEmbedder`; it is not repaired by this
-preference store. The next memory slice must build a versioned semantic index from
-encrypted SQL with backup/restore, resumable reindexing and rollback.
+Historical semantic recall was subsequently replaced by the versioned local index
+in [semantic conversation history](memory-history.md), including validated encrypted
+backup, resumable SQL reindexing and rollback. Preferences remain authoritative;
+historical excerpts do not automatically become saved preferences.
 
 This delivery also repairs `browser_fill`: it returns the already-produced fresh
 snapshot with the standard untrusted wrapper, and snapshot pruning includes fill

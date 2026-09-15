@@ -11,6 +11,25 @@
 
 ---
 
+## ST-28 — Semantic history and resumable migration (local)
+
+**Passed 2026-09-14.** Run
+`apps/core/.venv/bin/python scripts/smoke_history.py --llm`.
+
+- Pinned local model: 21/21 calibration cases (ES/EN paraphrases, cross-language
+  retrieval, unrelated-query rejection); threshold 0.45. Small synthetic sample.
+- Encrypted SQL snapshot restored/validated before initial indexing.
+- New runtime and separate Python process recover the same source-backed excerpts.
+- A real local LLM answers a new-session question using a previously stored decision;
+  no recall tool is exposed, and the test refuses cloud providers.
+- Regression tests cover interrupted receipts, concurrent/late writes, unavailable
+  index, role exclusion, long-turn tails, prompt bounds/escaping and both response paths.
+- Local configured database: 103 eligible turns / 103 receipts, ready after migration.
+  No conversation contents or keys printed. Running Jarvis service was not restarted.
+
+See [the feature contract](memory-history.md) for limits. This does not validate
+BrowserOS task completion or promise perfect historical recall through voice.
+
 ## ST-27 — Persistent explicit preferences (local inference)
 
 **Passed 2026-09-14.** Run `apps/core/.venv/bin/python scripts/smoke_preferences.py`.

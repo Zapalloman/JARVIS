@@ -1,0 +1,156 @@
+{
+  "model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+  "revision": "e8f8c211226b894fcb81acc59f3b34ba3efd5f42",
+  "threshold": 0.45,
+  "cases": [
+    {
+      "case": 0,
+      "expected": 0,
+      "actual": 0,
+      "similarity": 0.7144,
+      "pass": true
+    },
+    {
+      "case": 1,
+      "expected": 1,
+      "actual": 1,
+      "similarity": 0.622,
+      "pass": true
+    },
+    {
+      "case": 2,
+      "expected": 2,
+      "actual": 2,
+      "similarity": 0.5587,
+      "pass": true
+    },
+    {
+      "case": 3,
+      "expected": 2,
+      "actual": 2,
+      "similarity": 0.5701,
+      "pass": true
+    },
+    {
+      "case": 4,
+      "expected": 0,
+      "actual": 0,
+      "similarity": 0.728,
+      "pass": true
+    },
+    {
+      "case": 5,
+      "expected": 3,
+      "actual": 3,
+      "similarity": 0.7282,
+      "pass": true
+    },
+    {
+      "case": 6,
+      "expected": 3,
+      "actual": 3,
+      "similarity": 0.7891,
+      "pass": true
+    },
+    {
+      "case": 7,
+      "expected": 5,
+      "actual": 5,
+      "similarity": 0.5153,
+      "pass": true
+    },
+    {
+      "case": 8,
+      "expected": 5,
+      "actual": 5,
+      "similarity": 0.6448,
+      "pass": true
+    },
+    {
+      "case": 9,
+      "expected": 4,
+      "actual": 4,
+      "similarity": 0.8712,
+      "pass": true
+    },
+    {
+      "case": 10,
+      "expected": 4,
+      "actual": 4,
+      "similarity": 0.8811,
+      "pass": true
+    },
+    {
+      "case": 11,
+      "expected": 6,
+      "actual": 6,
+      "similarity": 0.5835,
+      "pass": true
+    },
+    {
+      "case": 12,
+      "expected": 6,
+      "actual": 6,
+      "similarity": 0.6095,
+      "pass": true
+    },
+    {
+      "case": 13,
+      "expected": 7,
+      "actual": 7,
+      "similarity": 0.6372,
+      "pass": true
+    },
+    {
+      "case": 14,
+      "expected": 7,
+      "actual": 7,
+      "similarity": 0.6382,
+      "pass": true
+    },
+    {
+      "case": 15,
+      "expected": 0,
+      "actual": 0,
+      "similarity": 0.4716,
+      "pass": true
+    },
+    {
+      "case": 16,
+      "expected": null,
+      "actual": null,
+      "similarity": 0.1249,
+      "pass": true
+    },
+    {
+      "case": 17,
+      "expected": null,
+      "actual": null,
+      "similarity": 0.1659,
+      "pass": true
+    },
+    {
+      "case": 18,
+      "expected": null,
+      "actual": null,
+      "similarity": 0.0463,
+      "pass": true
+    },
+    {
+      "case": 19,
+      "expected": null,
+      "actual": null,
+      "similarity": 0.1036,
+      "pass": true
+    },
+    {
+      "case": 20,
+      "expected": null,
+      "actual": null,
+      "similarity": 0.1266,
+      "pass": true
+    }
+  ],
+  "passed": 21,
+  "total": 21
+}

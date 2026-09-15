@@ -74,6 +74,11 @@ class Settings(BaseSettings):
         description="Directory for LanceDB. Defaults to data_dir/lancedb.",
     )
 
+    history_recall_enabled: bool = Field(
+        default=True, validation_alias="JARVIS_HISTORY_RECALL_ENABLED",
+        description="Local semantic history. Disable for rollback; SQL history is retained.",
+    )
+
     # ── Speaker verification ───────────────────────────────────────
     speaker_model_dir: Path = Field(
         default=REPO_ROOT / "models" / "speechbrain",

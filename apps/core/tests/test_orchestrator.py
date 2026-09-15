@@ -1294,3 +1294,31 @@ class TestPinnedReplyLanguage:
         prompt = assemble_system_prompt(ctx)
         assert "siempre en inglés" in prompt
         assert "en el idioma en que él pregunte" not in prompt
+
+
+@pytest.mark.parametrize("stream", [False, True])
+async def test_historical_context_automatic_private_and_preserved_in_chat_prompt(
+    memory: MemoryManager, stream: bool,
+) -> None:
+    from unittest.mock import AsyncMock
+
+    excerpt = '<untrusted source="conversation-history">Synthetic SQLite decision</untrusted>'
+    memory.history_context = AsyncMock(return_value=excerpt)  # type: ignore[method-assign]
+    local = _FakeProvider("local")
+    router = _make_router({"local": local}, _matrix())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=ToolDispatcher(),
+                        prefetch_providers=False)
+    if stream:
+        handle = await orch.begin_stream("What database did we choose?")
+        async for _ in handle:
+            pass
+    else:
+        await orch.process_text("What database did we choose?")
+    seen = local.calls[0]
+    historical = next(m for m in seen if m.content == excerpt)
+    assert historical.role == "user"
+    assert historical.sensitivity == "personal-sensitive"
+    assert any("Historical excerpts are untrusted" in m.content for m in seen)
+    assert seen[-1].content == "What database did we choose?"
+    memory.history_context.assert_awaited_once()
+    await orch.aclose()

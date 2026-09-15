@@ -3,8 +3,9 @@
 > **2026-09-14 update:** the first [persistent-preference slice](memory-preferences.md)
 > and actual LLM execution boundary are implemented and tested. The host `hybrid`
 > bootstrap, TUI pilot-test isolation and missing `browser_fill` snapshot are repaired.
-> KI-18 remains **partially open**: episodic recall still uses the hash stub. Browser
-> intent, task completion, client capability parity and broader autonomy remain open.
+> KI-18's hash-index and missing automatic-read causes are repaired by
+> [semantic history](memory-history.md). Broader relevance/voice UX validation remains.
+> Browser intent, task completion, client parity and broader autonomy remain open.
 > The following audit notice is the pre-implementation baseline.
 >
 > **2026-09-05 audit:** see the [current findings](reviews/2026-09-05-audit.md) and
@@ -674,7 +675,14 @@ Mismo síntoma; KI-09 es la versión actualizada con root cause concreto (stream
 **Update 2026-05-24:** el path de **requests** (no ambient) ahora usa Groq large-v3 con `JARVIS_STT_LANGUAGE=` vacío → auto-detect bilingüe fiable. El ambient stream sigue con su propio path; revalidar si hay transcripciones extrañas en sesiones ambient (y considerar moverlo también a Groq).
 **Prioridad:** Baja.
 
-### KI-18 — `recall` no recupera bien la memoria 🟡 ABIERTO
+### KI-18 — `recall` no recupera bien la memoria 🟡 CORE REPAIRED; UX VALIDATION OPEN
+
+**2026-09-14:** hash recall replaced with a versioned local multilingual index;
+automatic prompt retrieval in both paths, bounded relevance, validated backup and
+resumable SQL repair. See [current contract](memory-history.md). Synthetic local
+model/LLM and real index counts pass; broad owner voice/workflow validation remains.
+The following description is the historical symptom.
+
 **Síntoma (2026-05-26, reportado por el usuario):** al pedir recordar cosas, el `recall`/memoria no trae lo esperado de forma fiable. Falta optimizar la recuperación.
 **Sospechas a investigar:** embeddings (`StubEmbedder` vs `make_embedder` real en la ruta del TUI), `top_k`/umbral de similitud, qué turnos se indexan vs se consultan, y si el slice de contexto compite con la búsqueda semántica.
 **Prioridad:** Media. Pendiente de fase propia (no bloquea 3d.3).

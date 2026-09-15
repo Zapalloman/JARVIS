@@ -3,7 +3,21 @@
 ## Goal
 Asistente personal IA 24/7, multi-LLM, multi-dispositivo. Roadmap en `docs/roadmap.md`.
 
-## Current delivery — 2026-09-14
+## Current delivery — semantic history, 2026-09-14
+
+Delivery 1B/1C now retrieves relevant ES/EN conversation excerpts automatically in
+chat and streaming. A pinned local semantic model replaces hash recall at runtime;
+SQL remains authoritative, with validated encrypted backup, versioned Lance schema,
+resumable receipts, bounded retrieval and configuration rollback. The local database
+has 103 eligible turns indexed; running Jarvis processes still need a restart.
+
+- [Behavior, migration, evaluation and limits](docs/memory-history.md)
+- [Session handoff](docs/sessions/2026-09-14-semantic-history.md)
+
+Next: contextual BrowserOS execution and measured task completion. Persistent task
+state, unified clients and continuous operation remain subsequent deliveries.
+
+## Previous delivery — preferences, 2026-09-14
 
 The owner approved implementation after the audit and asked to continue. The first
 memory slice is now implemented: explicit encrypted preferences, automatic read on
@@ -19,8 +33,8 @@ The host understands `hybrid`; TUI pilot tests are isolated from real ML startup
 
 Validation includes all three Python test suites and a real local Ollama smoke with
 synthetic preferences in temporary encrypted storage. Existing type/lint debt is
-tracked separately. Semantic history reindexing, contextual browser execution and
-full distributed autonomy remain open. The running installed service was not restarted.
+tracked separately. Semantic history reindexing was completed by the next delivery
+above; contextual browser execution and full distributed autonomy remain open. The running installed service was not restarted.
 
 The audit below records the **pre-implementation baseline**, not the current feature state.
 

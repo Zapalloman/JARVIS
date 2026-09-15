@@ -108,7 +108,10 @@ class Fact(Base):
 # Migration 1: only the new preference namespace is unique. Legacy facts are
 # preserved byte-for-byte, including any historical duplicate keys.
 PREFERENCE_INDEX = Index(
-    "uq_facts_preference_v1", Fact.scope, Fact.key, unique=True,
+    "uq_facts_preference_v1",
+    Fact.scope,
+    Fact.key,
+    unique=True,
     sqlite_where=Fact.scope.like("preference:%"),
 )
 
@@ -172,3 +175,17 @@ class Device(Base):
     )
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     capabilities_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class EpisodicReceipt(Base):
+    """Completed derived-index writes; missing rows are a durable retry queue."""
+
+    __tablename__ = "episodic_receipts"
+
+    index_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    turn_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("turns.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    chunks: Mapped[int] = mapped_column(nullable=False)

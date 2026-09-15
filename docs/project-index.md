@@ -1,6 +1,6 @@
 # Project navigation index
 
-Base revision: `36cddc539254c6a9e775f19bf1fa65ee0eb6f544`. Generated from **398 versioned text files**.
+Base revision: `12dc2f96840305806e962408e1544a48d170e8f2`. Generated from **404 versioned text files**.
 
 Regenerate: `python3 scripts/index_project.py`. Only tracked working-tree files are indexed; new untracked review artifacts and symlink aliases are excluded. This is navigation metadata, not a claim of exhaustive behavioral validation. No personal memory is read or modified.
 
@@ -22,8 +22,8 @@ The [JSON index](project-index.json) contains SHA-256 fingerprints, document hea
 | [.claude/commands/retake.md](../.claude/commands/retake.md) | 16 | (empty / no heading) |
 | [CLAUDE.md](../CLAUDE.md) | 57 | CLAUDE.md — instrucciones para Claude Code en este repo |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | 86 | Contributing to Jarvis |
-| [PROGRESS.md](../PROGRESS.md) | 253 | Jarvis — PROGRESS.md |
-| [README.md](../README.md) | 91 | Jarvis |
+| [PROGRESS.md](../PROGRESS.md) | 267 | Jarvis — PROGRESS.md |
+| [README.md](../README.md) | 92 | Jarvis |
 | [apps/core/README.md](../apps/core/README.md) | 97 | jarvis-core |
 | [apps/host-client/README.md](../apps/host-client/README.md) | 4 | jarvis-host |
 | [apps/tui/README.md](../apps/tui/README.md) | 0 | (empty / no heading) |
@@ -41,14 +41,15 @@ The [JSON index](project-index.json) contains SHA-256 fingerprints, document hea
 | [docs/decisions/0011-anti-prompt-injection.md](../docs/decisions/0011-anti-prompt-injection.md) | 59 | ADR 0011 — Anti-prompt-injection as cross-cutting concern |
 | [docs/decisions/README.md](../docs/decisions/README.md) | 21 | Architecture Decision Records (ADRs) |
 | [docs/handoff-template.md](../docs/handoff-template.md) | 47 | Session handoff — `<phase>` / `<sub-phase>` |
-| [docs/known-issues.md](../docs/known-issues.md) | 893 | Known Issues & Pre-Phase Checklist |
-| [docs/memory-preferences.md](../docs/memory-preferences.md) | 125 | Persistent preferences — first recovery delivery |
+| [docs/known-issues.md](../docs/known-issues.md) | 901 | Known Issues & Pre-Phase Checklist |
+| [docs/memory-history.md](../docs/memory-history.md) | 146 | Semantic conversation history |
+| [docs/memory-preferences.md](../docs/memory-preferences.md) | 126 | Persistent preferences — first recovery delivery |
 | [docs/plan-24-7-distributed.md](../docs/plan-24-7-distributed.md) | 88 | Plan — Jarvis 24/7 distribuido (Opción B: cerebro remoto + ejecución distribuida) |
 | [docs/research/browser-agent-latency.md](../docs/research/browser-agent-latency.md) | 103 | Research — How agent-browsers stay fast (latency optimization) |
 | [docs/research/voice-latency.md](../docs/research/voice-latency.md) | 144 | Research — Voice pipeline latency (STT/TTS) |
 | [docs/research/voice-stack-2026.md](../docs/research/voice-stack-2026.md) | 154 | Research — Mejor stack de voz local 2026 (STT + TTS + turn-taking) |
 | [docs/reviews/2026-09-05-audit.md](../docs/reviews/2026-09-05-audit.md) | 367 | Project audit — actual behavior and recovery priorities |
-| [docs/reviews/2026-09-05-recovery-plan.md](../docs/reviews/2026-09-05-recovery-plan.md) | 229 | Recovery plan — memory first, then dependable actions |
+| [docs/reviews/2026-09-05-recovery-plan.md](../docs/reviews/2026-09-05-recovery-plan.md) | 236 | Recovery plan — memory first, then dependable actions |
 | [docs/roadmap.md](../docs/roadmap.md) | 920 | Jarvis — Roadmap |
 | [docs/sessions/2026-04-28-phase-0-foundations.md](../docs/sessions/2026-04-28-phase-0-foundations.md) | 68 | Session handoff — Phase 0 / Foundations |
 | [docs/sessions/2026-04-28-phase-1-1-python-bootstrap.md](../docs/sessions/2026-04-28-phase-1-1-python-bootstrap.md) | 76 | Session handoff — Phase 1.1 / Python project bootstrap |
@@ -136,9 +137,10 @@ The [JSON index](project-index.json) contains SHA-256 fingerprints, document hea
 | [docs/sessions/2026-08-28-router-v2.md](../docs/sessions/2026-08-28-router-v2.md) | 81 | Session handoff — Router v2: hybrid classifier + execution tiers (Phase 5.0) |
 | [docs/sessions/2026-09-05-project-audit.md](../docs/sessions/2026-09-05-project-audit.md) | 94 | Session handoff — documentation index and current-code audit |
 | [docs/sessions/2026-09-14-preferences-and-execution.md](../docs/sessions/2026-09-14-preferences-and-execution.md) | 110 | Session handoff — persistent preferences and execution boundary |
+| [docs/sessions/2026-09-14-semantic-history.md](../docs/sessions/2026-09-14-semantic-history.md) | 98 | Session handoff — semantic conversation history |
 | [docs/setup/google-integration.md](../docs/setup/google-integration.md) | 101 | Google integration (Calendar / Gmail / Drive) |
 | [docs/setup/tailscale.md](../docs/setup/tailscale.md) | 98 | Tailscale — acceso remoto al Hub (Phase 4.1) |
-| [docs/smoke-test-diary.md](../docs/smoke-test-diary.md) | 818 | Jarvis — Smoke Test Diary |
+| [docs/smoke-test-diary.md](../docs/smoke-test-diary.md) | 837 | Jarvis — Smoke Test Diary |
 
 ## Source modules and entry points
 
@@ -154,7 +156,7 @@ The [JSON index](project-index.json) contains SHA-256 fingerprints, document hea
 | [apps/core/src/jarvis_core/ambient/triggers.py](../apps/core/src/jarvis_core/ambient/triggers.py) | 88 | Ambient trigger detection — name mention, hotkey, explicit API call. |
 | [apps/core/src/jarvis_core/app.py](../apps/core/src/jarvis_core/app.py) | 80 | FastAPI application factory (server mode — the Hub gateway, Phase 4.1). |
 | [apps/core/src/jarvis_core/cli.py](../apps/core/src/jarvis_core/cli.py) | 504 | `jarvis "<text>"` — end-to-end CLI for one-shot turns. |
-| [apps/core/src/jarvis_core/config.py](../apps/core/src/jarvis_core/config.py) | 356 | Runtime configuration loaded from environment / .env at repo root. |
+| [apps/core/src/jarvis_core/config.py](../apps/core/src/jarvis_core/config.py) | 361 | Runtime configuration loaded from environment / .env at repo root. |
 | [apps/core/src/jarvis_core/consent.py](../apps/core/src/jarvis_core/consent.py) | 67 | Persisted user consent for routing personal-sensitive data to the cloud. |
 | [apps/core/src/jarvis_core/gateway/__init__.py](../apps/core/src/jarvis_core/gateway/__init__.py) | 7 | Multi-device gateway (Phase 4.1): pairing, device auth, remote chat. |
 | [apps/core/src/jarvis_core/gateway/api.py](../apps/core/src/jarvis_core/gateway/api.py) | 337 | Gateway HTTP/WS endpoints: POST /v1/pair and WS /v1/chat (Phase 4.1). |
@@ -186,12 +188,13 @@ The [JSON index](project-index.json) contains SHA-256 fingerprints, document hea
 | [apps/core/src/jarvis_core/memory/crypto.py](../apps/core/src/jarvis_core/memory/crypto.py) | 66 | Field-level encryption for sensitive memory at rest. |
 | [apps/core/src/jarvis_core/memory/db.py](../apps/core/src/jarvis_core/memory/db.py) | 67 | Async SQLAlchemy engine + session factory + bootstrap. |
 | [apps/core/src/jarvis_core/memory/embedder.py](../apps/core/src/jarvis_core/memory/embedder.py) | 91 | Pluggable embedder implementations for knowledge/ingest store. |
+| [apps/core/src/jarvis_core/memory/episodic.py](../apps/core/src/jarvis_core/memory/episodic.py) | 560 | Local, versioned episodic index. Encrypted SQL is the source of truth. |
 | [apps/core/src/jarvis_core/memory/knowledge.py](../apps/core/src/jarvis_core/memory/knowledge.py) | 151 | KnowledgeStore — LanceDB table for ingested document chunks. |
-| [apps/core/src/jarvis_core/memory/manager.py](../apps/core/src/jarvis_core/memory/manager.py) | 227 | High-level facade over structured + vector memory. |
-| [apps/core/src/jarvis_core/memory/models.py](../apps/core/src/jarvis_core/memory/models.py) | 174 | SQLAlchemy 2.0 declarative models for the structured memory store. |
+| [apps/core/src/jarvis_core/memory/manager.py](../apps/core/src/jarvis_core/memory/manager.py) | 278 | High-level facade over structured + vector memory. |
+| [apps/core/src/jarvis_core/memory/models.py](../apps/core/src/jarvis_core/memory/models.py) | 191 | SQLAlchemy 2.0 declarative models for the structured memory store. |
 | [apps/core/src/jarvis_core/memory/preferences.py](../apps/core/src/jarvis_core/memory/preferences.py) | 154 | Explicit, encrypted owner preferences over the existing Fact store. |
 | [apps/core/src/jarvis_core/memory/vector.py](../apps/core/src/jarvis_core/memory/vector.py) | 168 | Vector store wrapper around LanceDB + a pluggable embedder. |
-| [apps/core/src/jarvis_core/orchestrator.py](../apps/core/src/jarvis_core/orchestrator.py) | 1633 | End-to-end pipeline: text in → persona+context → router → memory → text out. |
+| [apps/core/src/jarvis_core/orchestrator.py](../apps/core/src/jarvis_core/orchestrator.py) | 1654 | End-to-end pipeline: text in → persona+context → router → memory → text out. |
 | [apps/core/src/jarvis_core/persona.py](../apps/core/src/jarvis_core/persona.py) | 375 | Persona prompt assembler — basic version of ADR 0009. |
 | [apps/core/src/jarvis_core/redact/__init__.py](../apps/core/src/jarvis_core/redact/__init__.py) | 6 | PII redactor for cloud-bound personal-sensitive content. |
 | [apps/core/src/jarvis_core/redact/detector.py](../apps/core/src/jarvis_core/redact/detector.py) | 172 | PII detector: regex patterns + optional spaCy NER. |
@@ -208,7 +211,7 @@ The [JSON index](project-index.json) contains SHA-256 fingerprints, document hea
 | [apps/core/src/jarvis_core/router/router.py](../apps/core/src/jarvis_core/router/router.py) | 529 | Router orchestration: classify → decide → call (with fallback chain). |
 | [apps/core/src/jarvis_core/router/semantic_classifier.py](../apps/core/src/jarvis_core/router/semantic_classifier.py) | 323 | Hybrid request classifier (Router v2, Phase 5.0 sub-phase b). |
 | [apps/core/src/jarvis_core/router/smoke.py](../apps/core/src/jarvis_core/router/smoke.py) | 218 | End-to-end smoke for the router. |
-| [apps/core/src/jarvis_core/runtime.py](../apps/core/src/jarvis_core/runtime.py) | 60 | Shared memory and classifier construction for embedded clients and gateway. |
+| [apps/core/src/jarvis_core/runtime.py](../apps/core/src/jarvis_core/runtime.py) | 79 | Shared memory and classifier construction for embedded clients and gateway. |
 | [apps/core/src/jarvis_core/speaker/__init__.py](../apps/core/src/jarvis_core/speaker/__init__.py) | 6 | Speaker verification package. |
 | [apps/core/src/jarvis_core/speaker/base.py](../apps/core/src/jarvis_core/speaker/base.py) | 63 | Speaker verifier interface. |
 | [apps/core/src/jarvis_core/speaker/speechbrain.py](../apps/core/src/jarvis_core/speaker/speechbrain.py) | 141 | SpeechBrain ECAPA-TDNN speaker verifier. |
@@ -250,7 +253,7 @@ The [JSON index](project-index.json) contains SHA-256 fingerprints, document hea
 | [apps/core/src/jarvis_core/tools/builtins/google_drive.py](../apps/core/src/jarvis_core/tools/builtins/google_drive.py) | 131 | Google Drive tools (3d.3). |
 | [apps/core/src/jarvis_core/tools/builtins/google_gmail.py](../apps/core/src/jarvis_core/tools/builtins/google_gmail.py) | 158 | Google Gmail tools (3d.2). |
 | [apps/core/src/jarvis_core/tools/builtins/knowledge_search.py](../apps/core/src/jarvis_core/tools/builtins/knowledge_search.py) | 58 | KnowledgeSearchTool — semantic search over ingested documents. |
-| [apps/core/src/jarvis_core/tools/builtins/recall.py](../apps/core/src/jarvis_core/tools/builtins/recall.py) | 47 | Memory recall tool. |
+| [apps/core/src/jarvis_core/tools/builtins/recall.py](../apps/core/src/jarvis_core/tools/builtins/recall.py) | 51 | Memory recall tool. |
 | [apps/core/src/jarvis_core/tools/builtins/shell.py](../apps/core/src/jarvis_core/tools/builtins/shell.py) | 91 | ShellRunTool — execute a shell command inside the configured workspace. |
 | [apps/core/src/jarvis_core/tools/builtins/web_fetch.py](../apps/core/src/jarvis_core/tools/builtins/web_fetch.py) | 122 | WebFetchTool — fetch a URL and return readable text. |
 | [apps/core/src/jarvis_core/tools/builtins/web_search.py](../apps/core/src/jarvis_core/tools/builtins/web_search.py) | 97 | WebSearchTool — search the web via DuckDuckGo. |
@@ -309,11 +312,13 @@ The [JSON index](project-index.json) contains SHA-256 fingerprints, document hea
 | [scripts/check_apps.py](../scripts/check_apps.py) | 67 | Run all Python app test suites in isolated temporary data directories. |
 | [scripts/demo_memory.py](../scripts/demo_memory.py) | 90 | Phase 1.2 demo — insert mock turns, recall one, verify encryption at rest. |
 | [scripts/extract-browseros.sh](../scripts/extract-browseros.sh) | 47 |  |
+| [scripts/history_memory.py](../scripts/history_memory.py) | 82 | Reconcile the configured local history index; print counts/status only. |
 | [scripts/index_project.py](../scripts/index_project.py) | 201 | Build a local, dependency-free navigation index from versioned project text. |
 | [scripts/install-macos.sh](../scripts/install-macos.sh) | 60 |  |
 | [scripts/install-systemd.sh](../scripts/install-systemd.sh) | 25 |  |
 | [scripts/review_probes.py](../scripts/review_probes.py) | 270 | Reproduce selected audit findings using synthetic inputs and fake transports. |
 | [scripts/setup-keyring-unlock.sh](../scripts/setup-keyring-unlock.sh) | 40 |  |
+| [scripts/smoke_history.py](../scripts/smoke_history.py) | 252 | ES/EN semantic acceptance with pinned local model and isolated encrypted SQL. |
 | [scripts/smoke_preferences.py](../scripts/smoke_preferences.py) | 126 | Exercise real local inference with synthetic preferences in a temporary DB. |
 | [scripts/systemd/wait-for-host-ip.sh](../scripts/systemd/wait-for-host-ip.sh) | 40 |  |
 
@@ -321,7 +326,7 @@ The [JSON index](project-index.json) contains SHA-256 fingerprints, document hea
 
 | Application | Indexed test files |
 |---|---:|
-| apps/core | 70 |
+| apps/core | 71 |
 | apps/host-client | 16 |
 | apps/tui | 10 |
 

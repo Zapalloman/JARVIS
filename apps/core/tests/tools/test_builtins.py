@@ -132,7 +132,7 @@ async def test_recall_returns_serialized_hits() -> None:
             "turn_id": "t1",
             "session_id": "s1",
             "role": "user",
-            "text": "hola",
+            "text": '<untrusted source="conversation-history">hola</untrusted>',
             "created_at": "2026-05-03T00:00:00Z",
             "distance": 0.1,
         }

@@ -119,6 +119,13 @@ because the model generated that sentence.
 
 ### 1C. Replace hash recall without losing history
 
+**Implemented 2026-09-14:** [semantic history contract](../memory-history.md).
+The pinned local multilingual index now replaces runtime hash recall, including
+backup/restore verification, resumable receipts, automatic read, provenance/bounds
+and rollback. Local database reconciled; installed processes still need reload.
+The sequence below records the approved design.
+
+
 Migration sequence:
 
 1. Make an encrypted backup/snapshot and validate restore on a temporary copy before touching
