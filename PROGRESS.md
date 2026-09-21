@@ -3,7 +3,20 @@
 ## Goal
 Asistente personal IA 24/7, multi-LLM, multi-dispositivo. Roadmap en `docs/roadmap.md`.
 
-## Current delivery — browser task contract, 2026-09-15
+## Current delivery — browser evidence and evaluation, 2026-09-21
+
+Compound open/read and latest-item navigation have stronger postconditions; search
+requires exact URL parameters and expected origin. Upstream BrowserOS truncation is
+recognized. Initial explicit URLs and grounded open/read follow-ups avoid unnecessary
+model planning. Real BrowserOS: 24/24 scripted cases and 4/4 grounded follow-ups pass.
+The full local `qwen2.5:3b` diagnostic still fails (0/6 final turns); model-driven
+selection, real-account voice evaluation and durable autonomy remain pending.
+
+- [Behavior and evaluation limits](docs/browser-tasks.md)
+- [Jev routing research and proposed shadow pilot](docs/research/2026-09-21-jev-routing.md)
+- [Session handoff](docs/sessions/2026-09-21-browser-evaluation-and-jev.md)
+
+## Previous delivery — browser task contract, 2026-09-15
 
 Delivery 2's first slice implements contextual ES/EN intent, selected references,
 conversation-owned tabs, fresh revision checks, effect confirmations and bounded

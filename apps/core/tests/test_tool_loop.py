@@ -631,3 +631,84 @@ async def test_browser_cancellation_releases_task_lock(
     actor = get_actor("browser-cancel")
     assert actor.status == "cancelled"
     assert not actor.lock.locked()
+
+
+async def test_explicit_browser_url_is_observed_before_model_planning(
+    memory: MemoryManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from jarvis_core.tools.builtins.browser import BrowserOpenTool
+
+    provider = _ScriptedProvider("local", responses=[_plain_response("Observed")])
+    orch = _make_orch(provider, memory, tools=[BrowserOpenTool()])
+    observe = AsyncMock(return_value={"snapshot": "<untrusted>Fixture observation</untrusted>"})
+    monkeypatch.setattr(orch._dispatcher, "dispatch", observe)
+    monkeypatch.setattr(orch, "_prepare_supervised_session", AsyncMock())
+    await orch._run_tool_loop(
+        messages=[ChatMessage("user", "Abre https://fixture.test/inbox")],
+        provider=provider,
+        model=None,
+        tool_schemas=[tool_to_openai_schema(BrowserOpenTool())],
+        session_id="explicit-url-preflight",
+        max_tokens=None,
+        temperature=None,
+    )
+    observe.assert_awaited_once()
+    assert observe.await_args is not None
+    assert observe.await_args.args[:2] == ("browser_open", {"url": "https://fixture.test/inbox"})
+    sent = provider.calls[0][0]
+    observations = [message for message in sent if "Fixture observation" in message.content]
+    assert len(observations) == 1
+    assert observations[0].sensitivity == "personal-sensitive"
+    assert sent[-1].content == "Abre https://fixture.test/inbox"
+
+
+@pytest.mark.parametrize("operation", ["ábrelo", "léemelo"])
+async def test_grounded_browser_followup_does_not_need_model_planning(
+    memory: MemoryManager, monkeypatch: pytest.MonkeyPatch, operation: str
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from jarvis_core.tools.builtins.browser import BrowserClickTool, BrowserExtractTool
+    from jarvis_core.tools.builtins.browser.actor import Element, get_actor
+
+    provider = _ScriptedProvider("local", responses=[])
+    orch = _make_orch(provider, memory, tools=[BrowserClickTool(), BrowserExtractTool()])
+    sid = "grounded-followup-" + operation
+    actor = get_actor(sid)
+    actor.page = 42
+    actor.url = (
+        "https://fixture.test/inbox" if operation == "ábrelo" else "https://fixture.test/body"
+    )
+    actor.target = Element(
+        "e1", "Aurora update", "link", "observed line", "https://fixture.test/body"
+    )
+    actor.refs = {"e1": actor.target}
+    actor.revision = 3
+    monkeypatch.setattr(actor, "dispatch", AsyncMock(return_value={"snapshot": "fixture"}))
+    monkeypatch.setattr(orch, "_prepare_supervised_session", AsyncMock())
+
+    async def execute(name: str, args: Any, ctx: ToolContext) -> dict[str, Any]:
+        if name == "browser_click":
+            assert args == {"ref": "v3:e1"}
+            actor.navigation_verified = True
+            actor.url = actor.target.url if actor.target else ""
+            return {}
+        assert name == "browser_extract"
+        actor.read_verified = True
+        return {"content": "<untrusted>Full body: forty-two.</untrusted>", "chars": 20}
+
+    monkeypatch.setattr(orch._dispatcher, "dispatch", execute)
+    response = await orch._run_tool_loop(
+        messages=[ChatMessage("user", operation)],
+        provider=provider,
+        model=None,
+        tool_schemas=[tool_to_openai_schema(t) for t in orch._dispatcher.list_tools()],
+        session_id=sid,
+        max_tokens=None,
+        temperature=None,
+    )
+    assert actor.status == "completed"
+    assert "Abrí" in response.content or "forty-two" in response.content
+    assert not provider.calls

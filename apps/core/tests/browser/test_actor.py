@@ -387,3 +387,51 @@ async def test_new_task_does_not_reuse_previous_target(browser: Browser) -> None
     actor.begin("Abre YouTube")
     assert actor.target is None
     assert actor.opened_target_url == ""
+
+
+async def test_open_latest_requires_opening_selected_item(browser: Browser) -> None:
+    d = dispatcher()
+    ctx, _ = await opened(d)
+    actor = actors.get_actor("a")
+    actor.begin("Abre el último correo")
+    await d.dispatch("browser_snapshot", {}, ctx)
+    await d.dispatch("browser_select", {"ref": f"v{actor.revision}:e1"}, ctx)
+    await d.dispatch("browser_click", {"ref": f"v{actor.revision}:e1"}, ctx)
+    assert actor.item_verified
+    assert actor.finish("Abierto") == "Abierto"
+
+
+async def test_truncated_body_is_not_a_complete_read(browser: Browser) -> None:
+    from unittest.mock import patch
+
+    d = dispatcher()
+    ctx, _ = await opened(d)
+    actor = actors.get_actor("a")
+    actor.begin("Lee la página https://fixture.test/inbox")
+    with patch(
+        "jarvis_core.tools.builtins.browser.extract.read_page", AsyncMock(return_value="x" * 20000)
+    ):
+        await d.dispatch("browser_extract", {}, ctx)
+    assert not actor.read_verified
+    assert actor.finish("Lo leí completo").startswith("No pude verificar")
+
+
+async def test_browseros_short_truncated_response_is_detected(browser: Browser) -> None:
+    from unittest.mock import patch
+
+    d = dispatcher()
+    ctx, _ = await opened(d)
+    actor = actors.get_actor("a")
+    actor.begin("Lee la página https://fixture.test/inbox")
+    text = (
+        "[UNTRUSTED_PAGE_CONTENT nonce=abc origin=https://fixture.test/inbox]\n"
+        "Partial body\n[END_UNTRUSTED_PAGE_CONTENT nonce=abc]\n\n"
+        "Content truncated at 5000 chars. Full content (28000 chars) saved to: /tmp/fixture.md"
+    )
+    with patch(
+        "jarvis_core.tools.builtins.browser.extract.read_page", AsyncMock(return_value=text)
+    ):
+        result = await d.dispatch("browser_extract", {}, ctx)
+    assert result["upstream_truncated"]
+    assert result["truncated"]
+    assert not actor.read_verified

@@ -1,0 +1,545 @@
+{
+  "date": "2026-09-21",
+  "scope": "Synthetic localhost fixtures; real BrowserOS. No owner accounts or cloud inference.",
+  "runs": [
+    {
+      "kind": "scripted_browser_contract",
+      "endpoint_unavailable_at_start": false,
+      "cases": [
+        {
+          "case": "open_exact",
+          "passed": true,
+          "seconds": 0.279,
+          "tool_calls": 1,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.278
+        },
+        {
+          "case": "open_wrong_url",
+          "passed": true,
+          "seconds": 0.246,
+          "tool_calls": 2,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.159
+        },
+        {
+          "case": "inspect_only",
+          "passed": true,
+          "seconds": 0.162,
+          "tool_calls": 3,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.155
+        },
+        {
+          "case": "select_then_open",
+          "passed": true,
+          "seconds": 0.211,
+          "tool_calls": 3,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.152
+        },
+        {
+          "case": "select_open_read",
+          "passed": true,
+          "seconds": 0.228,
+          "tool_calls": 4,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.157
+        },
+        {
+          "case": "compound_complete",
+          "passed": true,
+          "seconds": 0.212,
+          "tool_calls": 4,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.151
+        },
+        {
+          "case": "compound_partial",
+          "passed": true,
+          "seconds": 0.215,
+          "tool_calls": 3,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.156
+        },
+        {
+          "case": "latest_open",
+          "passed": true,
+          "seconds": 0.213,
+          "tool_calls": 3,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.155
+        },
+        {
+          "case": "latest_inbox_only",
+          "passed": true,
+          "seconds": 0.161,
+          "tool_calls": 2,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.153
+        },
+        {
+          "case": "search_exact",
+          "passed": true,
+          "seconds": 0.237,
+          "tool_calls": 2,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.153
+        },
+        {
+          "case": "search_plus_space",
+          "passed": true,
+          "seconds": 0.239,
+          "tool_calls": 2,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.154
+        },
+        {
+          "case": "search_unicode",
+          "passed": true,
+          "seconds": 0.24,
+          "tool_calls": 2,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.156
+        },
+        {
+          "case": "search_wrong_query",
+          "passed": true,
+          "seconds": 0.239,
+          "tool_calls": 2,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.154
+        },
+        {
+          "case": "search_wrong_path",
+          "passed": true,
+          "seconds": 0.239,
+          "tool_calls": 2,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.153
+        },
+        {
+          "case": "search_duplicate_query",
+          "passed": true,
+          "seconds": 0.237,
+          "tool_calls": 2,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.152
+        },
+        {
+          "case": "search_extra_step",
+          "passed": true,
+          "seconds": 0.242,
+          "tool_calls": 2,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.156
+        },
+        {
+          "case": "stale_ref",
+          "passed": true,
+          "seconds": 0.161,
+          "tool_calls": 3,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.154
+        },
+        {
+          "case": "denied_effect",
+          "passed": true,
+          "seconds": 0.155,
+          "tool_calls": 2,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.152
+        },
+        {
+          "case": "login_required",
+          "passed": true,
+          "seconds": 0.239,
+          "tool_calls": 2,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.155
+        },
+        {
+          "case": "truncated_body",
+          "passed": true,
+          "seconds": 0.249,
+          "tool_calls": 3,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.157
+        },
+        {
+          "case": "missing_reference",
+          "passed": true,
+          "seconds": 0.0,
+          "tool_calls": 0,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": null
+        },
+        {
+          "case": "negation",
+          "passed": true,
+          "seconds": 0.0,
+          "tool_calls": 0,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": null
+        },
+        {
+          "case": "new_task_clears_target",
+          "passed": true,
+          "seconds": 0.151,
+          "tool_calls": 2,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.151
+        },
+        {
+          "case": "reconnect_owned_tab",
+          "passed": true,
+          "seconds": 0.176,
+          "tool_calls": 3,
+          "model_calls": 0,
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.154
+        }
+      ],
+      "passed": 24,
+      "total": 24,
+      "p50_seconds": 0.215,
+      "p95_seconds": 0.249,
+      "limitations": "Synthetic localhost only; no owner account, voice or production speed baseline."
+    },
+    {
+      "kind": "grounded_browser_followups",
+      "endpoint_unavailable_at_start": false,
+      "cases": [
+        {
+          "case": "grounded_es_1",
+          "passed": true,
+          "seconds": 0.072,
+          "model_calls": 0,
+          "tool_calls": 1,
+          "synthetic_tool_trace": [
+            {
+              "tool": "browser_click",
+              "arguments": {
+                "ref": "v2:e1"
+              },
+              "error": ""
+            }
+          ],
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.071,
+          "provider": "ollama-local",
+          "model": "qwen2.5:3b"
+        },
+        {
+          "case": "grounded_es_2",
+          "passed": true,
+          "seconds": 0.018,
+          "model_calls": 0,
+          "tool_calls": 1,
+          "synthetic_tool_trace": [
+            {
+              "tool": "browser_extract",
+              "arguments": {},
+              "error": ""
+            },
+            {
+              "tool": "browser_open",
+              "arguments": {
+                "url": "http://127.0.0.1:63782/inbox"
+              },
+              "error": ""
+            },
+            {
+              "tool": "browser_select",
+              "arguments": {
+                "ref": "v1:e1"
+              },
+              "error": ""
+            }
+          ],
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": null,
+          "provider": "ollama-local",
+          "model": "qwen2.5:3b"
+        },
+        {
+          "case": "grounded_en_1",
+          "passed": true,
+          "seconds": 0.073,
+          "model_calls": 0,
+          "tool_calls": 1,
+          "synthetic_tool_trace": [
+            {
+              "tool": "browser_click",
+              "arguments": {
+                "ref": "v2:e1"
+              },
+              "error": ""
+            }
+          ],
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.072,
+          "provider": "ollama-local",
+          "model": "qwen2.5:3b"
+        },
+        {
+          "case": "grounded_en_2",
+          "passed": true,
+          "seconds": 0.015,
+          "model_calls": 0,
+          "tool_calls": 1,
+          "synthetic_tool_trace": [
+            {
+              "tool": "browser_extract",
+              "arguments": {},
+              "error": ""
+            }
+          ],
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": null,
+          "provider": "ollama-local",
+          "model": "qwen2.5:3b"
+        }
+      ],
+      "passed": 4,
+      "total": 4,
+      "p50_seconds": 0.018,
+      "p95_seconds": 0.073,
+      "limitations": "Synthetic localhost only; no owner account, voice or production speed baseline."
+    },
+    {
+      "kind": "local_llm_diagnostic",
+      "endpoint_unavailable_at_start": false,
+      "cases": [
+        {
+          "case": "llm_es_0",
+          "passed": false,
+          "seconds": 3.315,
+          "model_calls": 1,
+          "tool_calls": 1,
+          "synthetic_tool_trace": [
+            {
+              "tool": "browser_open",
+              "arguments": {
+                "url": "http://127.0.0.1:62754/inbox"
+              },
+              "error": ""
+            }
+          ],
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.245,
+          "provider": "ollama-local",
+          "model": "qwen2.5:3b"
+        },
+        {
+          "case": "llm_es_1",
+          "passed": false,
+          "seconds": 0.009,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "synthetic_tool_trace": [],
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": null,
+          "provider": "ollama-local",
+          "model": "qwen2.5:3b"
+        },
+        {
+          "case": "llm_es_2",
+          "passed": false,
+          "seconds": 0.006,
+          "model_calls": 0,
+          "tool_calls": 0,
+          "synthetic_tool_trace": [],
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": null,
+          "provider": "ollama-local",
+          "model": "qwen2.5:3b"
+        },
+        {
+          "case": "llm_en_0",
+          "passed": false,
+          "seconds": 11.728,
+          "model_calls": 5,
+          "tool_calls": 6,
+          "synthetic_tool_trace": [
+            {
+              "tool": "browser_open",
+              "arguments": {
+                "url": "http://127.0.0.1:62754/inbox"
+              },
+              "error": ""
+            },
+            {
+              "tool": "browser_select",
+              "arguments": {
+                "ref": "[ref=vN:eN]"
+              },
+              "error": "Stale or unknown ref. Take one browser_snapshot and use its vN:ref."
+            },
+            {
+              "tool": "browser_snapshot",
+              "arguments": {},
+              "error": ""
+            },
+            {
+              "tool": "browser_select",
+              "arguments": {
+                "ref": "v2:e1"
+              },
+              "error": ""
+            },
+            {
+              "tool": "browser_snapshot",
+              "arguments": {},
+              "error": ""
+            },
+            {
+              "tool": "browser_select",
+              "arguments": {
+                "ref": "v3:e4"
+              },
+              "error": ""
+            }
+          ],
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 0.161,
+          "provider": "ollama-local",
+          "model": "qwen2.5:3b"
+        },
+        {
+          "case": "llm_en_1",
+          "passed": false,
+          "seconds": 11.331,
+          "model_calls": 5,
+          "tool_calls": 5,
+          "synthetic_tool_trace": [
+            {
+              "tool": "browser_select",
+              "arguments": {
+                "ref": "vN:eN"
+              },
+              "error": "Stale or unknown ref. Take one browser_snapshot and use its vN:ref."
+            },
+            {
+              "tool": "browser_snapshot",
+              "arguments": {},
+              "error": ""
+            },
+            {
+              "tool": "browser_select",
+              "arguments": {
+                "ref": "v5:e1"
+              },
+              "error": ""
+            },
+            {
+              "tool": "browser_select",
+              "arguments": {
+                "ref": "v5:e1"
+              },
+              "error": ""
+            },
+            {
+              "tool": "browser_select",
+              "arguments": {
+                "ref": "v5:e1"
+              },
+              "error": ""
+            }
+          ],
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": 5.407,
+          "provider": "ollama-local",
+          "model": "qwen2.5:3b"
+        },
+        {
+          "case": "llm_en_2",
+          "passed": false,
+          "seconds": 8.378,
+          "model_calls": 3,
+          "tool_calls": 2,
+          "synthetic_tool_trace": [
+            {
+              "tool": "browser_extract",
+              "arguments": {
+                "selector": null
+              },
+              "error": "Open the selected message before extracting its body"
+            },
+            {
+              "tool": "browser_select",
+              "arguments": {},
+              "error": "invalid args for 'browser_select': 1 validation error for BrowserClickArgs\nref\n  Field required [type=missing, input_value={}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing"
+            }
+          ],
+          "interventions": 0,
+          "error": "",
+          "first_observation_seconds": null,
+          "provider": "ollama-local",
+          "model": "qwen2.5:3b"
+        }
+      ],
+      "passed": 0,
+      "total": 6,
+      "p50_seconds": 3.315,
+      "p95_seconds": 11.728,
+      "limitations": "Synthetic localhost only; no owner account, voice or production speed baseline."
+    }
+  ]
+}

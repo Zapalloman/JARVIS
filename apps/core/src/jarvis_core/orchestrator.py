@@ -1181,14 +1181,27 @@ class Orchestrator:
             started = time.monotonic()
             try:
                 async with asyncio.timeout(90):
-                    if actor.page is not None:
+                    result = None
+                    ctx = ToolContext(session_id=kwargs["session_id"], memory=self._memory)
+                    available = {s["function"]["name"] for s in kwargs["tool_schemas"]}
+                    if (
+                        actor.page is None
+                        and actor.intent.expected_url
+                        and "browser_open" in available
+                    ):
+                        # The owner already specified the initial URL. Establish
+                        # the observation before asking the model to pick a ref.
+                        result = await self._dispatcher.dispatch(
+                            "browser_open", {"url": actor.intent.expected_url}, ctx
+                        )
+                    elif actor.page is not None:
                         # Prior tool messages aren't in SQL context; supply exactly
                         # one fresh view before the first planning call on a follow-up.
                         from jarvis_core.tools.builtins.browser.snapshot import BrowserSnapshotTool
 
                         snap = BrowserSnapshotTool()
-                        ctx = ToolContext(session_id=kwargs["session_id"], memory=self._memory)
                         result = await actor.dispatch(snap, snap.args_schema(), ctx, None)
+                    if result is not None:
                         kwargs["messages"] = [
                             *messages[:-1],
                             ChatMessage(
@@ -1198,6 +1211,51 @@ class Orchestrator:
                             ),
                             messages[-1],
                         ]
+                    if (
+                        actor.intent.reference
+                        and actor.intent.operation == "open"
+                        and actor.target is not None
+                        and actor.target.url
+                    ):
+                        matches = [
+                            element
+                            for element in actor.refs.values()
+                            if element.label == actor.target.label
+                            and element.url == actor.target.url
+                        ]
+                        notice = ""
+                        if actor.url == actor.target.url:
+                            actor.navigation_verified = True
+                            notice = "El elemento seleccionado ya está abierto."
+                        elif len(matches) == 1 and "browser_click" in available:
+                            await self._dispatcher.dispatch(
+                                "browser_click",
+                                {"ref": f"v{actor.revision}:{matches[0].ref}"},
+                                ctx,
+                            )
+                            notice = "Abrí el elemento seleccionado."
+                        if notice:
+                            return ChatResponse(
+                                content=actor.finish(notice),
+                                model="browser-contract",
+                                provider="local",
+                            )
+                    if (
+                        actor.intent.reference
+                        and actor.intent.operation == "read"
+                        and not actor.intent.require_open
+                        and actor.target is not None
+                        and actor.url == (actor.target.url or actor.opened_target_url)
+                        and "browser_extract" in available
+                    ):
+                        from jarvis_core.tools.builtins.browser.extract import readable_content
+
+                        extracted = await self._dispatcher.dispatch("browser_extract", {}, ctx)
+                        return ChatResponse(
+                            content=actor.finish(readable_content(extracted)),
+                            model="browser-contract",
+                            provider="local",
+                        )
                     kwargs["tool_schemas"] = [
                         s
                         for s in kwargs["tool_schemas"]

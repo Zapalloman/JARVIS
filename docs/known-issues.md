@@ -9,6 +9,10 @@
 > references in observations, owns tabs by conversation and bounds execution/effects.
 > The real localhost BrowserOS smoke passes. Full semantic postconditions, real-account
 > voice/speed evaluation, client parity and broader autonomy remain open.
+> **2026-09-21:** exact search/compound evidence and upstream truncation checks
+> added; 24/24 real BrowserOS fixture checks and 4/4 grounded continuations pass.
+> Local `qwen2.5:3b` still fails the full selection/open/read diagnostic (0/6 final
+> turns). This is a measured planning limitation, not resolved autonomy.
 > The following audit notice is the pre-implementation baseline.
 >
 > **2026-09-05 audit:** see the [current findings](reviews/2026-09-05-audit.md) and

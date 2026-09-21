@@ -11,6 +11,19 @@
 
 ---
 
+## ST-30 — Browser evidence and model diagnostic
+
+2026-09-21: `apps/core/.venv/bin/python scripts/evaluate_browser.py` — **24/24 passed**
+against real BrowserOS localhost fixtures. `--grounded` — **4/4 passed**, real
+orchestrator follow-ups after a fixture-selected target, zero response-model calls.
+
+`--llm` — **NOT PASSED: 0/6 final turns**, local `qwen2.5:3b`. The model can choose
+placeholder/stale refs, miss the initial selection and repeat tools until the round
+limit. Earlier iterations varied; this is not a general model benchmark. Exhausted rounds remained blocked. Keep the model/voice gate open before delivery 3.
+
+[Reports](evaluations/2026-09-21-browser.json) separate adapter, grounded follow-up
+and full model-driven results. No owner accounts, cloud inference, mic or TTS used.
+
 ## ST-29 — Conversation-owned BrowserOS contract (localhost)
 
 **Passed 2026-09-15.** Run `apps/core/.venv/bin/python scripts/smoke_browser.py`.

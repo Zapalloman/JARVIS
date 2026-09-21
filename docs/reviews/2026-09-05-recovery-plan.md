@@ -5,7 +5,7 @@ Date: 2026-09-05. Proposed implementation plan based on the
 known context without having to repeat it. Architecture changes below are proposals;
 the audit did not implement or deploy them.
 
-## Implementation status — 2026-09-15
+## Implementation status — 2026-09-21
 
 The owner approved proceeding after this proposal. The first slice is implemented:
 shared memory/classifier construction, the actual LLM execution policy boundary,
@@ -21,7 +21,11 @@ conversation-owned tabs/revisions, scoped confirmations, bounded execution and n
 observed postconditions. The real BrowserOS localhost fixture passes. Full compound
 intent, ordered references, exact business-effect verification and the representative
 voice/speed evaluation remain open within delivery 2. Durable tasks and distributed
-deployment remain subsequent deliveries.
+deployment remain subsequent deliveries. The September 21 extension adds exact
+search/compound evidence, upstream truncation detection and deterministic grounded
+follow-ups. Live fixtures pass, but the local model diagnostic fails; delivery 2
+is not closed. [Jev research](../research/2026-09-21-jev-routing.md) proposes an
+optional shadow advisor after local privacy checks, with no active provider change.
 
 ## Intended product behavior
 

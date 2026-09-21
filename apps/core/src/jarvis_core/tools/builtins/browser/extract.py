@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import re
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -15,6 +16,20 @@ from jarvis_core.tools.builtins.browser.session import (
 )
 
 _MAX_CHARS = 12_000
+
+
+def readable_content(result: dict[str, Any]) -> str:
+    """Remove transport envelopes, preserving page text as quoted source material."""
+    text = html.unescape(re.sub(r"^<untrusted>\s*|\s*</untrusted>$", "", result["content"]))
+    wrapped = re.fullmatch(
+        r"\[UNTRUSTED_PAGE_CONTENT nonce=([A-Za-z0-9]+) origin=[^\]]+\]\s*"
+        r"(.*?)\s*\[END_UNTRUSTED_PAGE_CONTENT nonce=\1\]\s*",
+        text,
+        re.DOTALL,
+    )
+    if wrapped:
+        text = wrapped.group(2)
+    return "\n".join("> " + line for line in text.strip().splitlines())
 
 
 class BrowserExtractArgs(BaseModel):
@@ -56,11 +71,21 @@ class BrowserExtractTool(Tool[BrowserExtractArgs, dict[str, Any]]):
         except Exception as exc:
             raise ToolError(f"Failed to read page content: {exc}") from exc
 
-        truncated = len(text) > _MAX_CHARS
+        # BrowserOS can truncate before our own bound, adding an out-of-envelope
+        # footer. A short returned string does not prove a complete document.
+        upstream_truncated = bool(
+            re.search(
+                r"(?:^|\n)Content truncated at \d+ chars\. "
+                r"Full content \(\d+ chars\) saved to: [^\n]+\s*$",
+                text,
+            )
+        )
+        truncated = len(text) > _MAX_CHARS or upstream_truncated
         excerpt = html.escape(text[:_MAX_CHARS], quote=False)
         return {
             "page": page,
             "content": f"<untrusted>\n{excerpt}\n</untrusted>",
             "chars": len(excerpt),
             "truncated": truncated,
+            "upstream_truncated": upstream_truncated,
         }

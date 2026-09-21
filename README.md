@@ -13,7 +13,10 @@ LET TECH BE ACCESSIBLE FOR EVERYONE
 > now adds local ES/EN retrieval, validated backup and resumable indexing.
 > **2026-09-15:** [conversation-owned browser tasks](docs/browser-tasks.md) add selected
 > references, isolated tabs, scoped confirmations and bounded verified execution.
-> Real-account/voice evaluation and durable autonomy remain in the recovery plan.
+> **2026-09-21:** stronger browser postconditions and direct grounded follow-ups
+> pass live fixture checks. The local planner diagnostic still fails; real-account/voice
+> validation and durable autonomy remain pending. [Jev routing research](docs/research/2026-09-21-jev-routing.md)
+> proposes a shadow pilot; no new provider is active.
 >
 > **2026-09-05 code audit:** the current implementation has confirmed gaps in conversational
 > memory, client parity, routing policy and browser task execution. Start with the

@@ -1,6 +1,6 @@
 # Project navigation index
 
-Base revision: `b188df686705a68ce77799193a632135165d6a9d`. Generated from **411 versioned text files**.
+Base revision: `260b2fd7856dd128716acfdb9e4cd77630f2e8fe`. Generated from **416 versioned text files**.
 
 Regenerate: `python3 scripts/index_project.py`. Only tracked working-tree files are indexed; new untracked review artifacts and symlink aliases are excluded. This is navigation metadata, not a claim of exhaustive behavioral validation. No personal memory is read or modified.
 
@@ -22,13 +22,13 @@ The [JSON index](project-index.json) contains SHA-256 fingerprints, document hea
 | [.claude/commands/retake.md](../.claude/commands/retake.md) | 16 | (empty / no heading) |
 | [CLAUDE.md](../CLAUDE.md) | 57 | CLAUDE.md — instrucciones para Claude Code en este repo |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | 86 | Contributing to Jarvis |
-| [PROGRESS.md](../PROGRESS.md) | 278 | Jarvis — PROGRESS.md |
-| [README.md](../README.md) | 94 | Jarvis |
+| [PROGRESS.md](../PROGRESS.md) | 291 | Jarvis — PROGRESS.md |
+| [README.md](../README.md) | 97 | Jarvis |
 | [apps/core/README.md](../apps/core/README.md) | 97 | jarvis-core |
 | [apps/host-client/README.md](../apps/host-client/README.md) | 4 | jarvis-host |
 | [apps/tui/README.md](../apps/tui/README.md) | 0 | (empty / no heading) |
 | [docs/architecture.md](../docs/architecture.md) | 180 | Jarvis — Architecture |
-| [docs/browser-tasks.md](../docs/browser-tasks.md) | 112 | Conversation-owned browser tasks |
+| [docs/browser-tasks.md](../docs/browser-tasks.md) | 146 | Conversation-owned browser tasks |
 | [docs/decisions/0001-language.md](../docs/decisions/0001-language.md) | 28 | ADR 0001 — Core in Python, clients in TypeScript |
 | [docs/decisions/0002-hardware-and-local-stack.md](../docs/decisions/0002-hardware-and-local-stack.md) | 59 | ADR 0002 — Local model stack (hardware baseline) |
 | [docs/decisions/0003-cloud-budget.md](../docs/decisions/0003-cloud-budget.md) | 31 | ADR 0003 — Cloud LLM provider strategy |
@@ -42,15 +42,16 @@ The [JSON index](project-index.json) contains SHA-256 fingerprints, document hea
 | [docs/decisions/0011-anti-prompt-injection.md](../docs/decisions/0011-anti-prompt-injection.md) | 59 | ADR 0011 — Anti-prompt-injection as cross-cutting concern |
 | [docs/decisions/README.md](../docs/decisions/README.md) | 21 | Architecture Decision Records (ADRs) |
 | [docs/handoff-template.md](../docs/handoff-template.md) | 47 | Session handoff — `<phase>` / `<sub-phase>` |
-| [docs/known-issues.md](../docs/known-issues.md) | 904 | Known Issues & Pre-Phase Checklist |
+| [docs/known-issues.md](../docs/known-issues.md) | 908 | Known Issues & Pre-Phase Checklist |
 | [docs/memory-history.md](../docs/memory-history.md) | 146 | Semantic conversation history |
 | [docs/memory-preferences.md](../docs/memory-preferences.md) | 126 | Persistent preferences — first recovery delivery |
 | [docs/plan-24-7-distributed.md](../docs/plan-24-7-distributed.md) | 88 | Plan — Jarvis 24/7 distribuido (Opción B: cerebro remoto + ejecución distribuida) |
+| [docs/research/2026-09-21-jev-routing.md](../docs/research/2026-09-21-jev-routing.md) | 142 | Jev as an optional routing advisor for Jarvis |
 | [docs/research/browser-agent-latency.md](../docs/research/browser-agent-latency.md) | 103 | Research — How agent-browsers stay fast (latency optimization) |
 | [docs/research/voice-latency.md](../docs/research/voice-latency.md) | 144 | Research — Voice pipeline latency (STT/TTS) |
 | [docs/research/voice-stack-2026.md](../docs/research/voice-stack-2026.md) | 154 | Research — Mejor stack de voz local 2026 (STT + TTS + turn-taking) |
 | [docs/reviews/2026-09-05-audit.md](../docs/reviews/2026-09-05-audit.md) | 367 | Project audit — actual behavior and recovery priorities |
-| [docs/reviews/2026-09-05-recovery-plan.md](../docs/reviews/2026-09-05-recovery-plan.md) | 242 | Recovery plan — memory first, then dependable actions |
+| [docs/reviews/2026-09-05-recovery-plan.md](../docs/reviews/2026-09-05-recovery-plan.md) | 246 | Recovery plan — memory first, then dependable actions |
 | [docs/roadmap.md](../docs/roadmap.md) | 920 | Jarvis — Roadmap |
 | [docs/sessions/2026-04-28-phase-0-foundations.md](../docs/sessions/2026-04-28-phase-0-foundations.md) | 68 | Session handoff — Phase 0 / Foundations |
 | [docs/sessions/2026-04-28-phase-1-1-python-bootstrap.md](../docs/sessions/2026-04-28-phase-1-1-python-bootstrap.md) | 76 | Session handoff — Phase 1.1 / Python project bootstrap |
@@ -140,9 +141,10 @@ The [JSON index](project-index.json) contains SHA-256 fingerprints, document hea
 | [docs/sessions/2026-09-14-preferences-and-execution.md](../docs/sessions/2026-09-14-preferences-and-execution.md) | 110 | Session handoff — persistent preferences and execution boundary |
 | [docs/sessions/2026-09-14-semantic-history.md](../docs/sessions/2026-09-14-semantic-history.md) | 98 | Session handoff — semantic conversation history |
 | [docs/sessions/2026-09-15-browser-task-contract.md](../docs/sessions/2026-09-15-browser-task-contract.md) | 103 | Session handoff — conversation-owned browser task contract |
+| [docs/sessions/2026-09-21-browser-evaluation-and-jev.md](../docs/sessions/2026-09-21-browser-evaluation-and-jev.md) | 103 | Session handoff — browser evidence, repeatable evaluation and Jev research |
 | [docs/setup/google-integration.md](../docs/setup/google-integration.md) | 101 | Google integration (Calendar / Gmail / Drive) |
 | [docs/setup/tailscale.md](../docs/setup/tailscale.md) | 98 | Tailscale — acceso remoto al Hub (Phase 4.1) |
-| [docs/smoke-test-diary.md](../docs/smoke-test-diary.md) | 852 | Jarvis — Smoke Test Diary |
+| [docs/smoke-test-diary.md](../docs/smoke-test-diary.md) | 865 | Jarvis — Smoke Test Diary |
 
 ## Source modules and entry points
 
@@ -196,7 +198,7 @@ The [JSON index](project-index.json) contains SHA-256 fingerprints, document hea
 | [apps/core/src/jarvis_core/memory/models.py](../apps/core/src/jarvis_core/memory/models.py) | 191 | SQLAlchemy 2.0 declarative models for the structured memory store. |
 | [apps/core/src/jarvis_core/memory/preferences.py](../apps/core/src/jarvis_core/memory/preferences.py) | 154 | Explicit, encrypted owner preferences over the existing Fact store. |
 | [apps/core/src/jarvis_core/memory/vector.py](../apps/core/src/jarvis_core/memory/vector.py) | 168 | Vector store wrapper around LanceDB + a pluggable embedder. |
-| [apps/core/src/jarvis_core/orchestrator.py](../apps/core/src/jarvis_core/orchestrator.py) | 1825 | End-to-end pipeline: text in → persona+context → router → memory → text out. |
+| [apps/core/src/jarvis_core/orchestrator.py](../apps/core/src/jarvis_core/orchestrator.py) | 1883 | End-to-end pipeline: text in → persona+context → router → memory → text out. |
 | [apps/core/src/jarvis_core/persona.py](../apps/core/src/jarvis_core/persona.py) | 375 | Persona prompt assembler — basic version of ADR 0009. |
 | [apps/core/src/jarvis_core/redact/__init__.py](../apps/core/src/jarvis_core/redact/__init__.py) | 6 | PII redactor for cloud-bound personal-sensitive content. |
 | [apps/core/src/jarvis_core/redact/detector.py](../apps/core/src/jarvis_core/redact/detector.py) | 172 | PII detector: regex patterns + optional spaCy NER. |
@@ -213,7 +215,7 @@ The [JSON index](project-index.json) contains SHA-256 fingerprints, document hea
 | [apps/core/src/jarvis_core/router/router.py](../apps/core/src/jarvis_core/router/router.py) | 529 | Router orchestration: classify → decide → call (with fallback chain). |
 | [apps/core/src/jarvis_core/router/semantic_classifier.py](../apps/core/src/jarvis_core/router/semantic_classifier.py) | 323 | Hybrid request classifier (Router v2, Phase 5.0 sub-phase b). |
 | [apps/core/src/jarvis_core/router/smoke.py](../apps/core/src/jarvis_core/router/smoke.py) | 218 | End-to-end smoke for the router. |
-| [apps/core/src/jarvis_core/router/turn_intent.py](../apps/core/src/jarvis_core/router/turn_intent.py) | 99 | Owner turn contract for browser routing; references require observed context. |
+| [apps/core/src/jarvis_core/router/turn_intent.py](../apps/core/src/jarvis_core/router/turn_intent.py) | 137 | Owner turn contract for browser routing; references require observed context. |
 | [apps/core/src/jarvis_core/runtime.py](../apps/core/src/jarvis_core/runtime.py) | 79 | Shared memory and classifier construction for embedded clients and gateway. |
 | [apps/core/src/jarvis_core/speaker/__init__.py](../apps/core/src/jarvis_core/speaker/__init__.py) | 6 | Speaker verification package. |
 | [apps/core/src/jarvis_core/speaker/base.py](../apps/core/src/jarvis_core/speaker/base.py) | 63 | Speaker verifier interface. |
@@ -235,10 +237,11 @@ The [JSON index](project-index.json) contains SHA-256 fingerprints, document hea
 | [apps/core/src/jarvis_core/tools/builtins/__init__.py](../apps/core/src/jarvis_core/tools/builtins/__init__.py) | 74 | Builtin tools shipped with the core. |
 | [apps/core/src/jarvis_core/tools/builtins/app_launch.py](../apps/core/src/jarvis_core/tools/builtins/app_launch.py) | 133 | AppLaunchTool — launch a desktop application by friendly alias. |
 | [apps/core/src/jarvis_core/tools/builtins/browser/__init__.py](../apps/core/src/jarvis_core/tools/builtins/browser/__init__.py) | 23 | Browser automation tools — BrowserOS MCP backend. |
-| [apps/core/src/jarvis_core/tools/builtins/browser/actor.py](../apps/core/src/jarvis_core/tools/builtins/browser/actor.py) | 459 | Conversation-owned browser observations, scoped effects and task evidence. |
+| [apps/core/src/jarvis_core/tools/builtins/browser/actor.py](../apps/core/src/jarvis_core/tools/builtins/browser/actor.py) | 488 | Conversation-owned browser observations, scoped effects and task evidence. |
 | [apps/core/src/jarvis_core/tools/builtins/browser/click.py](../apps/core/src/jarvis_core/tools/builtins/browser/click.py) | 72 | BrowserClickTool — click an element by its snapshot ref (BrowserOS MCP). |
 | [apps/core/src/jarvis_core/tools/builtins/browser/close.py](../apps/core/src/jarvis_core/tools/builtins/browser/close.py) | 37 | BrowserCloseTool — shut down the active browser session. |
-| [apps/core/src/jarvis_core/tools/builtins/browser/extract.py](../apps/core/src/jarvis_core/tools/builtins/browser/extract.py) | 66 | BrowserExtractTool — read the current page's content as text (BrowserOS MCP). |
+| [apps/core/src/jarvis_core/tools/builtins/browser/evidence.py](../apps/core/src/jarvis_core/tools/builtins/browser/evidence.py) | 38 | Narrow postconditions checked against observed URLs, never model prose. |
+| [apps/core/src/jarvis_core/tools/builtins/browser/extract.py](../apps/core/src/jarvis_core/tools/builtins/browser/extract.py) | 91 | BrowserExtractTool — read the current page's content as text (BrowserOS MCP). |
 | [apps/core/src/jarvis_core/tools/builtins/browser/fill.py](../apps/core/src/jarvis_core/tools/builtins/browser/fill.py) | 65 | BrowserFillTool — type into an element by its snapshot ref (BrowserOS MCP). |
 | [apps/core/src/jarvis_core/tools/builtins/browser/open.py](../apps/core/src/jarvis_core/tools/builtins/browser/open.py) | 102 | BrowserOpenTool — navigate the browser to a URL (BrowserOS MCP). |
 | [apps/core/src/jarvis_core/tools/builtins/browser/screenshot.py](../apps/core/src/jarvis_core/tools/builtins/browser/screenshot.py) | 59 | BrowserScreenshotTool — send the owner a picture of the current page. |
@@ -316,6 +319,7 @@ The [JSON index](project-index.json) contains SHA-256 fingerprints, document hea
 | [scripts/check-no-secrets.sh](../scripts/check-no-secrets.sh) | 49 |  |
 | [scripts/check_apps.py](../scripts/check_apps.py) | 67 | Run all Python app test suites in isolated temporary data directories. |
 | [scripts/demo_memory.py](../scripts/demo_memory.py) | 90 | Phase 1.2 demo — insert mock turns, recall one, verify encryption at rest. |
+| [scripts/evaluate_browser.py](../scripts/evaluate_browser.py) | 549 | Measure synthetic BrowserOS workflows; optional local-only LLM diagnostic. |
 | [scripts/extract-browseros.sh](../scripts/extract-browseros.sh) | 47 |  |
 | [scripts/history_memory.py](../scripts/history_memory.py) | 82 | Reconcile the configured local history index; print counts/status only. |
 | [scripts/index_project.py](../scripts/index_project.py) | 201 | Build a local, dependency-free navigation index from versioned project text. |
@@ -332,7 +336,7 @@ The [JSON index](project-index.json) contains SHA-256 fingerprints, document hea
 
 | Application | Indexed test files |
 |---|---:|
-| apps/core | 72 |
+| apps/core | 73 |
 | apps/host-client | 16 |
 | apps/tui | 10 |
 

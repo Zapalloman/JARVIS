@@ -1,6 +1,6 @@
 # Conversation-owned browser tasks
 
-Implemented 2026-09-15 as the first delivery 2 slice of the
+Implemented 2026-09-15, extended 2026-09-21, as delivery 2 slices of the
 [recovery plan](reviews/2026-09-05-recovery-plan.md). This is bounded interactive
 execution in the existing orchestrator, not a persistent autonomous scheduler.
 Restart the gateway/TUI to load the implementation. No running Jarvis service was
@@ -34,9 +34,21 @@ restarted during development.
 Completion uses observed state: an inspection needs a fresh snapshot, navigation
 needs an observed URL, and reading needs nonempty extracted text from the expected
 opened target. Recognized Gmail inbox URLs cannot be treated as message bodies.
-Search completion currently checks the owner's query in the observed URL. These
+Search completion checks the exact query parameter on the expected origin/results
+path (YouTube or a supported explicit-URL search endpoint), rejecting wrong domains,
+substrings, fragments and duplicate parameters. These
 are narrow structural checks, not a semantic judge of every sentence in the reply.
 
+Compound open-and-read requests require both navigation and reading. Opening the
+latest item requires item-navigation evidence, rather than just an inbox snapshot.
+Explicit URL requests must finish on the owner's URL, rather than whatever address
+the model supplied. BrowserOS's own truncation footer and Jarvis's extraction cap
+both prevent a partial body from being counted as a complete read.
+
+An explicit initial URL is opened before model planning. Grounded single-step
+“open it” uses the fresh matching link directly; “read it” on the selected opened
+page extracts and quotes the body directly. These paths still enforce actor checks,
+confirmation and the full response policy, while avoiding unnecessary model rounds.
 Unknown generic multi-step browse goals remain unverified. The resolver does not
 fully represent arbitrary compound goals, ranked results or corrections. Gmail's
 message-route guard supports known `#inbox|sent|all|starred|important|spam|trash/id`
@@ -110,3 +122,25 @@ Next gate: rerun ST-25/ST-26 with the installed gateway and voice path, then mea
 at least 20 representative multi-turn Gmail/YouTube scenarios with success rate,
 interventions, model/tool counts and p50/p95, separating warm and cold starts.
 Only then extend postconditions/recovery and advance to durable task execution.
+
+## 2026-09-21 evaluation update
+
+Run `scripts/evaluate_browser.py` with the core Python environment:
+
+- Default: 24 scripted scenarios against real BrowserOS; 24/24 passed.
+- `--grounded`: observed selection prepared by the fixture, then real orchestrator
+  ES/EN open/read follow-ups; 4/4 passed, zero response-model calls.
+- `--llm`: two ES/EN three-turn workflows with local `qwen2.5:3b`, temporary encrypted
+  memory and the real orchestrator. The final diagnostic passed **0/6 turns**; this
+  is an intentionally retained negative result, not a unit-test failure hidden by
+  a mock. Initial selection/ref handling and repeated tool calls exhausted budgets.
+
+Use `--report /tmp/report.json` to retain metrics. The three modes are distinct:
+scripted correctness does not establish model-driven task success. `tool_calls`
+counts dispatcher invocations; internal preflight snapshots are not included in
+that counter. Timings include them. Mixed-case p50/p95 include fast rejected turns
+and must not be used as successful-task latency. There is no production baseline.
+
+See [recorded results](evaluations/2026-09-21-browser.json) and the
+[Jev routing assessment](research/2026-09-21-jev-routing.md). ST-25/ST-26 and
+representative model-driven/voice evaluation still gate durable autonomous tasks.
