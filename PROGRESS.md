@@ -3,7 +3,20 @@
 ## Goal
 Asistente personal IA 24/7, multi-LLM, multi-dispositivo. Roadmap en `docs/roadmap.md`.
 
-## Current delivery — browser evidence and evaluation, 2026-09-21
+## Active handoff — 2026-10-10
+
+The owner is moving to a new chat. Read the [complete handoff](docs/sessions/2026-10-10-jarvis-improvement-handoff.md)
+first: it consolidates the recovery work, implementation history, remaining work and
+the full patch for 15 currently uncommitted code/test/script files. The new browser
+selection and OpenCode session-header work is **not yet committed or deployed**.
+Historical final suites passed 1,330 tests; the configured cloud model passed 16/16
+synthetic browser turns after its header fix. October checks confirm Ruff/diff clean,
+but six new test typing errors remain (full core mypy: 55 errors / 20 files).
+The negative-case evaluator also needs tightening before this slice is closed.
+Temporary September reports are gone; the handoff distinguishes recorded historical
+results from fresh checks. Real-account/voice validation still gates durable autonomy.
+
+## Previous delivery — browser evidence and evaluation, 2026-09-21
 
 Compound open/read and latest-item navigation have stronger postconditions; search
 requires exact URL parameters and expected origin. Upstream BrowserOS truncation is

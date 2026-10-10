@@ -1,1 +1,1 @@
-2026-09-21-browser-evaluation-and-jev.md
+2026-10-10-jarvis-improvement-handoff.md
