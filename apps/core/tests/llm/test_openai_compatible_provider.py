@@ -157,3 +157,79 @@ async def test_health_ok_when_models_list_succeeds() -> None:
     h = await p.health()
     assert h.ok is True
     await p.aclose()
+
+
+async def test_opencode_session_is_stable_isolated_and_absent_from_message_body() -> None:
+    import asyncio
+
+    captured: list[dict[str, Any]] = []
+    fake = _FakeAsyncOpenAI(_FakeCompletion("ok"))
+
+    async def capture(**kwargs: Any) -> _FakeCompletion:
+        captured.append(kwargs)
+        await asyncio.sleep(0)
+        return _FakeCompletion("ok")
+
+    fake.chat.completions.create = capture  # type: ignore[method-assign]
+    p = OpenAICompatibleProvider(
+        name="tools",
+        base_url="https://opencode.ai/zen/go/v1",
+        api_key="dummy",
+        default_model="stub",
+        client=fake,  # type: ignore[arg-type]
+    )
+    await asyncio.gather(
+        *[
+            p.chat([ChatMessage("user", "synthetic", conversation_id=sid)])
+            for sid in ["conversation-a", "conversation-b", "conversation-a"]
+        ]
+    )
+    ids = [c["extra_headers"]["x-opencode-session"] for c in captured]
+    assert ids[0] == ids[2]
+    assert ids[0] != ids[1]
+    assert "conversation-a" not in ids[0]
+    assert all(c["extra_headers"]["User-Agent"] == "jarvis/0.1" for c in captured)
+    assert all(c["messages"] == [{"role": "user", "content": "synthetic"}] for c in captured)
+
+
+@pytest.mark.parametrize("url", ["https://example/v1", "https://opencode.ai.evil.test/v1"])
+async def test_opencode_headers_do_not_leak_to_other_providers(url: str) -> None:
+    fake = _FakeAsyncOpenAI(_FakeCompletion("ok"))
+    p = OpenAICompatibleProvider(
+        name="other",
+        base_url=url,
+        api_key="dummy",
+        default_model="stub",
+        client=fake,  # type: ignore[arg-type]
+    )
+    await p.chat([ChatMessage("user", "hello", conversation_id="a")])
+    assert fake._completions.last_kwargs is not None
+    assert "extra_headers" not in fake._completions.last_kwargs
+
+
+async def test_opencode_stream_uses_same_session_as_chat() -> None:
+    from collections.abc import AsyncIterator
+
+    captured: list[dict[str, Any]] = []
+    fake = _FakeAsyncOpenAI(_FakeCompletion("ok"))
+
+    async def chunks() -> AsyncIterator[Any]:
+        if False:
+            yield None
+
+    async def capture(**kwargs: Any) -> Any:
+        captured.append(kwargs)
+        return chunks() if kwargs["stream"] else _FakeCompletion("ok")
+
+    fake.chat.completions.create = capture  # type: ignore[method-assign]
+    p = OpenAICompatibleProvider(
+        name="tools",
+        base_url="https://opencode.ai/zen/go/v1",
+        api_key="dummy",
+        default_model="stub",
+        client=fake,  # type: ignore[arg-type]
+    )
+    messages = [ChatMessage("user", "synthetic", conversation_id="stream-session")]
+    await p.chat(messages)
+    assert [part async for part in p.chat_stream(messages)] == []
+    assert captured[0]["extra_headers"] == captured[1]["extra_headers"]

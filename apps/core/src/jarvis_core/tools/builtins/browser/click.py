@@ -21,9 +21,8 @@ _log = logging.getLogger(__name__)
 class BrowserClickArgs(BaseModel):
     ref: str = Field(
         description=(
-            "The element id/ref from the most recent snapshot — the value inside "
-            'the brackets, e.g. "132" for `[132] link "…"` or "e12" for '
-            '`- link "…" [ref=e12]`.'
+            "Copy the exact revision-qualified ref from the latest observation, "
+            "without brackets or the ref= prefix. Only current candidates are valid."
         ),
     )
 
@@ -39,7 +38,7 @@ class BrowserClickTool(Tool[BrowserClickArgs, dict[str, Any]]):
 
     name = "browser_click"
     description = (
-        'Click an element by its ref (browser_click(ref="e12")) and return a '
+        "Click an element using its exact current revision-qualified ref and return a "
         "fresh snapshot of the resulting page. Get refs from the snapshot that "
         "browser_open/browser_snapshot returned; act on the new refs directly."
     )

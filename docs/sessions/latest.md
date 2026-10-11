@@ -1,1 +1,1 @@
-2026-10-10-jarvis-improvement-handoff.md
+2026-10-11-browser-selection-closeout.md

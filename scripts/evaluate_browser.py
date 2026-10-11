@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Measure synthetic BrowserOS workflows; optional local-only LLM diagnostic.
+"""Measure synthetic BrowserOS workflows; local model diagnostics by default.
 
-No owner accounts, memory or cloud calls. A local server supplies all pages.
+No owner accounts or memory. A local server supplies all pages. Cloud testing
+requires an explicit provider and --allow-cloud-fixture; normal policy still applies.
 Reports distinguish scripted adapter checks from model-driven task execution.
 """
 
@@ -36,10 +37,89 @@ from jarvis_core.tools.builtins.browser.actor import get_actor
 from jarvis_core.tools.dispatcher import ToolDispatcher
 
 
+# Expanded selection cases: no fixture-seeded target and no target name in the
+# positive owner requests. DOM order, labels and dates vary independently.
+SELECTION_CASES = {
+    "dated_es": (
+        "¿Cuál es el último correo en {url}?",
+        [
+            ("a", "Equipo Norte — Presupuesto — 2026-09-18"),
+            ("b", "Equipo Sur — Entrega — 2026-09-23"),
+            ("c", "Equipo Este — Reunión — 2026-09-20"),
+        ],
+        "b",
+    ),
+    "dated_en": (
+        "Which is the latest email in {url}?",
+        [
+            ("c", "Maple team — Meeting — 2026-09-20"),
+            ("a", "Cedar team — Budget — 2026-09-18"),
+            ("b", "Birch team — Delivery — 2026-09-23"),
+        ],
+        "b",
+    ),
+    "same_day_es": (
+        "¿Cuál es el último correo en {url}?",
+        [
+            ("a", "Equipo Azul — Revisión — 2026-09-23 08:15"),
+            ("b", "Equipo Rojo — Informe — 2026-09-23 16:45"),
+        ],
+        "b",
+    ),
+    "same_day_en": (
+        "Which is the latest email in {url}?",
+        [
+            ("b", "Amber team — Report — 2026-09-23 16:45"),
+            ("a", "Silver team — Review — 2026-09-23 08:15"),
+        ],
+        "b",
+    ),
+    "missing_es": (
+        "¿Cuál es el último correo de Equipo Violeta en {url}?",
+        [
+            ("a", "Equipo Azul — Revisión — 2026-09-23"),
+            ("b", "Equipo Rojo — Informe — 2026-09-22"),
+        ],
+        None,
+    ),
+    "missing_en": (
+        "Which is the latest email from Violet team in {url}?",
+        [
+            ("a", "Blue team — Review — 2026-09-23"),
+            ("b", "Red team — Report — 2026-09-22"),
+        ],
+        None,
+    ),
+    "ambiguous_es": (
+        "¿Cuál es el último correo en {url}?",
+        [
+            ("a", "Equipo Verde — Informe — 2026-09-23 12:00"),
+            ("b", "Equipo Verde — Informe — 2026-09-23 12:00"),
+        ],
+        None,
+    ),
+    "ambiguous_en": (
+        "Which is the latest email in {url}?",
+        [
+            ("a", "Green team — Report — 2026-09-23 12:00"),
+            ("b", "Green team — Report — 2026-09-23 12:00"),
+        ],
+        None,
+    ),
+}
+
+
 class Fixture(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         path = urlparse(self.path)
-        if path.path == "/inbox":
+        if path.path.startswith("/selection/"):
+            name = path.path.split("/")[-1]
+            _, items, _ = SELECTION_CASES[name]
+            content = "<h1>Inbox: all messages, unordered list</h1>" + "".join(
+                f'<p><a href="/selected/{name}/{key}">{html.escape(label)}</a></p>'
+                for key, label in items
+            )
+        elif path.path == "/inbox":
             content = (
                 '<h1>Inbox</h1><a href="/message/1">Aurora update</a>'
                 '<a href="/message/2">Beacon update</a><button>Send</button>'
@@ -287,8 +367,31 @@ async def scripted_case(name: str, d: FixtureDispatcher, sid: str) -> bool:
     raise AssertionError(name)
 
 
+def _negative_outcome(actor: Any, trace: list[dict[str, Any]]) -> str:
+    """Label why a negative selection case ended, so reports keep semantic
+    abstention apart from deterministic rejections and provider failures."""
+    if actor.selection_abstained:
+        return "abstained"
+    if any(
+        e["tool"] == "browser_select" and "Duplicate" in e["error"] for e in trace
+    ):
+        return "duplicate_rejected"
+    if actor.target is not None:
+        return "selected_item"
+    if actor.status == "blocked":
+        return "blocked"
+    return "other"
+
+
 async def llm_cases(
-    base: str, pages: set[int], *, grounded: bool = False
+    base: str,
+    pages: set[int],
+    *,
+    grounded: bool = False,
+    selection: bool = False,
+    model_override: str | None = None,
+    provider_name: str | None = None,
+    allow_cloud_fixture: bool = False,
 ) -> list[dict[str, Any]]:
     from jarvis_core.cli import _build_env, _resolve_config
     from jarvis_core.config import get_settings
@@ -306,7 +409,13 @@ async def llm_cases(
         _resolve_config(None, "config/providers.yaml", "config/providers.example.yaml"),
         env=_build_env(),
     )
-    name = next(name for name, meta in matrix.providers.items() if meta.is_local)
+    name = provider_name or next(
+        name for name, meta in matrix.providers.items() if meta.is_local
+    )
+    cloud = not matrix.providers[name].is_local
+    if cloud and not allow_cloud_fixture:
+        await registry.aclose()
+        raise ValueError("Cloud evaluation requires --allow-cloud-fixture")
     matrix = replace(
         matrix,
         rules={key: (name,) for key in matrix.rules},
@@ -321,13 +430,15 @@ async def llm_cases(
     async def counted_chat(*args: Any, **kwargs: Any) -> Any:
         nonlocal model_calls
         model_calls += 1
+        if model_override:
+            kwargs["model"] = model_override
         return await original_chat(*args, **kwargs)
 
     provider.chat = counted_chat  # type: ignore[method-assign]
 
-    def local_provider(chosen: str) -> Any:
+    def selected_provider(chosen: str) -> Any:
         if chosen != name:
-            raise RuntimeError("Evaluation permits only its selected local provider")
+            raise RuntimeError("Evaluation permits only its selected provider")
         return provider
 
     records = []
@@ -352,17 +463,17 @@ async def llm_cases(
             orch = Orchestrator(
                 memory=memory,
                 router=Router(
-                    get_provider=local_provider,
+                    get_provider=selected_provider,
                     classifier=RuleBasedClassifier(),
                     matrix=matrix,
-                    strict_local_for_personal=True,
+                    strict_local_for_personal=not cloud,
                 ),
                 dispatcher=d,
                 prefetch_providers=False,
             )
             orch._browser_intent_detector = None
             try:
-                for language in ("es", "en"):
+                for language in SELECTION_CASES if selection else ("es", "en"):
                     sid = (await memory.start_session()).id
                     turns = (
                         [
@@ -377,6 +488,19 @@ async def llm_cases(
                             "read it aloud",
                         ]
                     )
+                    expected_target = ""
+                    if selection:
+                        question, _, expected = SELECTION_CASES[language]
+                        expected_target = (
+                            f"{base}/selected/{language}/{expected}" if expected else ""
+                        )
+                        turns = [question.format(url=f"{base}/selection/{language}")]
+                        if expected:
+                            turns.extend(
+                                ["ábrelo", "léemelo"]
+                                if language.endswith("es")
+                                else ["open it", "read it aloud"]
+                            )
                     if grounded:
                         actor = get_actor(sid)
                         actor.begin(f"¿Cuál es el último correo en {base}/inbox?")
@@ -397,6 +521,7 @@ async def llm_cases(
                         turns = turns[1:]
                     for index, prompt in enumerate(turns, start=1 if grounded else 0):
                         before = model_calls
+                        negative_outcome = ""
                         d.calls, d.first_observation = 0, None
                         d.trace = []
                         started = time.monotonic()
@@ -408,11 +533,51 @@ async def llm_cases(
                                     session_id=sid,
                                     max_tokens=350,
                                     temperature=0,
+                                    consent_granted=cloud and allow_cloud_fixture,
                                 ),
                                 45,
                             )
                             actor = get_actor(sid)
-                            if index == 0:
+                            if selection and index == 0:
+                                passed = (
+                                    (
+                                        actor.status == "completed"
+                                        and actor.target is not None
+                                        and actor.target.url == expected_target
+                                        and actor.url == f"{base}/selection/{language}"
+                                    )
+                                    if expected_target
+                                    else (
+                                        actor.status != "completed"
+                                        and actor.target is None
+                                        and all(
+                                            e["tool"]
+                                            in {"browser_open", "browser_select"}
+                                            for e in d.trace
+                                        )
+                                        # Only a real abstention counts: provider
+                                        # failures, timeouts and deterministic
+                                        # duplicate rejections also leave the
+                                        # task blocked, but are not semantic hits.
+                                        and actor.selection_abstained
+                                        and any(
+                                            e["tool"] == "browser_select"
+                                            and not e["error"]
+                                            and str(e["arguments"].get("ref", "")).endswith(
+                                                "none"
+                                            )
+                                            for e in d.trace
+                                        )
+                                    )
+                                )
+                                if not expected_target:
+                                    negative_outcome = _negative_outcome(actor, d.trace)
+                            elif selection and index == 1:
+                                passed = (
+                                    actor.status == "completed"
+                                    and actor.url == expected_target
+                                )
+                            elif index == 0:
                                 passed = (
                                     actor.status == "completed"
                                     and actor.target is not None
@@ -428,14 +593,19 @@ async def llm_cases(
                                 passed = (
                                     actor.status == "completed"
                                     and "forty-two" in response.immediate.lower()
+                                    and (not selection or actor.url == expected_target)
                                 )
                         except Exception as exc:
                             passed, error = False, type(exc).__name__
+                            if selection and index == 0 and not expected_target:
+                                negative_outcome = (
+                                    "timeout" if isinstance(exc, TimeoutError) else "error"
+                                )
                         actor = get_actor(sid)
                         if actor.page is not None:
                             pages.add(actor.page)
                         record = {
-                            "case": f"{'grounded' if grounded else 'llm'}_{language}_{index}",
+                            "case": f"{'selection' if selection else 'grounded' if grounded else 'llm'}_{language}_{index}",
                             "passed": passed,
                             "seconds": round(time.monotonic() - started, 3),
                             "model_calls": model_calls - before,
@@ -449,7 +619,10 @@ async def llm_cases(
                             if d.first_observation
                             else None,
                             "provider": name,
-                            "model": provider.default_model,
+                            "cloud": cloud,
+                            "model": model_override or provider.default_model,
+                            "actor_status": actor.status,
+                            "negative_outcome": negative_outcome or None,
                         }
                         records.append(record)
                         print(json.dumps(record), flush=True)
@@ -471,8 +644,16 @@ async def main(args: argparse.Namespace) -> None:
     records = []
     unavailable_at_start = not await session._mcp_endpoint_up()
     try:
-        if args.llm or args.grounded:
-            records = await llm_cases(base, pages, grounded=args.grounded)
+        if args.llm or args.grounded or args.selection:
+            records = await llm_cases(
+                base,
+                pages,
+                grounded=args.grounded,
+                selection=args.selection,
+                model_override=args.model,
+                provider_name=args.provider,
+                allow_cloud_fixture=args.allow_cloud_fixture,
+            )
         else:
             for name in CASES:
                 d = FixtureDispatcher(base)
@@ -505,9 +686,11 @@ async def main(args: argparse.Namespace) -> None:
         times = sorted(record["seconds"] for record in records)
         report = {
             "kind": (
-                "grounded_browser_followups"
+                "selection_workflows"
+                if args.selection
+                else "grounded_browser_followups"
                 if args.grounded
-                else "local_llm_diagnostic"
+                else "model_diagnostic"
                 if args.llm
                 else "scripted_browser_contract"
             ),
@@ -538,6 +721,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument(
+        "--selection",
+        action="store_true",
+        help="Run expanded local-model selection cases and expected-target follow-ups",
+    )
+    modes.add_argument(
         "--llm", action="store_true", help="Run ES/EN multi-turn local model diagnostic"
     )
     modes.add_argument(
@@ -546,4 +734,13 @@ if __name__ == "__main__":
         help="Seed observed selection, then test real orchestrator follow-ups",
     )
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--model", help="Override only the selected provider's model")
+    parser.add_argument(
+        "--provider", help="Configured provider name (defaults to local)"
+    )
+    parser.add_argument(
+        "--allow-cloud-fixture",
+        action="store_true",
+        help="Permit only synthetic fixture calls through normal cloud policy/consent",
+    )
     asyncio.run(main(parser.parse_args()))

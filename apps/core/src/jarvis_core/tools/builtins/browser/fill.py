@@ -21,9 +21,8 @@ _log = logging.getLogger(__name__)
 class BrowserFillArgs(BaseModel):
     ref: str = Field(
         description=(
-            "The input/textarea element id/ref from the most recent snapshot — the "
-            'value inside the brackets, e.g. "189" for `[189] textbox "…"` or "e8" '
-            'for `- textbox "…" [ref=e8]`.'
+            "Copy the exact revision-qualified input ref from the latest observation, "
+            "without brackets or the ref= prefix."
         ),
     )
     value: str = Field(description="Text value to type into the input.")
@@ -40,7 +39,7 @@ class BrowserFillTool(Tool[BrowserFillArgs, dict[str, Any]]):
     name = "browser_fill"
     description = (
         "Type text into an input on the current page by its browser_snapshot ref "
-        '(browser_fill(ref="e8", value="…")) and return a fresh page snapshot. '
+        "and return a fresh page snapshot. "
         "Use refs from the latest returned snapshot and continue with the new refs directly."
     )
     args_schema = BrowserFillArgs

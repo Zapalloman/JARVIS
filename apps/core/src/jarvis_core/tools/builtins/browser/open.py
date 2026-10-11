@@ -39,7 +39,7 @@ class BrowserOpenTool(Tool[BrowserOpenArgs, dict[str, Any]]):
     name = "browser_open"
     description = (
         "Open a URL in the browser and return a fresh snapshot of the page "
-        "(elements tagged [ref=vN:eN]). Act on those refs with browser_click/"
+        "with revision-qualified element refs. Copy those refs to browser_click/"
         "browser_fill directly — no separate browser_snapshot needed. Reuses the "
         "conversation's owned tab, or creates an independent one."
     )
