@@ -1,1 +1,1 @@
-2026-10-11-browser-selection-closeout.md
+2026-10-11-browser-model-selection.md

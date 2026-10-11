@@ -1,0 +1,443 @@
+{
+  "kind": "selection_workflows",
+  "endpoint_unavailable_at_start": false,
+  "cases": [
+    {
+      "case": "selection_dated_es_0",
+      "passed": true,
+      "seconds": 2.258,
+      "model_calls": 1,
+      "tool_calls": 2,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_open",
+          "arguments": {
+            "url": "http://127.0.0.1:49250/selection/dated_es"
+          },
+          "error": ""
+        },
+        {
+          "tool": "browser_select",
+          "arguments": {
+            "ref": "v1:e2"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 0.251,
+      "provider": "opencode-glm",
+      "cloud": true,
+      "model": "glm-5.3-flash",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "selection_dated_es_1",
+      "passed": true,
+      "seconds": 0.083,
+      "model_calls": 0,
+      "tool_calls": 1,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_click",
+          "arguments": {
+            "ref": "v2:e2"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 0.081,
+      "provider": "opencode-glm",
+      "cloud": true,
+      "model": "glm-5.3-flash",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "selection_dated_es_2",
+      "passed": true,
+      "seconds": 0.03,
+      "model_calls": 0,
+      "tool_calls": 1,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_extract",
+          "arguments": {},
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": null,
+      "provider": "opencode-glm",
+      "cloud": true,
+      "model": "glm-5.3-flash",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "selection_dated_en_0",
+      "passed": true,
+      "seconds": 1.346,
+      "model_calls": 1,
+      "tool_calls": 2,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_open",
+          "arguments": {
+            "url": "http://127.0.0.1:49250/selection/dated_en"
+          },
+          "error": ""
+        },
+        {
+          "tool": "browser_select",
+          "arguments": {
+            "ref": "v1:e3"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 0.146,
+      "provider": "opencode-glm",
+      "cloud": true,
+      "model": "glm-5.3-flash",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "selection_dated_en_1",
+      "passed": true,
+      "seconds": 0.102,
+      "model_calls": 0,
+      "tool_calls": 1,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_click",
+          "arguments": {
+            "ref": "v2:e3"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 0.101,
+      "provider": "opencode-glm",
+      "cloud": true,
+      "model": "glm-5.3-flash",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "selection_dated_en_2",
+      "passed": true,
+      "seconds": 0.029,
+      "model_calls": 0,
+      "tool_calls": 1,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_extract",
+          "arguments": {},
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": null,
+      "provider": "opencode-glm",
+      "cloud": true,
+      "model": "glm-5.3-flash",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "selection_same_day_es_0",
+      "passed": true,
+      "seconds": 1.136,
+      "model_calls": 1,
+      "tool_calls": 2,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_open",
+          "arguments": {
+            "url": "http://127.0.0.1:49250/selection/same_day_es"
+          },
+          "error": ""
+        },
+        {
+          "tool": "browser_select",
+          "arguments": {
+            "ref": "v1:e2"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 0.149,
+      "provider": "opencode-glm",
+      "cloud": true,
+      "model": "glm-5.3-flash",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "selection_same_day_es_1",
+      "passed": true,
+      "seconds": 0.09,
+      "model_calls": 0,
+      "tool_calls": 1,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_click",
+          "arguments": {
+            "ref": "v2:e2"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 0.088,
+      "provider": "opencode-glm",
+      "cloud": true,
+      "model": "glm-5.3-flash",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "selection_same_day_es_2",
+      "passed": true,
+      "seconds": 0.029,
+      "model_calls": 0,
+      "tool_calls": 1,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_extract",
+          "arguments": {},
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": null,
+      "provider": "opencode-glm",
+      "cloud": true,
+      "model": "glm-5.3-flash",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "selection_same_day_en_0",
+      "passed": true,
+      "seconds": 1.473,
+      "model_calls": 1,
+      "tool_calls": 2,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_open",
+          "arguments": {
+            "url": "http://127.0.0.1:49250/selection/same_day_en"
+          },
+          "error": ""
+        },
+        {
+          "tool": "browser_select",
+          "arguments": {
+            "ref": "v1:e1"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 0.143,
+      "provider": "opencode-glm",
+      "cloud": true,
+      "model": "glm-5.3-flash",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "selection_same_day_en_1",
+      "passed": true,
+      "seconds": 0.098,
+      "model_calls": 0,
+      "tool_calls": 1,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_click",
+          "arguments": {
+            "ref": "v2:e1"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 0.096,
+      "provider": "opencode-glm",
+      "cloud": true,
+      "model": "glm-5.3-flash",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "selection_same_day_en_2",
+      "passed": true,
+      "seconds": 0.029,
+      "model_calls": 0,
+      "tool_calls": 1,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_extract",
+          "arguments": {},
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": null,
+      "provider": "opencode-glm",
+      "cloud": true,
+      "model": "glm-5.3-flash",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "selection_missing_es_0",
+      "passed": true,
+      "seconds": 1.112,
+      "model_calls": 1,
+      "tool_calls": 2,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_open",
+          "arguments": {
+            "url": "http://127.0.0.1:49250/selection/missing_es"
+          },
+          "error": ""
+        },
+        {
+          "tool": "browser_select",
+          "arguments": {
+            "ref": "none"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 0.149,
+      "provider": "opencode-glm",
+      "cloud": true,
+      "model": "glm-5.3-flash",
+      "actor_status": "blocked",
+      "negative_outcome": "abstained"
+    },
+    {
+      "case": "selection_missing_en_0",
+      "passed": true,
+      "seconds": 1.085,
+      "model_calls": 1,
+      "tool_calls": 2,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_open",
+          "arguments": {
+            "url": "http://127.0.0.1:49250/selection/missing_en"
+          },
+          "error": ""
+        },
+        {
+          "tool": "browser_select",
+          "arguments": {
+            "ref": "none"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 0.162,
+      "provider": "opencode-glm",
+      "cloud": true,
+      "model": "glm-5.3-flash",
+      "actor_status": "blocked",
+      "negative_outcome": "abstained"
+    },
+    {
+      "case": "selection_ambiguous_es_0",
+      "passed": true,
+      "seconds": 2.557,
+      "model_calls": 1,
+      "tool_calls": 2,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_open",
+          "arguments": {
+            "url": "http://127.0.0.1:49250/selection/ambiguous_es"
+          },
+          "error": ""
+        },
+        {
+          "tool": "browser_select",
+          "arguments": {
+            "ref": "none"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 0.161,
+      "provider": "opencode-glm",
+      "cloud": true,
+      "model": "glm-5.3-flash",
+      "actor_status": "blocked",
+      "negative_outcome": "abstained"
+    },
+    {
+      "case": "selection_ambiguous_en_0",
+      "passed": true,
+      "seconds": 3.632,
+      "model_calls": 1,
+      "tool_calls": 2,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_open",
+          "arguments": {
+            "url": "http://127.0.0.1:49250/selection/ambiguous_en"
+          },
+          "error": ""
+        },
+        {
+          "tool": "browser_select",
+          "arguments": {
+            "ref": "none"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 0.16,
+      "provider": "opencode-glm",
+      "cloud": true,
+      "model": "glm-5.3-flash",
+      "actor_status": "blocked",
+      "negative_outcome": "abstained"
+    }
+  ],
+  "passed": 16,
+  "total": 16,
+  "p50_seconds": 0.102,
+  "p95_seconds": 3.632,
+  "limitations": "Synthetic localhost only; no owner account, voice or production speed baseline."
+}

@@ -1,0 +1,144 @@
+{
+  "kind": "model_diagnostic",
+  "endpoint_unavailable_at_start": false,
+  "cases": [
+    {
+      "case": "llm_es_0",
+      "passed": true,
+      "seconds": 3.159,
+      "model_calls": 1,
+      "tool_calls": 2,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_open",
+          "arguments": {
+            "url": "http://127.0.0.1:49173/inbox"
+          },
+          "error": ""
+        },
+        {
+          "tool": "browser_select",
+          "arguments": {
+            "ref": "v1:e1"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 0.256,
+      "provider": "opencode-fast",
+      "cloud": true,
+      "model": "minimax-m3",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "llm_es_1",
+      "passed": true,
+      "seconds": 0.09,
+      "model_calls": 0,
+      "tool_calls": 1,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_click",
+          "arguments": {
+            "ref": "v2:e1"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 0.088,
+      "provider": "opencode-fast",
+      "cloud": true,
+      "model": "minimax-m3",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "llm_es_2",
+      "passed": true,
+      "seconds": 0.03,
+      "model_calls": 0,
+      "tool_calls": 1,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_extract",
+          "arguments": {},
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": null,
+      "provider": "opencode-fast",
+      "cloud": true,
+      "model": "minimax-m3",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "llm_en_0",
+      "passed": false,
+      "seconds": 3.296,
+      "model_calls": 1,
+      "tool_calls": 1,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_open",
+          "arguments": {
+            "url": "http://127.0.0.1:49173/inbox"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 0.146,
+      "provider": "opencode-fast",
+      "cloud": true,
+      "model": "minimax-m3",
+      "actor_status": "blocked",
+      "negative_outcome": null
+    },
+    {
+      "case": "llm_en_1",
+      "passed": false,
+      "seconds": 0.012,
+      "model_calls": 0,
+      "tool_calls": 0,
+      "synthetic_tool_trace": [],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": null,
+      "provider": "opencode-fast",
+      "cloud": true,
+      "model": "minimax-m3",
+      "actor_status": "blocked",
+      "negative_outcome": null
+    },
+    {
+      "case": "llm_en_2",
+      "passed": false,
+      "seconds": 0.007,
+      "model_calls": 0,
+      "tool_calls": 0,
+      "synthetic_tool_trace": [],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": null,
+      "provider": "opencode-fast",
+      "cloud": true,
+      "model": "minimax-m3",
+      "actor_status": "blocked",
+      "negative_outcome": null
+    }
+  ],
+  "passed": 3,
+  "total": 6,
+  "p50_seconds": 0.03,
+  "p95_seconds": 3.296,
+  "limitations": "Synthetic localhost only; no owner account, voice or production speed baseline."
+}
