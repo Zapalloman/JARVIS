@@ -15,9 +15,12 @@ without polluting `content`.
 
 from __future__ import annotations
 
+import hashlib
 import re
+import uuid
 from collections.abc import AsyncGenerator
 from typing import Any
+from urllib.parse import urlparse
 
 from openai import APIError, AsyncOpenAI
 
@@ -74,6 +77,15 @@ class OpenAICompatibleProvider(LLMProvider):
         self._client = client or AsyncOpenAI(base_url=base_url, api_key=api_key)
         self._owns_client = client is None
 
+    def _conversation_headers(self, messages: list[ChatMessage]) -> dict[str, str]:
+        if urlparse(self._base_url).hostname != "opencode.ai":
+            return {}
+        sid = next((m.conversation_id for m in reversed(messages) if m.conversation_id), None)
+        # Anonymous one-shot calls get their own ID. Never mutate shared client
+        # headers: concurrent conversations and retries must not contaminate each other.
+        opaque = hashlib.sha256((sid or uuid.uuid4().hex).encode()).hexdigest()
+        return {"User-Agent": "jarvis/0.1", "x-opencode-session": "jarvis-" + opaque}
+
     async def chat(
         self,
         messages: list[ChatMessage],
@@ -99,6 +111,8 @@ class OpenAICompatibleProvider(LLMProvider):
             kwargs["tool_choice"] = "auto"
         if self._extra_body:
             kwargs["extra_body"] = self._extra_body
+        if headers := self._conversation_headers(messages):
+            kwargs["extra_headers"] = headers
 
         try:
             completion = await self._client.chat.completions.create(**kwargs)
@@ -176,6 +190,8 @@ class OpenAICompatibleProvider(LLMProvider):
             kwargs["temperature"] = temperature
         if self._extra_body:
             kwargs["extra_body"] = self._extra_body
+        if headers := self._conversation_headers(messages):
+            kwargs["extra_headers"] = headers
 
         try:
             stream = await self._client.chat.completions.create(**kwargs)

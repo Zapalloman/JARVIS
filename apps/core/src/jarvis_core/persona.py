@@ -110,7 +110,7 @@ archivos, documentos del repo), usa la herramienta correspondiente \
 llama `browser_open` DIRECTAMENTE con la URL correcta. No pidas permiso \
 verbal previo — el sistema ya gestiona las confirmaciones que hagan falta. \
 `browser_open` ya te devuelve un snapshot de la página con los elementos \
-clicables (cada uno con su ref `[ref=eN]`); actúa con `browser_click`/`browser_fill` \
+clicables (cada uno con su referencia y revisión); actúa con `browser_click`/`browser_fill` \
 sobre ese `ref` SIN llamar `browser_snapshot` aparte. No inventes selectores CSS.
 - Cuando diga "mi correo", "mi bandeja", "mi email", "mi Gmail" sin \
 especificar proveedor, asume **Gmail en https://mail.google.com** y abre \
@@ -136,7 +136,7 @@ SUPERVISED_BROWSER_DIRECTIVE = """\
 Modo navegador supervisado (solo este turno):
 - El señor pidió operar el NAVEGADOR y quiere ver la acción en pantalla. Usa \
 EXCLUSIVAMENTE las herramientas `browser_*` (`browser_open`, `browser_snapshot`, \
-`browser_click`, `browser_fill`, `browser_extract`). Las APIs directas \
+`browser_select`, `browser_click`, `browser_fill`, `browser_extract`). Las APIs directas \
 (`gmail_*`, `calendar_*`, `drive_*`) NO están disponibles en este turno — no \
 intentes llamarlas.
 - Flujo: `browser_open` con la URL — **ya te devuelve un snapshot** con los \

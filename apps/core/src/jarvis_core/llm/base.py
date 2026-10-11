@@ -60,6 +60,8 @@ class ChatMessage:
     reasoning_content: str | None = None
     # Internal routing metadata; adapters must not serialize it to the wire.
     sensitivity: Literal["technical-public", "personal-sensitive", "biometric"] = "technical-public"
+    # Opaque transport correlation; never part of message content or the JSON body.
+    conversation_id: str | None = None
 
 
 @dataclass(frozen=True)

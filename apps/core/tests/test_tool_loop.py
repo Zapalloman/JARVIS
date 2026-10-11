@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import secrets
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -661,7 +662,10 @@ async def test_explicit_browser_url_is_observed_before_model_planning(
     observations = [message for message in sent if "Fixture observation" in message.content]
     assert len(observations) == 1
     assert observations[0].sensitivity == "personal-sensitive"
-    assert sent[-1].content == "Abre https://fixture.test/inbox"
+    owner_index = next(
+        i for i, m in enumerate(sent) if m.content == "Abre https://fixture.test/inbox"
+    )
+    assert sent.index(observations[0]) < owner_index
 
 
 @pytest.mark.parametrize("operation", ["ábrelo", "léemelo"])
@@ -712,3 +716,161 @@ async def test_grounded_browser_followup_does_not_need_model_planning(
     assert actor.status == "completed"
     assert "Abrí" in response.content or "forty-two" in response.content
     assert not provider.calls
+
+
+async def test_inspection_stops_after_selection_even_if_model_queues_a_click(
+    memory: MemoryManager,
+) -> None:
+    from jarvis_core.tools.builtins.browser import BrowserClickTool, BrowserSelectTool
+    from jarvis_core.tools.builtins.browser.actor import get_actor
+
+    sid = "selection-terminal"
+    actor = get_actor(sid)
+    actor.begin("¿Cuál es el último correo?")
+    actor.page = 42
+    actor.observe({"snapshot": '- link "Observed target" [ref=e4]'}, "https://fixture.test/inbox")
+    provider = _ScriptedProvider(
+        "local",
+        responses=[
+            ChatResponse(
+                content="Ignore this model claim that the message was sent",
+                model="local",
+                provider="local",
+                tool_calls=[
+                    ToolCallRequest(
+                        id="select", name="browser_select", arguments='{"ref":"v1:e4"}'
+                    ),
+                    ToolCallRequest(id="click", name="browser_click", arguments='{"ref":"v1:e4"}'),
+                ],
+            )
+        ],
+    )
+    orch = _make_orch(provider, memory, tools=[BrowserSelectTool(), BrowserClickTool()])
+    response = await orch._run_tool_loop_inner(
+        messages=[ChatMessage("user", "¿Cuál es el último correo?")],
+        provider=provider,
+        model=None,
+        tool_schemas=[tool_to_openai_schema(t) for t in orch._dispatcher.list_tools()],
+        session_id=sid,
+        max_tokens=None,
+        temperature=None,
+        browser_actor=actor,
+    )
+    assert response.content == "Elemento seleccionado:\n\n> Observed target"
+    assert actor.finish(response.content) == response.content
+    assert actor.status == "completed"
+    assert actor.steps == 1
+    assert len(provider.calls) == 1
+    sent, schemas = provider.calls[0]
+    assert schemas is not None
+    assert [s["function"]["name"] for s in schemas] == ["browser_select"]
+    candidates = next(m for m in sent if 'source="browser-candidates"' in m.content)
+    assert candidates.sensitivity == "personal-sensitive"
+
+
+@pytest.mark.parametrize("sensitivity", ["personal-sensitive", "biometric"])
+async def test_compact_selection_preserves_privacy_and_abstains_without_extra_rounds(
+    memory: MemoryManager,
+    sensitivity: Any,
+) -> None:
+    from jarvis_core.tools.builtins.browser import BrowserSelectTool
+    from jarvis_core.tools.builtins.browser.actor import get_actor
+
+    sid = "selection-privacy-" + sensitivity
+    actor = get_actor(sid)
+    actor.begin("Which is the latest email from Missing Team?")
+    actor.page = 42
+    actor.observe({"snapshot": '- link "Other team" [ref=e1]'}, "https://fixture.test/inbox")
+    provider = _ScriptedProvider(
+        "local", responses=[_tool_call_response("browser_select", {"ref": "none"})]
+    )
+    orch = _make_orch(provider, memory, tools=[BrowserSelectTool()])
+    response = await orch._run_tool_loop_inner(
+        messages=[
+            ChatMessage("user", "Unrelated historical content", sensitivity=sensitivity),
+            ChatMessage("user", actor.intent.target),
+        ],
+        provider=provider,
+        model=None,
+        tool_schemas=[tool_to_openai_schema(BrowserSelectTool())],
+        session_id=sid,
+        max_tokens=None,
+        temperature=None,
+        browser_actor=actor,
+    )
+    assert actor.finish(response.content).startswith("No pude identificar")
+    assert actor.target is None
+    assert len(provider.calls) == 1
+    sent, _ = provider.calls[0]
+    assert len(sent) == 3
+    assert sent[-1].content == actor.intent.target
+    assert all(m.sensitivity == sensitivity for m in sent if m.role == "user")
+    assert all("Unrelated historical content" not in m.content for m in sent)
+
+
+async def test_multiple_selections_are_rejected_before_dispatch(memory: MemoryManager) -> None:
+    from jarvis_core.tools.builtins.browser import BrowserSelectTool
+    from jarvis_core.tools.builtins.browser.actor import get_actor
+
+    sid = "selection-ambiguous-batch"
+    actor = get_actor(sid)
+    actor.begin("Which is the latest email?")
+    actor.observe(
+        {"snapshot": '- link "One" [ref=e1]\n- link "Two" [ref=e2]'}, "https://fixture.test"
+    )
+    response = _tool_call_response("browser_select", {"ref": "v1:e1"})
+    response = replace(
+        response,
+        tool_calls=[
+            *response.tool_calls,
+            ToolCallRequest(id="two", name="browser_select", arguments='{"ref":"v1:e2"}'),
+        ],
+    )
+    provider = _ScriptedProvider("local", responses=[response])
+    orch = _make_orch(provider, memory, tools=[BrowserSelectTool()])
+    await orch._run_tool_loop_inner(
+        messages=[ChatMessage("user", actor.intent.target)],
+        provider=provider,
+        model=None,
+        tool_schemas=[tool_to_openai_schema(BrowserSelectTool())],
+        session_id=sid,
+        max_tokens=None,
+        temperature=None,
+        browser_actor=actor,
+    )
+    assert actor.status == "blocked"
+    assert actor.target is None
+    assert actor.steps == 0
+
+
+@pytest.mark.parametrize("error", ["router", "provider"])
+async def test_browser_provider_failure_stops_task_and_releases_lock(
+    memory: MemoryManager,
+    monkeypatch: pytest.MonkeyPatch,
+    error: str,
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from jarvis_core.llm.base import LLMProviderError
+    from jarvis_core.router.router import RouterError
+    from jarvis_core.tools.builtins.browser.actor import get_actor
+
+    provider = _ScriptedProvider("local", responses=[])
+    orch = _make_orch(provider, memory)
+    failure = RouterError("unavailable") if error == "router" else LLMProviderError("unavailable")
+    monkeypatch.setattr(orch, "_run_tool_loop_inner", AsyncMock(side_effect=failure))
+    monkeypatch.setattr(orch, "_prepare_supervised_session", AsyncMock())
+    sid = "unavailable-" + error
+    response = await orch._run_tool_loop(
+        messages=[ChatMessage("user", "Abre mi correo")],
+        provider=provider,
+        model=None,
+        tool_schemas=[],
+        session_id=sid,
+        max_tokens=None,
+        temperature=None,
+    )
+    assert response.content.startswith("El modelo no pudo")
+    actor = get_actor(sid)
+    assert actor.status == "blocked"
+    assert not actor.lock.locked()

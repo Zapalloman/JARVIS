@@ -28,6 +28,7 @@ class TurnIntent:
     require_open: bool = False
     require_item: bool = False
     unsupported_steps: bool = False
+    select_item: bool = False
 
     @property
     def browser(self) -> bool:
@@ -129,7 +130,19 @@ def resolve_turn_intent(
         if opens:
             return TurnIntent("open", target=text, expected_url=expected_url, require_item=item)
         if re.search(r"\b(?:ultimo|ultima|latest|last|cual|which)\b", folded):
-            return TurnIntent("inspect", target=text, expected_url=expected_url)
+            extra = bool(
+                re.search(
+                    r"\b(?:y|and|then|luego)\s+(?:envia\w*|borra\w*|elimina\w*|send|delete|pay|paga\w*)\b",
+                    folded,
+                )
+            )
+            return TurnIntent(
+                "inspect",
+                target=text,
+                expected_url=expected_url,
+                select_item=item,
+                unsupported_steps=extra,
+            )
         if re.search(r"\b(?:abre\w*|abrir|open|muestra\w*|entra|navigate|go to)\b", folded):
             return TurnIntent("open", target=text, expected_url=expected_url)
         if semantic_browser or re.search(r"\b(?:busca|search|find|revisa|check)\b", folded):
