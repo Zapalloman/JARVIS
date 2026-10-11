@@ -544,7 +544,7 @@ class JarvisApp(App[None]):
             from jarvis_core.orchestrator import Orchestrator, make_memory_audit_sink
             from jarvis_core.router.loader import load_router_config
             from jarvis_core.router.router import Router
-            from jarvis_core.runtime import build_memory, make_classifier
+            from jarvis_core.runtime import build_memory, make_classifier, make_routing_shadow
 
             # Shell + realtime tools are delegated to opencode via cli_agent.
             # Browser tools are registered in-process and drive the owner's real
@@ -674,6 +674,7 @@ class JarvisApp(App[None]):
                 owner_email=settings.owner_email,
                 prefetch_providers=settings.prefetch_providers,
                 prefetch_timeout=settings.prefetch_timeout,
+                routing_shadow=make_routing_shadow(settings),
             )
             self._session_id = None
             # Build the browser-intent detector in the background so no user turn

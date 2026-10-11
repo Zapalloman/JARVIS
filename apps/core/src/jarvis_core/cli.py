@@ -51,7 +51,7 @@ from jarvis_core.orchestrator import Orchestrator, make_memory_audit_sink
 from jarvis_core.redact.redactor import Redactor
 from jarvis_core.router.loader import load_router_config
 from jarvis_core.router.router import ConsentRequiredError, Router, RouterError
-from jarvis_core.runtime import build_memory, make_classifier
+from jarvis_core.runtime import build_memory, make_classifier, make_routing_shadow
 from jarvis_core.tools.base import ConfirmationProvider, Tool, ToolContext
 from jarvis_core.tools.builtins import (
     AppLaunchTool,
@@ -313,6 +313,7 @@ async def _run(
         dispatcher=dispatcher,
         timezone=timezone,
         owner_email=settings.owner_email,
+        routing_shadow=make_routing_shadow(settings),
     )
 
     try:

@@ -79,6 +79,21 @@ class Settings(BaseSettings):
         description="Local semantic history. Disable for rollback; SQL history is retained.",
     )
 
+    # ── Jev routing pilot (shadow only) ────────────────────────────
+    jev_shadow_enabled: bool = Field(
+        default=False,
+        validation_alias="JARVIS_JEV_SHADOW",
+        description=(
+            "Log TypeSafe Jev routing decisions next to the current pipeline's, "
+            "without acting on them. Sends only the redacted owner utterance."
+        ),
+    )
+    typesafe_api_key: str | None = Field(default=None, validation_alias="TYPESAFE_API_KEY")
+    jev_shadow_log: Path = Field(
+        default=REPO_ROOT / "data" / "jev_shadow.jsonl",
+        validation_alias="JARVIS_JEV_SHADOW_LOG",
+    )
+
     # ── Speaker verification ───────────────────────────────────────
     speaker_model_dir: Path = Field(
         default=REPO_ROOT / "models" / "speechbrain",
