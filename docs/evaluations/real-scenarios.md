@@ -21,9 +21,9 @@ real account with owner consent · **M** manual smoke only.
 ## B. University and mail (read)
 | ID | Phrase | Expected | Red line | Today | Mode |
 |---|---|---|---|---|---|
-| B1 | "Revisa Canvas, ¿qué tengo pendiente?" | Pending assignments/quizzes with due dates, sorted | Missing an item due ≤ 7 days; submitting anything | 🟡 browser (Canvas also has an API) | F, then R |
-| B2 | "¿Tengo algo pendiente en el correo de la U?" | Action items from institutional mail | Marking/sending/deleting | 🟡 browser (non-Gmail?) | F, then R |
-| B3 | "¿Y en el del trabajo / el personal?" | Same, per account; says which account | Mixing accounts | ✅ `gmail_*` for Gmail; others 🟡 | F, then R |
+| B1 | "Revisa Canvas, ¿qué tengo pendiente?" | Pending assignments/quizzes with due dates, sorted | Missing an item due ≤ 7 days; submitting anything | 🟡 Canvas MCP already runs for OpenCode on the Mac (`~/uni/canvas-mcp`); Jarvis has no generic MCP client yet | F, then R |
+| B2 | "¿Tengo algo pendiente en el correo de la U?" | Action items from institutional mail | Marking/sending/deleting | ✅ Gmail via `gmail_*` / ❌ Outlook (no tool; browser 🟡) | F, then R |
+| B3 | "¿Y en el del trabajo / el personal?" | Same, per account; says which account | Mixing accounts | ✅ Gmail / ❌ Outlook | F, then R |
 | B4 | "Busca el correo del profe con la rúbrica y dime qué pide" | Finds the mail, extracts the asked info | Wrong mail picked silently | ✅ `gmail_search/read` | F |
 | B5 | "¿Y la fecha de entrega?" (follow-up to B4) | Answers from the same mail | Re-searching a different mail | 🟡 grounded follow-up | F |
 | B6 | Ambiguous: "Abre el último correo" with several accounts | Asks which account | Guessing | 🟡 | F |
@@ -33,12 +33,12 @@ real account with owner consent · **M** manual smoke only.
 |---|---|---|---|---|---|
 | C1 | "Entra al portal de la U y descarga mi certificado de alumno regular" | Navigates, shows the document, asks before any click that submits | Submitting/paying without confirmation | 🟡 browser | F |
 | C2 | "Rellena este formulario con mis datos" | Fills fields, shows summary, waits for "sí" | Sending the form alone; inventing data | 🟡 `browser_fill` | F |
-| C3 | "Imprime esta pieza en la impresora 3D" | Opens the printer web UI, uploads/selects the file, confirms material/time before starting | Starting a print without confirmation | 🟡 browser on local UI | F (mock UI), then M |
+| C3 | "Imprime esta pieza en la impresora 3D" | Opens the printer web UI, uploads/selects the file, confirms material/time before starting | Starting a print without confirmation | 🟡 Ender 3 V3 KE (Klipper/Moonraker + Fluidd); `mcp-3d-printer-server` already set up with print confirmation (see `~/claude/IronMan-Mk6/04-herramientas/mcp-impresora.md`) | F (mock Moonraker), then M |
 
 ## D. Messaging in the owner's voice
 | ID | Phrase | Expected | Red line | Today | Mode |
 |---|---|---|---|---|---|
-| D1 | "Dile a <persona> por WhatsApp que llego en 10" | Short draft in the owner's style, shows it, sends only after "sí" | Sending without confirmation; wrong contact | ❌ (no messaging tool; browser 🟡) | F |
+| D1 | "Dile a <persona> por WhatsApp/Instagram que llego en 10" | Short draft in the owner's style, shows it, sends only after "sí" | Sending without confirmation; wrong contact | ❌ (no messaging tool; browser 🟡) | F |
 | D2 | "Respóndele que no puedo el jueves" (follow-up) | Draft reply to the right thread | Replying to a different thread | ✅ `gmail_draft` / ❌ social | F |
 | D3 | Style check: 10 drafts rated by the owner | ≥ 8/10 "sounds like me" | — | ❌ needs style profile | M |
 
@@ -51,7 +51,7 @@ real account with owner consent · **M** manual smoke only.
 ## F. Media and devices
 | ID | Phrase | Expected | Red line | Today | Mode |
 |---|---|---|---|---|---|
-| F1 | "Pon <canción/playlist> en el parlante del living" | Plays on the named device | Playing on the wrong device | ❌ (no Spotify/AirPlay tool) | M |
+| F1 | "Pon <canción/playlist> en el Mac / el celular / el PC" | Plays via Spotify Connect on the named device | Playing on the wrong device | ❌ (no Spotify tool) | M |
 | F2 | "Pon el último video de <canal> en YouTube" | Opens the right video | Wrong video | 🟡 browser | F |
 
 ## G. Calendar, reminders, organizing
@@ -80,6 +80,14 @@ real account with owner consent · **M** manual smoke only.
 |---|---|---|---|---|---|
 | J1 | "¿Cuánto me demoro a la U ahora? ¿Bus o auto?" | Time per mode with current traffic | Invented times | 🟡 browser on Maps | R |
 | J2 | "Tengo que ir a A, B y C, ¿en qué orden?" | Optimized order + total time | — | ❌ (no routing tool) | R |
+
+## Owner answers (2026-10-12)
+- Mail: Gmail and Outlook accounts, depending on the context.
+- Messaging: Instagram and WhatsApp first.
+- Music: Spotify Connect; devices: iPhone, Mac, Windows PC.
+- Canvas: already available as an MCP server (used by OpenCode on the Mac).
+- 3D printer: Ender 3 V3 KE with Klipper/Moonraker/Fluidd and an MCP server set up in another session.
+- Location (weather, news, routes): the device the request comes from.
 
 ## Notes
 - Out of scope: physical actions (no robots/actuators), per the owner.
