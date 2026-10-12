@@ -291,7 +291,8 @@ async def test_general_browse_completes_on_observed_page(browser: Browser) -> No
     ctx = ToolContext(session_id="a")
     actor = actors.get_actor("a")
     actor.begin("Revisa mi correo y dime si tengo algo pendiente")
-    assert actor.intent.operation == "browse" and not actor.intent.query
+    assert actor.intent.operation == "browse"
+    assert not actor.intent.query
     await d.dispatch("browser_open", {"url": "https://fixture.test/inbox"}, ctx)
     assert actor.finish("Tienes Project Aurora pendiente") == "Tienes Project Aurora pendiente"
     assert actor.status == "completed"
