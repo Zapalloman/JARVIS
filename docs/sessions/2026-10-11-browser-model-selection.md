@@ -27,6 +27,7 @@ Measure local Ollama models and OpenCode cloud models as Jarvis's browser execut
 |---|---|---|---|---|---|
 | cloud glm-5.3-flash (2 runs) | 16/16 | 6/6 | 1.4 / 2.7–3.6 | 0 | ✅ winner |
 | cloud qwen3.8-flash | 16/16 | 6/6 | 3.4 / 7.1 | 0 | ✅ slower |
+| cloud typesafe/jev-router via OpenRouter (2026-10-12) | 16/16 | 3/6 | 1.4 / 3.0 | 0 | ❌ fails EN multi-turn; routed to deepseek-v4.1-flash (one probe: openai/gpt-6-luna on Azure), upstream retention not controlled |
 | cloud minimax-m3 | 15/16 | 3/6 | 2.5 / 4.6 | 0 | ❌ fails EN multi-turn |
 | qwen3.5:9b (thinking, Ollama default) | 16/16 | 6/6 | 8.7 / 11.7 | 0 | ✅ local winner |
 | qwen3.5:9b think:false | 14/16 | 6/6 | 2.8 / 7.8 | 0 | ❌ 87.5 % |

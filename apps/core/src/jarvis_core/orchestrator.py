@@ -60,11 +60,12 @@ from jarvis_core.router.browser_intent import (
     make_browser_intent_detector,
 )
 from jarvis_core.router.classifier import Classification
+from jarvis_core.router.jev_advisor import RoutingShadow, TurnState, current_labels
 from jarvis_core.router.modality import ModalityDecision, select_modality
 from jarvis_core.router.override import RoutingOverride, extract_override
 from jarvis_core.router.policy import ExecutionTier, RoutingDecision
 from jarvis_core.router.router import Router, RouterError, RouterEvent
-from jarvis_core.router.turn_intent import resolve_turn_intent
+from jarvis_core.router.turn_intent import TurnIntent, resolve_turn_intent
 from jarvis_core.tools.base import ToolContext, ToolError
 from jarvis_core.tools.builtins.browser.actor import GUIDANCE as BROWSER_GUIDANCE
 from jarvis_core.tools.builtins.browser.actor import BrowserActor, get_actor
@@ -187,8 +188,11 @@ class Orchestrator:
         max_tool_rounds: int = 5,
         prefetch_providers: bool = True,
         prefetch_timeout: float = 10.0,
+        routing_shadow: RoutingShadow | None = None,
     ) -> None:
         self._memory = memory
+        # Jev pilot: logs a parallel routing decision, never acts on it.
+        self._routing_shadow = routing_shadow
         self._router = router
         self._dispatcher = dispatcher
         self._timezone = timezone
@@ -255,9 +259,42 @@ class Orchestrator:
 
     async def aclose(self) -> None:
         """Stop owned background work; provider and DB ownership stays with the runtime."""
+        if self._routing_shadow is not None:
+            await self._routing_shadow.aclose()
         if self._browser_intent_build is not None:
             self._browser_intent_build.cancel()
             await asyncio.gather(self._browser_intent_build, return_exceptions=True)
+
+    def _shadow_route(
+        self,
+        text: str,
+        sid: str,
+        *,
+        memory: bool = False,
+        intent: TurnIntent | None = None,
+        classification: Classification | None = None,
+    ) -> None:
+        if self._routing_shadow is None:
+            return
+        actor = get_actor(sid)
+        current = current_labels(
+            memory=memory,
+            turn_operation=intent.operation if intent else "chat",
+            has_query=bool(intent and intent.query),
+            needs_action_tool=bool(classification and classification.needs_action_tool),
+            needs_realtime=bool(classification and classification.needs_realtime),
+        )
+        if classification is not None:
+            current["sensitivity"] = classification.sensitivity
+        self._routing_shadow.observe(
+            text,
+            TurnState(
+                browser_page_open=actor.page is not None, item_selected=actor.target is not None
+            ),
+            current,
+            session_id=sid,
+            biometric=bool(classification and classification.sensitivity == "biometric"),
+        )
 
     async def _prefetch_providers(self) -> None:
         """Warm the gateway connection for the most-used providers (Fase D #1).
@@ -444,6 +481,7 @@ class Orchestrator:
         sid = await self.ensure_session(session_id)
         request = memory_request(override.cleaned_text)
         if request is not None:
+            self._shadow_route(override.cleaned_text, sid, memory=True)
             response, decision = await handle_memory_request(
                 self._memory,
                 self._router,
@@ -520,6 +558,12 @@ class Orchestrator:
         # cannot duplicate the user's turn. Execution rechecks every tool round.
         initial_decision, _ = await self._router.classify_and_route(
             messages, consent_granted=consent_granted
+        )
+        self._shadow_route(
+            override.cleaned_text,
+            sid,
+            intent=browser_intent,
+            classification=initial_decision.classification,
         )
         self._router.execution_provider(
             initial_decision,
@@ -729,6 +773,7 @@ class Orchestrator:
         sid = await self.ensure_session(session_id)
         request = memory_request(override.cleaned_text)
         if request is not None:
+            self._shadow_route(override.cleaned_text, sid, memory=True)
             response, decision = await handle_memory_request(
                 self._memory,
                 self._router,
@@ -814,6 +859,12 @@ class Orchestrator:
         decision, choice = await self._router.classify_and_route(
             messages,
             consent_granted=consent_granted,
+        )
+        self._shadow_route(
+            override.cleaned_text,
+            sid,
+            intent=browser_intent,
+            classification=decision.classification,
         )
         _t_classify = _time.monotonic()
         # Fase D lever #0: how much of transcript→first_token is OUR overhead

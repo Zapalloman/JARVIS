@@ -1373,3 +1373,32 @@ async def test_browser_bridge_request_uses_verified_tool_loop(
     assert result.heavy_handle is None
     assert result.immediate == "Observed"
     loop.assert_awaited_once()
+
+
+class _RecordingShadow:
+    def __init__(self) -> None:
+        self.rows: list[tuple[str, dict[str, Any]]] = []
+
+    def observe(self, text: str, state: Any, current: dict[str, Any], **_: Any) -> None:
+        self.rows.append((text, current))
+
+    async def aclose(self) -> None:
+        return None
+
+
+async def test_routing_shadow_observes_without_changing_reply(memory: MemoryManager) -> None:
+    local = _FakeProvider("local", content="al tiro, señor")
+    shadow = _RecordingShadow()
+    orch = Orchestrator(
+        memory=memory,
+        router=_make_router({"local": local}, _matrix()),
+        dispatcher=_make_dispatcher(),
+        routing_shadow=shadow,  # type: ignore[arg-type]
+    )
+
+    out = await orch.process_text("hola Jarvis")
+
+    assert out.immediate == "al tiro, señor"
+    assert shadow.rows == [
+        ("hola Jarvis", {"operation": "chat", "negated": False, "sensitivity": "technical-public"})
+    ]

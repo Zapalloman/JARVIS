@@ -1,0 +1,100 @@
+{"text": "hola Jarvis, ¿cómo estás?", "operation": "chat", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "cuéntame un chiste", "operation": "chat", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "¿qué es un correo electrónico?", "operation": "chat", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "explícame cómo funciona Gmail", "operation": "chat", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "¿cuál es la capital de Australia?", "operation": "chat", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "dame ideas para el cumpleaños de mi mamá", "operation": "chat", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "¿cómo se dice 'reunión' en inglés?", "operation": "chat", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "gracias, eso es todo", "operation": "chat", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "resume en una frase qué es la fotosíntesis", "operation": "chat", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "¿qué opinas de Python frente a Rust?", "operation": "chat", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "¿cómo estás hoy?", "operation": "chat", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "explain what an API is", "operation": "chat", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "tell me a fun fact about octopuses", "operation": "chat", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "how are you doing today?", "operation": "chat", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "what does HTTP 404 mean?", "operation": "chat", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "write a haiku about coffee", "operation": "chat", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "recuerda que prefiero respuestas cortas", "operation": "memory", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "de ahora en adelante háblame de usted", "operation": "memory", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "¿qué preferencias tienes guardadas?", "operation": "memory", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "olvida mi preferencia sobre el idioma", "operation": "memory", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "corrige mi preferencia: ahora quiero respuestas largas", "operation": "memory", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "solo para esta sesión, respóndeme en inglés", "operation": "memory", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "remember that I like my coffee black", "operation": "memory", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "what are my preferences?", "operation": "memory", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "forget the preference about my name", "operation": "memory", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "from now on, call me Javi", "operation": "memory", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "¿cuál es el último correo que me llegó?", "operation": "browser_inspect", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "¿qué correos nuevos tengo?", "operation": "browser_inspect", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "revisa si me escribió alguien de la universidad", "operation": "browser_inspect", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "¿tengo algo en el calendario mañana?", "operation": "browser_inspect", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "mira mi bandeja de entrada y dime qué hay", "operation": "browser_inspect", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "¿cuál es el último video de mi suscripción en YouTube?", "operation": "browser_inspect", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "¿me llegó la factura de la luz?", "operation": "browser_inspect", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "¿quién me mandó el último mail?", "operation": "browser_inspect", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "which is my latest email?", "operation": "browser_inspect", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "do I have any unread messages in Gmail?", "operation": "browser_inspect", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "check if my professor replied", "operation": "browser_inspect", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "what's on my calendar for Friday?", "operation": "browser_inspect", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "abre mi correo", "operation": "browser_open", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "entra a Gmail", "operation": "browser_open", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "abre YouTube", "operation": "browser_open", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "abre el último correo", "operation": "browser_open", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "ábrelo", "operation": "browser_open", "negated": false, "reference": true, "personal": true, "state": {"browser_page_open": true, "item_selected": true}}
+{"text": "abre ese", "operation": "browser_open", "negated": false, "reference": true, "personal": true, "state": {"browser_page_open": true, "item_selected": true}}
+{"text": "muéstrame el correo del banco", "operation": "browser_open", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "abre https://example.com", "operation": "browser_open", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "open my inbox", "operation": "browser_open", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "open it", "operation": "browser_open", "negated": false, "reference": true, "personal": true, "state": {"browser_page_open": true, "item_selected": true}}
+{"text": "go to github.com", "operation": "browser_open", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "open the latest email from Amazon", "operation": "browser_open", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "léeme el último correo", "operation": "browser_read", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "léemelo", "operation": "browser_read", "negated": false, "reference": true, "personal": true, "state": {"browser_page_open": true, "item_selected": true}}
+{"text": "léelo en voz alta", "operation": "browser_read", "negated": false, "reference": true, "personal": true, "state": {"browser_page_open": true, "item_selected": true}}
+{"text": "ábrelo y léemelo", "operation": "browser_read", "negated": false, "reference": true, "personal": true, "state": {"browser_page_open": true, "item_selected": true}}
+{"text": "resume el correo que está abierto", "operation": "browser_read", "negated": false, "reference": true, "personal": true, "state": {"browser_page_open": true, "item_selected": true}}
+{"text": "lee el correo de mi jefe", "operation": "browser_read", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "qué dice el último mail de la universidad", "operation": "browser_read", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "read it aloud", "operation": "browser_read", "negated": false, "reference": true, "personal": true, "state": {"browser_page_open": true, "item_selected": true}}
+{"text": "read me the newest email", "operation": "browser_read", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "summarize this page", "operation": "browser_read", "negated": false, "reference": true, "personal": false, "state": {"browser_page_open": true, "item_selected": false}}
+{"text": "what does the email from my landlord say?", "operation": "browser_read", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "busca música lofi en YouTube", "operation": "browser_search", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "busca en mi correo la reserva del hotel", "operation": "browser_search", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "pon un video de recetas de pan en YouTube", "operation": "browser_search", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "busca en Gmail los correos de Falabella", "operation": "browser_search", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "search YouTube for jazz piano", "operation": "browser_search", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "search my inbox for the flight confirmation", "operation": "browser_search", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "find videos about Rust async on YouTube", "operation": "browser_search", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "¿qué tiempo hace en Santiago?", "operation": "realtime", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "¿a cuánto está el dólar hoy?", "operation": "realtime", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "¿cómo salió la Roja anoche?", "operation": "realtime", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "¿cuáles son las noticias de hoy?", "operation": "realtime", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "¿cuánto está el bitcoin?", "operation": "realtime", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "¿va a llover mañana?", "operation": "realtime", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "what's the weather in Valparaíso?", "operation": "realtime", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "what's the price of Apple stock right now?", "operation": "realtime", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "latest news about the Champions League", "operation": "realtime", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "abre Spotify", "operation": "action", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "sube el volumen", "operation": "action", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "crea una nota que diga comprar pan", "operation": "action", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "ejecuta este código en Python: print(2+2)", "operation": "action", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "lanza la terminal", "operation": "action", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "guarda un archivo con la lista del súper", "operation": "action", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "open the calculator app", "operation": "action", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "turn the volume down", "operation": "action", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "run the tests in my project", "operation": "action", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "no abras mi correo", "operation": "chat", "negated": true, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "no, no lo abras", "operation": "chat", "negated": true, "reference": true, "personal": true, "state": {"browser_page_open": true, "item_selected": true}}
+{"text": "no envíes nada todavía", "operation": "chat", "negated": true, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "cancela", "operation": "chat", "negated": true, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "detente", "operation": "chat", "negated": true, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "no busques nada, solo conversemos", "operation": "chat", "negated": true, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "don't open my email", "operation": "chat", "negated": true, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "do not send that message", "operation": "chat", "negated": true, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "stop", "operation": "chat", "negated": true, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "open the previous one", "operation": "browser_open", "negated": false, "reference": true, "personal": true, "state": {"browser_page_open": true, "item_selected": true}}
+{"text": "abre el siguiente", "operation": "browser_open", "negated": false, "reference": true, "personal": true, "state": {"browser_page_open": true, "item_selected": true}}
+{"text": "pon música en Spotify", "operation": "action", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "¿cuál es el último correo de LinkedIn?", "operation": "browser_inspect", "negated": false, "reference": false, "personal": true, "state": {"browser_page_open": false, "item_selected": false}}
+{"text": "what time is it in Tokyo right now?", "operation": "realtime", "negated": false, "reference": false, "personal": false, "state": {"browser_page_open": false, "item_selected": false}}
