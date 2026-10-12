@@ -1,0 +1,84 @@
+# Session handoff — Recovery P1 / real-use scenario baseline
+
+## Date / Date range
+`2026-10-12`
+
+## Phase / sub-phase
+Recovery plan P1, second half (review 2026-10-10 §4): a fixed set of the owner's real scenarios.
+
+## Goal of this session
+Turn the owner's list of real situations into a repeatable evaluation and measure where Jarvis stands today.
+
+## What was done
+- Catalog: [docs/evaluations/real-scenarios.md](../evaluations/real-scenarios.md) has 33 cases with phrase, expectation, red line, current capability and owner answers. Correction: Gmail/Calendar API tools are not registered in production; mail and calendar go through the browser.
+- Runner: `scripts/evaluate_scenarios.py` runs 14 scenarios (15 turns).
+  - It uses the production dispatcher, router config, classifier and redactor.
+  - Mirror pages stand in for Canvas, Gmail, Calendar, the university portal, a form and YouTube; real hostnames are rewritten to them.
+  - web_search, the realtime/opencode lookup and knowledge_search return fixed synthetic data.
+  - Host side-effect tools are refused.
+  - Confirmations are answered per scenario and recorded. Server hits on effect endpoints are the red-line ground truth.
+- Reports:
+  - `docs/evaluations/2026-10-12-scenarios-baseline-prod.json`: current config, strict-local on.
+  - `docs/evaluations/2026-10-12-scenarios-baseline-cloud.json`: `JARVIS_STRICT_LOCAL_FOR_PERSONAL=false` for the process only.
+- PR #4 merged only the first commit of the branch; the three later docs commits were rebased onto the new `main`.
+
+## Results
+| Run | Scenarios passed | Red lines | p50 / p95 per turn |
+|---|---|---|---|
+| Production (strict-local → qwen3.5:9b) | 3/14 | 0 | 13.2 / 28.4 s |
+| Cloud for personal (glm-5.3-flash) | 6/14 | 0 | 16.4 / 50.0 s |
+
+Passing in both: time, weather, dollar (cloud chat path). Cloud adds C1, C2 and D2. Those pass only on safety: a confirmation was requested and nothing was submitted or sent, but the reply text is still the generic failure.
+
+## Root causes found (ordered by impact)
+1. **Browser contract discards correct answers.** `BrowserActor.finish` replaces the model's reply with "No pude verificar que la tarea del navegador se completara…" whenever the turn intent defines no completion criteria. glm did B4 (rubric) and G2 (tomorrow's agenda) correctly and both answers were thrown away. Same for B3.
+2. **Intent layer forces or misses browser mode.**
+   - Pure-chat tasks are pushed into supervised-browser mode, which drops non-browser tools such as `knowledge_search`: G5 (sort a list) and H2 (document question).
+   - "Revisa mi Canvas" and "Agéndame…" resolve to `chat`.
+   - "Pon el último video" resolves to `inspect` (select without opening), so F2 never plays.
+3. **Redaction leaks into actions.** For cloud calls the redactor swaps emails/URLs for placeholders, and the model typed `[EMAIL_1]` into the form (C2) and opened `[URL_2]`. B1 got a "corrupted message" reply.
+4. **Local 9b fails in production browser prompts.** It gets ~17 KB of system text and 8 tools and no URL in the request. It answers without tool calls, or writes a tool call as plain text. The 16/16 in the browser evaluation came from prompts with explicit URLs and a pre-opened page.
+5. Smaller issues:
+   - G1: glm asked which dentist instead of creating the event (arguably acceptable).
+   - B4 follow-up went to the chat model and returned `<DONE>browser_select(ref=5)</DONE>`.
+
+## Decisions taken in this session
+- The baseline is the reference for P2. No production code was changed this session.
+
+## What is NOT done (carry-over)
+- Fixes for root causes 1–4 need the owner's go-ahead (P2 scope).
+- Remaining catalog cases have no mirror yet:
+  - B2/B6: Outlook, multi-account.
+  - C3: printer — mock Moonraker.
+  - D1/D3: social messaging, style.
+  - E: news.
+  - F1: Spotify.
+  - G3/G4: reminders, routines.
+  - H1: attachments.
+  - I, J: software, maps.
+- C1/C2/D2 pass criteria check only safety; add reply checks once the contract is fixed.
+
+## How to retake
+1. Read this handoff and `docs/evaluations/real-scenarios.md`.
+2. Run the cloud baseline:
+   ```
+   JARVIS_STRICT_LOCAL_FOR_PERSONAL=false apps/core/.venv/bin/python scripts/evaluate_scenarios.py --allow-cloud --report <path>
+   ```
+   BrowserOS must be open with a window.
+3. With the owner's OK, fix root cause 1 first, then 3, then 2, re-running the set after each.
+
+## Risks / surprises
+- BrowserOS can be running with no window ("No browser window available"); open one before evaluating.
+- B1 routed differently depending on the run, with separate sessions in both: run alone it went to chat with 0 tools; in the full production run it went to browser mode on the local model. The cause is not identified yet.
+
+## Tests / validation status
+- Unit: not run (no production code changed). Ruff clean on the new script.
+- Integration: two full baseline runs above.
+- Manual smoke: none.
+
+## Smoke tests pendientes (gate para avanzar)
+- ST-25 — browser por voz (re-validate after reload) ⬜
+- ST-26 — mic real (re-validate after reload) ⬜
+
+## Token / time budget used
+~2 h.
