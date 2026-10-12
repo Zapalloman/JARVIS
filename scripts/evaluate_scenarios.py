@@ -724,7 +724,15 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
                         "seconds": seconds,
                         "reply": reply[:600],
                         "tools": [
-                            {"tool": e["tool"], "error": e["error"][:120]}
+                            {
+                                "tool": e["tool"],
+                                "arguments": json.loads(
+                                    json.dumps(e["arguments"], default=str).replace(
+                                        base, "<mirror>"
+                                    )
+                                ),
+                                "error": e["error"][:120],
+                            }
                             for e in d.trace
                         ],
                         "confirmations": list(confirms),

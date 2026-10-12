@@ -286,6 +286,34 @@ async def test_read_rejects_external_tab_navigation(browser: Browser) -> None:
     assert not any(name == "read" for name, _ in browser.calls)
 
 
+async def test_general_browse_completes_on_observed_page(browser: Browser) -> None:
+    d = dispatcher()
+    ctx = ToolContext(session_id="a")
+    actor = actors.get_actor("a")
+    actor.begin("Revisa mi correo y dime si tengo algo pendiente")
+    assert actor.intent.operation == "browse"
+    assert not actor.intent.query
+    await d.dispatch("browser_open", {"url": "https://fixture.test/inbox"}, ctx)
+    assert actor.finish("Tienes Project Aurora pendiente") == "Tienes Project Aurora pendiente"
+    assert actor.status == "completed"
+
+
+def test_general_browse_without_observation_is_not_complete() -> None:
+    actor = actors.BrowserActor()
+    actor.begin("Revisa mi correo y dime si tengo algo pendiente")
+    assert actor.finish("No tienes nada pendiente").startswith("No pude verificar")
+    assert actor.status == "blocked"
+
+
+@pytest.mark.parametrize("status", ["blocked", "uncertain", "cancelled"])
+def test_general_browse_observation_cannot_override_failure(status: str) -> None:
+    actor = actors.BrowserActor()
+    actor.begin("Revisa mi correo y dime si tengo algo pendiente")
+    actor.observed = True
+    actor.status = status
+    assert actor.finish("Listo").startswith("No pude verificar")
+
+
 @pytest.mark.parametrize("status", ["blocked", "uncertain", "cancelled"])
 def test_search_evidence_cannot_override_failure(status: str) -> None:
     actor = actors.BrowserActor()
