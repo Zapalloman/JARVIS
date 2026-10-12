@@ -29,7 +29,11 @@ from jarvis_core.tools.base import (
     ToolError,
 )
 from jarvis_core.tools.builtins.browser import session
-from jarvis_core.tools.builtins.browser.evidence import same_url, search_matches
+from jarvis_core.tools.builtins.browser.evidence import (
+    same_url,
+    search_matches,
+    verifiable_search,
+)
 
 REF = re.compile(r"\[ref=(e?\d+)\]|\[(\d+)\]")
 MUTATING = {"browser_click", "browser_fill"}
@@ -292,7 +296,14 @@ class BrowserActor(session.PageScope):
             else (self.read_verified if operation == "read" else self.navigation_verified)
         )
         if operation == "browse":
-            complete = self.navigation_verified and search_matches(self.intent, self.url)
+            # Lookups ("revisa Canvas", "busca el correo del profe", "qué tengo
+            # mañana") have no URL postcondition; a page observed during this
+            # turn grounds the answer. Site searches must match their query.
+            complete = (
+                self.navigation_verified and search_matches(self.intent, self.url)
+                if verifiable_search(self.intent)
+                else self.observed
+            )
         if self.intent.require_open:
             complete = complete and self.navigation_verified
         if self.intent.require_item:

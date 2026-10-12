@@ -12,6 +12,11 @@ def same_url(first: str, second: str) -> bool:
     return first.rstrip("/") == second.rstrip("/")
 
 
+def verifiable_search(intent: TurnIntent) -> bool:
+    """True when a search adapter can check the requested query in the observed URL."""
+    return bool(intent.query) and (intent.search_site == "youtube" or bool(intent.expected_url))
+
+
 def search_matches(intent: TurnIntent, observed_url: str) -> bool:
     if not intent.query:
         return False
