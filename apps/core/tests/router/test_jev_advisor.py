@@ -11,14 +11,17 @@ import httpx
 import pytest
 
 from jarvis_core.router.jev_advisor import (
+    OPENROUTER_BASE_URL,
     OPERATIONS,
     JevAdvisor,
+    JevEndpoint,
     RoutingShadow,
     TurnState,
     build_payload,
     build_routing_shadow,
     current_labels,
     parse_response,
+    resolve_jev_endpoint,
 )
 
 _ANSWER = {
@@ -140,6 +143,35 @@ async def test_shadow_skips_biometric_turns(tmp_path: Path) -> None:
 
 def test_build_routing_shadow_requires_flag_and_key(tmp_path: Path) -> None:
     log = tmp_path / "s.jsonl"
-    assert build_routing_shadow(enabled=False, api_key="k", log_path=log) is None
-    assert build_routing_shadow(enabled=True, api_key=None, log_path=log) is None
-    assert build_routing_shadow(enabled=True, api_key="k", log_path=log) is not None
+    endpoint = JevEndpoint("k", "https://example.test/systemone", "jev-1.13.0")
+    assert build_routing_shadow(enabled=False, endpoint=endpoint, log_path=log) is None
+    assert build_routing_shadow(enabled=True, endpoint=None, log_path=log) is None
+    assert build_routing_shadow(enabled=True, endpoint=endpoint, log_path=log) is not None
+
+
+def test_resolve_endpoint_prefers_typesafe_then_openrouter() -> None:
+    direct = resolve_jev_endpoint("ts-key", "or-key")
+    assert direct is not None
+    assert (direct.api_key, direct.model) == ("ts-key", "jev-1.13.0")
+    via_or = resolve_jev_endpoint(None, "or-key")
+    assert via_or == JevEndpoint("or-key", OPENROUTER_BASE_URL, "typesafe/jev-1.13")
+    assert resolve_jev_endpoint(None, None) is None
+
+
+async def test_advisor_uses_openrouter_endpoint_and_model() -> None:
+    seen: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        seen["model"] = json.loads(request.content)["model"]
+        return httpx.Response(200, json=_ANSWER)
+
+    advisor = JevAdvisor(
+        "or-key",
+        base_url=OPENROUTER_BASE_URL,
+        model="typesafe/jev-1.13",
+        client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    d = await advisor.decide("abre mi correo", TurnState())
+    assert seen == {"url": OPENROUTER_BASE_URL, "model": "typesafe/jev-1.13"}
+    assert d.operation == "browser_inspect"

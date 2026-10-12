@@ -13,6 +13,8 @@ Privacy contract (owner-approved pilot, off by default):
 
 API: ``POST https://api.typesafe.ai/v1/systemone`` with ``state``, ``model``
 and ``questions``; see https://docs.typesafe.ai/introduction/quickstart.
+OpenRouter serves the same System One API at ``/api/v1/systemone`` (model
+``typesafe/jev-1.13``), so an OpenRouter key works without a TypeSafe account.
 """
 
 from __future__ import annotations
@@ -36,6 +38,8 @@ _log = logging.getLogger(__name__)
 
 DEFAULT_BASE_URL = "https://api.typesafe.ai/v1/systemone"
 DEFAULT_MODEL = "jev-1.13.0"  # pinned; jev-latest may move under the pilot
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1/systemone"
+OPENROUTER_MODEL = "typesafe/jev-1.13"
 
 # Shared label space for the pilot. The current pipeline is mapped onto the
 # same labels (see ``current_labels``) so the comparison is field by field.
@@ -264,16 +268,38 @@ def _append_private(path: Path, row: dict[str, Any]) -> None:
         fh.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
+@dataclass(frozen=True)
+class JevEndpoint:
+    api_key: str
+    base_url: str
+    model: str
+
+
+def resolve_jev_endpoint(
+    typesafe_api_key: str | None, openrouter_api_key: str | None
+) -> JevEndpoint | None:
+    """TypeSafe directly when its key is set, otherwise Jev through OpenRouter."""
+    if typesafe_api_key:
+        return JevEndpoint(typesafe_api_key, DEFAULT_BASE_URL, DEFAULT_MODEL)
+    if openrouter_api_key:
+        return JevEndpoint(openrouter_api_key, OPENROUTER_BASE_URL, OPENROUTER_MODEL)
+    return None
+
+
 def build_routing_shadow(
     *,
     enabled: bool,
-    api_key: str | None,
+    endpoint: JevEndpoint | None,
     log_path: Path,
     factory: Callable[..., JevAdvisor] = JevAdvisor,
 ) -> RoutingShadow | None:
     if not enabled:
         return None
-    if not api_key:
-        _log.warning("JARVIS_JEV_SHADOW is on but TYPESAFE_API_KEY is missing; shadow disabled")
+    if endpoint is None:
+        _log.warning(
+            "JARVIS_JEV_SHADOW is on but neither TYPESAFE_API_KEY nor OPENROUTER_API_KEY "
+            "is set; shadow disabled"
+        )
         return None
-    return RoutingShadow(advisor=factory(api_key), log_path=log_path)
+    advisor = factory(endpoint.api_key, base_url=endpoint.base_url, model=endpoint.model)
+    return RoutingShadow(advisor=advisor, log_path=log_path)

@@ -3,8 +3,9 @@
 Offline, synthetic data only (scripts/fixtures/routing_eval.jsonl): no owner
 memory, accounts or history are read. The current pipeline is the
 deterministic part of a turn — memory_request, TurnIntent and the rule-based
-classifier (``--hybrid`` swaps in the kNN classifier). Jev runs only when
-TYPESAFE_API_KEY is set; otherwise the script reports the current pipeline.
+classifier (``--hybrid`` swaps in the kNN classifier). Jev runs when
+TYPESAFE_API_KEY or OPENROUTER_API_KEY is set (TypeSafe preferred); otherwise
+the script reports the current pipeline.
 
     apps/core/.venv/bin/python scripts/jev_routing_eval.py \
         --report docs/evaluations/jev-routing.json
@@ -15,15 +16,20 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import os
 import statistics
 import time
 from pathlib import Path
 from typing import Any
 
+from jarvis_core.config import get_settings
 from jarvis_core.memory.conversation import memory_request
 from jarvis_core.router.classifier import RequestClassifier, RuleBasedClassifier
-from jarvis_core.router.jev_advisor import JevAdvisor, TurnState, current_labels
+from jarvis_core.router.jev_advisor import (
+    JevAdvisor,
+    TurnState,
+    current_labels,
+    resolve_jev_endpoint,
+)
 from jarvis_core.router.turn_intent import resolve_turn_intent
 
 DATA = Path(__file__).parent / "fixtures" / "routing_eval.jsonl"
@@ -87,8 +93,18 @@ async def main(args: argparse.Namespace) -> None:
         classifier: RequestClassifier = HybridClassifier()
     else:
         classifier = RuleBasedClassifier()
-    key = os.environ.get("TYPESAFE_API_KEY")
-    advisor = JevAdvisor(key, timeout=args.timeout) if key else None
+    settings = get_settings()  # reads .env as well as the process environment
+    endpoint = resolve_jev_endpoint(settings.typesafe_api_key, settings.openrouter_api_key)
+    advisor = (
+        JevAdvisor(
+            endpoint.api_key,
+            base_url=endpoint.base_url,
+            model=endpoint.model,
+            timeout=args.timeout,
+        )
+        if endpoint
+        else None
+    )
     rows: list[dict[str, Any]] = []
     try:
         for case in cases:
@@ -108,7 +124,8 @@ async def main(args: argparse.Namespace) -> None:
     summary: dict[str, Any] = {"cases": len(rows), "current": score(rows, "current")}
     if advisor is not None:
         summary["jev"] = score(rows, "jev")
-        summary["model"] = "jev-1.13.0"
+        summary["model"] = endpoint.model if endpoint else None
+        summary["endpoint"] = endpoint.base_url if endpoint else None
     misses = [
         {"text": r["text"], "gold": r["gold"]["operation"], "current": r["current"]["operation"]}
         | ({"jev": r["jev"]["operation"]} if r["jev"] else {})

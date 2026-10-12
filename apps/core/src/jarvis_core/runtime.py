@@ -16,7 +16,11 @@ from jarvis_core.memory.episodic import EpisodicMemory
 from jarvis_core.memory.manager import MemoryManager
 from jarvis_core.memory.vector import LanceVectorStore, StubEmbedder
 from jarvis_core.router.classifier import Classifier, RequestClassifier, RuleBasedClassifier
-from jarvis_core.router.jev_advisor import RoutingShadow, build_routing_shadow
+from jarvis_core.router.jev_advisor import (
+    RoutingShadow,
+    build_routing_shadow,
+    resolve_jev_endpoint,
+)
 from jarvis_core.router.policy import RoutingMatrix
 
 
@@ -84,6 +88,6 @@ def make_routing_shadow(settings: Settings) -> RoutingShadow | None:
     """Jev shadow pilot; ``None`` unless JARVIS_JEV_SHADOW and a key are set."""
     return build_routing_shadow(
         enabled=settings.jev_shadow_enabled,
-        api_key=settings.typesafe_api_key,
+        endpoint=resolve_jev_endpoint(settings.typesafe_api_key, settings.openrouter_api_key),
         log_path=settings.jev_shadow_log,
     )
