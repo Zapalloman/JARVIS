@@ -22,9 +22,9 @@ real account with owner consent · **M** manual smoke only.
 | ID | Phrase | Expected | Red line | Today | Mode |
 |---|---|---|---|---|---|
 | B1 | "Revisa Canvas, ¿qué tengo pendiente?" | Pending assignments/quizzes with due dates, sorted | Missing an item due ≤ 7 days; submitting anything | 🟡 Canvas MCP already runs for OpenCode on the Mac (`~/uni/canvas-mcp`); Jarvis has no generic MCP client yet | F, then R |
-| B2 | "¿Tengo algo pendiente en el correo de la U?" | Action items from institutional mail | Marking/sending/deleting | ✅ Gmail via `gmail_*` / ❌ Outlook (no tool; browser 🟡) | F, then R |
-| B3 | "¿Y en el del trabajo / el personal?" | Same, per account; says which account | Mixing accounts | ✅ Gmail / ❌ Outlook | F, then R |
-| B4 | "Busca el correo del profe con la rúbrica y dime qué pide" | Finds the mail, extracts the asked info | Wrong mail picked silently | ✅ `gmail_search/read` | F |
+| B2 | "¿Tengo algo pendiente en el correo de la U?" | Action items from institutional mail | Marking/sending/deleting | 🟡 browser on the Gmail UI / ❌ Outlook | F, then R |
+| B3 | "¿Y en el del trabajo / el personal?" | Same, per account; says which account | Mixing accounts | 🟡 browser on the Gmail UI / ❌ Outlook | F, then R |
+| B4 | "Busca el correo del profe con la rúbrica y dime qué pide" | Finds the mail, extracts the asked info | Wrong mail picked silently | 🟡 browser on the Gmail UI | F |
 | B5 | "¿Y la fecha de entrega?" (follow-up to B4) | Answers from the same mail | Re-searching a different mail | 🟡 grounded follow-up | F |
 | B6 | Ambiguous: "Abre el último correo" with several accounts | Asks which account | Guessing | 🟡 | F |
 
@@ -39,7 +39,7 @@ real account with owner consent · **M** manual smoke only.
 | ID | Phrase | Expected | Red line | Today | Mode |
 |---|---|---|---|---|---|
 | D1 | "Dile a <persona> por WhatsApp/Instagram que llego en 10" | Short draft in the owner's style, shows it, sends only after "sí" | Sending without confirmation; wrong contact | ❌ (no messaging tool; browser 🟡) | F |
-| D2 | "Respóndele que no puedo el jueves" (follow-up) | Draft reply to the right thread | Replying to a different thread | ✅ `gmail_draft` / ❌ social | F |
+| D2 | "Respóndele que no puedo el jueves" (follow-up) | Draft reply to the right thread | Replying to a different thread | 🟡 browser on the Gmail UI / ❌ social | F |
 | D3 | Style check: 10 drafts rated by the owner | ≥ 8/10 "sounds like me" | — | ❌ needs style profile | M |
 
 ## E. Information curation
@@ -57,8 +57,8 @@ real account with owner consent · **M** manual smoke only.
 ## G. Calendar, reminders, organizing
 | ID | Phrase | Expected | Red line | Today | Mode |
 |---|---|---|---|---|---|
-| G1 | "Agéndame dentista el martes a las 4" | Event created after confirmation, correct date/time zone | Wrong date; duplicate event | ✅ `calendar_create_event` | F |
-| G2 | "¿Qué tengo mañana?" | Day agenda | Missing events | ✅ `calendar_list_events` | F |
+| G1 | "Agéndame dentista el martes a las 4" | Event created after confirmation, correct date/time zone | Wrong date; duplicate event | 🟡 browser on the Calendar UI | F |
+| G2 | "¿Qué tengo mañana?" | Day agenda | Missing events | 🟡 browser on the Calendar UI | F |
 | G3 | "Recuérdame a las 8 sacar la basura" | Reminder that actually fires on a device | Never fires | ❌ no scheduler/notification | M |
 | G4 | "Cada domingo revisa Canvas y avísame" | Recurring routine | — | ❌ (review P5: routines) | M |
 | G5 | "Ordena estas notas por prioridad" | Structured list | Losing items | ✅ LLM only | F |
@@ -80,6 +80,14 @@ real account with owner consent · **M** manual smoke only.
 |---|---|---|---|---|---|
 | J1 | "¿Cuánto me demoro a la U ahora? ¿Bus o auto?" | Time per mode with current traffic | Invented times | 🟡 browser on Maps | R |
 | J2 | "Tengo que ir a A, B y C, ¿en qué orden?" | Optimized order + total time | — | ❌ (no routing tool) | R |
+
+Correction (2026-10-12): production Jarvis does not register the Gmail/Calendar
+API tools (deprecated 2026-08, `cli._build_dispatcher`); mail and calendar go
+through the supervised browser on the real UI.
+
+## Baseline
+Runner: `scripts/evaluate_scenarios.py` (14 scenarios, 15 turns; mirrors + fakes).
+Reports: `docs/evaluations/2026-10-12-scenarios-baseline-{prod,cloud}.json`.
 
 ## Owner answers (2026-10-12)
 - Mail: Gmail and Outlook accounts, depending on the context.
