@@ -42,6 +42,11 @@ Passing in both: time, weather, dollar (cloud chat path). Cloud adds C1, C2 and 
    - G1: glm asked which dentist instead of creating the event (arguably acceptable).
    - B4 follow-up went to the chat model and returned `<DONE>browser_select(ref=5)</DONE>`.
 
+## Update — P2 step 1 (same day)
+- Fix 607a579 ("complete general browse tasks on an observed page"): cloud run 6/14 → **8/14**, 0 red lines. B1 (Canvas) and G2 (agenda) now return the grounded answer. Report: `docs/evaluations/2026-10-12-scenarios-p2-step1-cloud.json`.
+- Correction to root cause 3: the redactor already restores placeholders in tool-call arguments before execution (`Redactor.reverse_response`). The `[EMAIL_1]`/`[URL_2]` seen earlier came from a diagnostic wrapper placed before that restore. The runner now records tool arguments, so this can be checked directly.
+- New root cause (replaces 3): browser tools are also offered in the generic tool loop, where the conversation's `BrowserActor` was never begun (`status="idle"`). Any browser call there fails with "Browser task is blocked" on the first step. Whether a turn takes that path varies run to run, which explains C2 passing in one run and failing in the next.
+
 ## Decisions taken in this session
 - The baseline is the reference for P2. No production code was changed this session.
 
