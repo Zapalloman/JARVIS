@@ -292,7 +292,14 @@ class BrowserActor(session.PageScope):
             else (self.read_verified if operation == "read" else self.navigation_verified)
         )
         if operation == "browse":
-            complete = self.navigation_verified and search_matches(self.intent, self.url)
+            complete = (
+                self.navigation_verified and search_matches(self.intent, self.url)
+                if self.intent.query
+                # A general look-around ("revisa mi correo") has no search to
+                # verify; a page observed in this task is the evidence its
+                # reply rests on.
+                else self.observed
+            )
         if self.intent.require_open:
             complete = complete and self.navigation_verified
         if self.intent.require_item:
