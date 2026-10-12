@@ -89,20 +89,22 @@ providers:
     api_key_env: OPENCODE_API_KEY
     default_model: deepseek-v4-pro
 
-  # Browser tool-loop head (Router v2, re-benchmarked 2026-08-28): qwen3.8-flash
-  # was the fastest model with clean structured tool_calls on the 33-model Go
-  # sweep (1.9s first tool round; 10.7s for a 5-round browser flow vs 42.6s for
-  # kimi-k2.6) — ~5x faster than the previous kimi baseline.
+  # Browser tool-loop head. Re-evaluated 2026-10-11 on the synthetic browser
+  # fixture (docs/evaluations/2026-10-11-selection-cloud-*.json): glm-5.3-flash
+  # scored 16/16 selection + 6/6 multi-turn in two runs at ~1.4s p50 per model
+  # turn, about half the latency of the previous head qwen3.8-flash (also 16/16).
   opencode-tools:
     kind: openai_compatible
     base_url: https://opencode.ai/zen/go/v1
     api_key_env: OPENCODE_API_KEY
-    default_model: qwen3.8-flash
+    default_model: glm-5.3-flash
 
-  # Local fallback (no internet / biometric data).
+  # Local fallback (no internet / biometric data / strict-local personal tasks).
+  # qwen3.5:9b (thinking on, Ollama default) was the only light local model to
+  # pass the 2026-10-11 browser evaluation: 16/16 + 6/6, ~8.7s p50 per turn.
   ollama-local:
     kind: ollama
     base_url: http://localhost:11434
-    default_model: qwen2.5:3b
+    default_model: qwen3.5:9b
 
 default: opencode-fast

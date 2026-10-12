@@ -1,0 +1,165 @@
+{
+  "kind": "model_diagnostic",
+  "endpoint_unavailable_at_start": false,
+  "cases": [
+    {
+      "case": "llm_es_0",
+      "passed": true,
+      "seconds": 7.131,
+      "model_calls": 1,
+      "tool_calls": 2,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_open",
+          "arguments": {
+            "url": "http://127.0.0.1:63597/inbox"
+          },
+          "error": ""
+        },
+        {
+          "tool": "browser_select",
+          "arguments": {
+            "ref": "v1:e1"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 6.487,
+      "provider": "ollama-local",
+      "cloud": false,
+      "model": "qwen2.5:3b",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "llm_es_1",
+      "passed": true,
+      "seconds": 0.096,
+      "model_calls": 0,
+      "tool_calls": 1,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_click",
+          "arguments": {
+            "ref": "v2:e1"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 0.093,
+      "provider": "ollama-local",
+      "cloud": false,
+      "model": "qwen2.5:3b",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "llm_es_2",
+      "passed": true,
+      "seconds": 0.036,
+      "model_calls": 0,
+      "tool_calls": 1,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_extract",
+          "arguments": {},
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": null,
+      "provider": "ollama-local",
+      "cloud": false,
+      "model": "qwen2.5:3b",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "llm_en_0",
+      "passed": true,
+      "seconds": 0.634,
+      "model_calls": 1,
+      "tool_calls": 2,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_open",
+          "arguments": {
+            "url": "http://127.0.0.1:63597/inbox"
+          },
+          "error": ""
+        },
+        {
+          "tool": "browser_select",
+          "arguments": {
+            "ref": "v1:e1"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 0.151,
+      "provider": "ollama-local",
+      "cloud": false,
+      "model": "qwen2.5:3b",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "llm_en_1",
+      "passed": true,
+      "seconds": 0.093,
+      "model_calls": 0,
+      "tool_calls": 1,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_click",
+          "arguments": {
+            "ref": "v2:e1"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 0.09,
+      "provider": "ollama-local",
+      "cloud": false,
+      "model": "qwen2.5:3b",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "llm_en_2",
+      "passed": true,
+      "seconds": 0.031,
+      "model_calls": 0,
+      "tool_calls": 1,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_extract",
+          "arguments": {},
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": null,
+      "provider": "ollama-local",
+      "cloud": false,
+      "model": "qwen2.5:3b",
+      "actor_status": "completed",
+      "negative_outcome": null
+    }
+  ],
+  "passed": 6,
+  "total": 6,
+  "p50_seconds": 0.093,
+  "p95_seconds": 7.131,
+  "limitations": "Synthetic localhost only; no owner account, voice or production speed baseline."
+}

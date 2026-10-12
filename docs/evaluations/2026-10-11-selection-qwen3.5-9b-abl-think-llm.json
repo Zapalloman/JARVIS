@@ -1,0 +1,165 @@
+{
+  "kind": "model_diagnostic",
+  "endpoint_unavailable_at_start": false,
+  "cases": [
+    {
+      "case": "llm_es_0",
+      "passed": true,
+      "seconds": 8.989,
+      "model_calls": 1,
+      "tool_calls": 2,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_open",
+          "arguments": {
+            "url": "http://127.0.0.1:64635/inbox"
+          },
+          "error": ""
+        },
+        {
+          "tool": "browser_select",
+          "arguments": {
+            "ref": "v1:e1"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 0.286,
+      "provider": "ollama-local",
+      "cloud": false,
+      "model": "lukey03/qwen3.5-9b-abliterated:latest",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "llm_es_1",
+      "passed": true,
+      "seconds": 0.089,
+      "model_calls": 0,
+      "tool_calls": 1,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_click",
+          "arguments": {
+            "ref": "v2:e1"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 0.087,
+      "provider": "ollama-local",
+      "cloud": false,
+      "model": "lukey03/qwen3.5-9b-abliterated:latest",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "llm_es_2",
+      "passed": true,
+      "seconds": 0.032,
+      "model_calls": 0,
+      "tool_calls": 1,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_extract",
+          "arguments": {},
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": null,
+      "provider": "ollama-local",
+      "cloud": false,
+      "model": "lukey03/qwen3.5-9b-abliterated:latest",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "llm_en_0",
+      "passed": true,
+      "seconds": 4.605,
+      "model_calls": 1,
+      "tool_calls": 2,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_open",
+          "arguments": {
+            "url": "http://127.0.0.1:64635/inbox"
+          },
+          "error": ""
+        },
+        {
+          "tool": "browser_select",
+          "arguments": {
+            "ref": "v1:e1"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 0.153,
+      "provider": "ollama-local",
+      "cloud": false,
+      "model": "lukey03/qwen3.5-9b-abliterated:latest",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "llm_en_1",
+      "passed": true,
+      "seconds": 0.079,
+      "model_calls": 0,
+      "tool_calls": 1,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_click",
+          "arguments": {
+            "ref": "v2:e1"
+          },
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": 0.076,
+      "provider": "ollama-local",
+      "cloud": false,
+      "model": "lukey03/qwen3.5-9b-abliterated:latest",
+      "actor_status": "completed",
+      "negative_outcome": null
+    },
+    {
+      "case": "llm_en_2",
+      "passed": true,
+      "seconds": 0.032,
+      "model_calls": 0,
+      "tool_calls": 1,
+      "synthetic_tool_trace": [
+        {
+          "tool": "browser_extract",
+          "arguments": {},
+          "error": ""
+        }
+      ],
+      "interventions": 0,
+      "error": "",
+      "first_observation_seconds": null,
+      "provider": "ollama-local",
+      "cloud": false,
+      "model": "lukey03/qwen3.5-9b-abliterated:latest",
+      "actor_status": "completed",
+      "negative_outcome": null
+    }
+  ],
+  "passed": 6,
+  "total": 6,
+  "p50_seconds": 0.079,
+  "p95_seconds": 8.989,
+  "limitations": "Synthetic localhost only; no owner account, voice or production speed baseline."
+}

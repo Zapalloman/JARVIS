@@ -4,7 +4,7 @@
 # Voice STT stays on Groq; TTS stays on EdgeTTS (both kept out of this matrix).
 # Trivial/standard chat → minimax-m3 (fast, answers directly).
 # Hard tasks → kimi-k2.6, then glm-5.1 / qwen3.7-plus.
-# Tool-using turns → kimi-k2.6 (clean tool_calls, verified live 2026-06-17).
+# Tool-using turns → glm-5.3-flash (browser evaluation 2026-10-11), local qwen3.5:9b last.
 # Groq/Ollama remain as fallbacks for when Go is down or its 5h budget is spent.
 # Biometric data always stays local per ADR 0004.
 
@@ -39,7 +39,7 @@ providers:
     is_local: false
     zero_retention: true
     cost_per_1m_tokens: 0
-  # Browser tool-loop head (qwen3.8-flash) — same flat-plan privacy profile.
+  # Browser tool-loop head (glm-5.3-flash) — same flat-plan privacy profile.
   opencode-tools:
     is_local: false
     zero_retention: true
@@ -89,10 +89,10 @@ matrix:
     biometric:          [ollama-local]
 
 # Provider chain for tool-executing turns (needs_tools=True).
-# Re-benchmarked 2026-08-28 over all 33 OpenCode Go models: qwen3.8-flash is the
-# fastest with clean structured tool_calls (1.9s first tool round; ~5x faster
-# than the old kimi-k2.6 baseline). kimi-k2.7-code + glm-5.3-flash back it up.
-tools_chain: [opencode-tools, opencode-kimi, opencode-glm]
+# Browser evaluation 2026-10-11: opencode-tools now runs glm-5.3-flash (16/16 +
+# 6/6, ~1.4s p50). kimi-k2.7-code backs it up in the cloud; ollama-local
+# (qwen3.5:9b) is the last resort when the cloud is down or not permitted.
+tools_chain: [opencode-tools, opencode-kimi, ollama-local]
 
 # Execution tiers (Router v2, Phase 5.0): difficulty → pinned model for the
 # CLI-delegation paths (run_opencode realtime lookups; coding-agent backends).
