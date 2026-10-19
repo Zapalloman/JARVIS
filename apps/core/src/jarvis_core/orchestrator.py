@@ -60,7 +60,13 @@ from jarvis_core.router.browser_intent import (
     make_browser_intent_detector,
 )
 from jarvis_core.router.classifier import Classification
-from jarvis_core.router.jev_advisor import RoutingShadow, TurnState, current_labels
+from jarvis_core.router.jev_advisor import (
+    JevDecision,
+    JevRouter,
+    RoutingShadow,
+    TurnState,
+    current_labels,
+)
 from jarvis_core.router.modality import ModalityDecision, select_modality
 from jarvis_core.router.override import RoutingOverride, extract_override
 from jarvis_core.router.policy import ExecutionTier, RoutingDecision
@@ -189,10 +195,12 @@ class Orchestrator:
         prefetch_providers: bool = True,
         prefetch_timeout: float = 10.0,
         routing_shadow: RoutingShadow | None = None,
+        jev_router: JevRouter | None = None,
     ) -> None:
         self._memory = memory
         # Jev pilot: logs a parallel routing decision, never acts on it.
         self._routing_shadow = routing_shadow
+        self._jev_router = jev_router
         self._router = router
         self._dispatcher = dispatcher
         self._timezone = timezone
@@ -261,6 +269,8 @@ class Orchestrator:
         """Stop owned background work; provider and DB ownership stays with the runtime."""
         if self._routing_shadow is not None:
             await self._routing_shadow.aclose()
+        if self._jev_router is not None:
+            await self._jev_router.aclose()
         if self._browser_intent_build is not None:
             self._browser_intent_build.cancel()
             await asyncio.gather(self._browser_intent_build, return_exceptions=True)
@@ -349,7 +359,20 @@ class Orchestrator:
             return None
         return tier.model
 
-    async def _detect_browser_intent(self, text: str) -> bool:
+    async def _jev_decision(self, text: str, session_id: str) -> JevDecision | None:
+        """Jev's usable decision for this turn, or None (disabled/error/low confidence)."""
+        if self._jev_router is None:
+            return None
+        actor = get_actor(session_id)
+        return await self._jev_router.decide(
+            text,
+            TurnState(
+                browser_page_open=actor.page is not None, item_selected=actor.target is not None
+            ),
+            session_id=session_id,
+        )
+
+    async def _detect_browser_intent(self, text: str, session_id: str = "") -> bool:
         """Semantic browser-intent signal for ``select_modality`` (KI-28).
 
         Non-blocking: if the detector is not built yet, kicks off the background
@@ -359,6 +382,9 @@ class Orchestrator:
         later turns get full semantic detection. A cached ``None`` (embeddings
         unavailable) also yields ``False``.
         """
+        decision = await self._jev_decision(text, session_id)
+        if decision is not None:
+            return JevRouter.wants_browser(decision)
         if isinstance(self._browser_intent_detector, _Unset):
             self._start_browser_intent_build()
             return False
@@ -386,7 +412,7 @@ class Orchestrator:
             return None
         semantic = False
         if not intent.browser and intent.operation == "chat":
-            semantic = await self._detect_browser_intent(text)
+            semantic = await self._detect_browser_intent(text, session_id)
             intent = resolve_turn_intent(
                 text,
                 has_context=actor.page is not None,

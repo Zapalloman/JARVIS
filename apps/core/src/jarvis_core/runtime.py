@@ -17,7 +17,9 @@ from jarvis_core.memory.manager import MemoryManager
 from jarvis_core.memory.vector import LanceVectorStore, StubEmbedder
 from jarvis_core.router.classifier import Classifier, RequestClassifier, RuleBasedClassifier
 from jarvis_core.router.jev_advisor import (
+    JevRouter,
     RoutingShadow,
+    build_jev_router,
     build_routing_shadow,
     resolve_jev_endpoint,
 )
@@ -82,6 +84,15 @@ def make_classifier(matrix: RoutingMatrix, registry: ProviderRegistry) -> Reques
     if meta is None or not meta.is_local:
         raise ValueError("The sensitivity classifier must be local (ADR 0004)")
     return Classifier(registry.get(matrix.classifier_provider), model=matrix.classifier_model)
+
+
+def make_jev_router(settings: Settings) -> JevRouter | None:
+    """Jev as live routing signal; ``None`` unless JARVIS_JEV_ROUTING and a key are set."""
+    return build_jev_router(
+        enabled=settings.jev_routing_enabled,
+        endpoint=resolve_jev_endpoint(settings.typesafe_api_key, settings.openrouter_api_key),
+        min_confidence=settings.jev_min_confidence,
+    )
 
 
 def make_routing_shadow(settings: Settings) -> RoutingShadow | None:
