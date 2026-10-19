@@ -29,7 +29,7 @@ from jarvis_core.redact.redactor import Redactor
 from jarvis_core.router.loader import load_router_config
 from jarvis_core.router.policy import RoutingMatrix
 from jarvis_core.router.router import Router
-from jarvis_core.runtime import build_memory, make_classifier, make_routing_shadow
+from jarvis_core.runtime import build_memory, make_classifier, make_jev_router, make_routing_shadow
 from jarvis_core.speaker.speechbrain import SpeechBrainVerifier
 from jarvis_core.stt.base import STTEngine
 from jarvis_core.stt.parakeet import make_parakeet_stt
@@ -251,6 +251,7 @@ async def _run_host(
         prefetch_providers=settings.prefetch_providers,
         prefetch_timeout=settings.prefetch_timeout,
         routing_shadow=make_routing_shadow(settings),
+        jev_router=make_jev_router(settings),
     )
     # Build the browser-intent detector in the background so no user turn pays
     # its ~10-30s cold load — not even the first "hola" (KI-31).

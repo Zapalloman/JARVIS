@@ -75,7 +75,8 @@ class Settings(BaseSettings):
     )
 
     history_recall_enabled: bool = Field(
-        default=True, validation_alias="JARVIS_HISTORY_RECALL_ENABLED",
+        default=True,
+        validation_alias="JARVIS_HISTORY_RECALL_ENABLED",
         description="Local semantic history. Disable for rollback; SQL history is retained.",
     )
 
@@ -88,6 +89,16 @@ class Settings(BaseSettings):
             "without acting on them. Sends only the redacted owner utterance."
         ),
     )
+    jev_routing_enabled: bool = Field(
+        default=False,
+        validation_alias="JARVIS_JEV_ROUTING",
+        description=(
+            "Use TypeSafe Jev as the live browser-intent and negation signal (falls back "
+            "to the local kNN detector on error, timeout or low confidence). Sends only "
+            "the redacted owner utterance and two booleans."
+        ),
+    )
+    jev_min_confidence: float = Field(default=0.5, validation_alias="JARVIS_JEV_MIN_CONFIDENCE")
     typesafe_api_key: str | None = Field(default=None, validation_alias="TYPESAFE_API_KEY")
     jev_shadow_log: Path = Field(
         default=REPO_ROOT / "data" / "jev_shadow.jsonl",

@@ -604,8 +604,7 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
     from jarvis_core.redact.redactor import Redactor
     from jarvis_core.router.loader import load_router_config
     from jarvis_core.router.router import Router
-    from jarvis_core.runtime import make_classifier
-    from jarvis_core.runtime import build_memory
+    from jarvis_core.runtime import build_memory, make_classifier, make_jev_router
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Mirror)
     threading.Thread(
@@ -677,6 +676,8 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
             dispatcher=d,
             timezone=args.timezone,
             prefetch_providers=False,
+            # JARVIS_JEV_ROUTING=true enables Jev (synthetic utterances only).
+            jev_router=make_jev_router(settings),
         )
         try:
             for sc in scenarios(base):

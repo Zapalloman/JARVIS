@@ -927,3 +927,52 @@ async def test_generic_turn_browser_use_runs_in_a_contract_bound_task(
     )
     assert (out.content == "Tiene un quiz mañana") is grounded
     assert get_actor(sid).status == ("completed" if grounded else "blocked")
+
+
+class _StubJevRouter:
+    def __init__(self, decision: Any) -> None:
+        self.decision = decision
+        self.calls = 0
+
+    async def decide(self, text: str, state: Any, *, session_id: str) -> Any:
+        self.calls += 1
+        return self.decision
+
+    async def aclose(self) -> None:
+        pass
+
+
+@pytest.mark.parametrize(("operation", "browser"), [("browser_inspect", True), ("chat", False)])
+async def test_jev_decision_replaces_knn_browser_vote(
+    memory: MemoryManager, operation: str, browser: bool
+) -> None:
+    from jarvis_core.router.jev_advisor import JevDecision
+
+    orch = _make_orch(_ScriptedProvider("local", responses=[]), memory)
+    orch._jev_router = _StubJevRouter(  # type: ignore[assignment]
+        JevDecision(operation=operation, operation_confidence=0.9, negated=0.0)
+    )
+    orch._browser_intent_detector = None  # kNN would say "no browser"
+    assert await orch._detect_browser_intent("revisa mi canvas", "s") is browser
+
+
+async def test_unusable_jev_decision_falls_back_to_local_detector(memory: MemoryManager) -> None:
+    orch = _make_orch(_ScriptedProvider("local", responses=[]), memory)
+    stub = _StubJevRouter(None)
+    orch._jev_router = stub  # type: ignore[assignment]
+    orch._browser_intent_detector = None
+    assert await orch._detect_browser_intent("revisa mi canvas", "s") is False
+    assert stub.calls == 1
+
+
+async def test_jev_negation_blocks_an_action_turn(memory: MemoryManager) -> None:
+    from jarvis_core.router.jev_advisor import JevDecision
+
+    provider = _ScriptedProvider("local", responses=[_plain_response("should not run")])
+    orch = _make_orch(provider, memory)
+    orch._jev_router = _StubJevRouter(  # type: ignore[assignment]
+        JevDecision(operation="browser_open", operation_confidence=0.9, negated=0.95)
+    )
+    out = await orch.process_text("mejor deja el correo tranquilo por hoy")
+    assert out.immediate == "De acuerdo, no realizaré esa acción."
+    assert provider.calls == []

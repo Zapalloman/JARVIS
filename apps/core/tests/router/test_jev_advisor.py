@@ -175,3 +175,76 @@ async def test_advisor_uses_openrouter_endpoint_and_model() -> None:
     d = await advisor.decide("abre mi correo", TurnState())
     assert seen == {"url": OPENROUTER_BASE_URL, "model": "typesafe/jev-1.13"}
     assert d.operation == "browser_inspect"
+
+
+# ── Live routing ───────────────────────────────────────────────────────
+
+
+def _answer(operation: str, confidence: float, negated: float = 0.02) -> dict[str, Any]:
+    data = json.loads(json.dumps(_ANSWER))
+    data["answers"]["operation"].update(choice=operation, confidence=confidence)
+    data["answers"]["negated"]["noul"] = negated
+    return data
+
+
+async def test_router_uses_confident_decision_and_caches_per_turn() -> None:
+    from jarvis_core.router.jev_advisor import JevRouter
+
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(200, json=_answer("browser_inspect", 0.8))
+
+    router = JevRouter(advisor=_advisor(handler))
+    first = await router.decide("revisa mi canvas", TurnState(), session_id="s")
+    again = await router.decide("revisa mi canvas", TurnState(), session_id="s")
+    assert first is not None
+    assert again is first
+    assert len(calls) == 1
+    assert JevRouter.wants_browser(first)
+    await router.aclose()
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(200, json=_answer("browser_open", 0.3)),
+        httpx.Response(500),
+        httpx.Response(200, json={"answers": {}}),
+    ],
+)
+async def test_router_falls_back_on_low_confidence_or_error(response: httpx.Response) -> None:
+    from jarvis_core.router.jev_advisor import JevRouter
+
+    router = JevRouter(advisor=_advisor(lambda _: response))
+    assert await router.decide("pon música", TurnState(), session_id="s") is None
+    await router.aclose()
+
+
+@pytest.mark.parametrize(
+    ("operation", "negated", "forbids"),
+    [
+        ("browser_open", 0.9, True),
+        ("action", 0.9, True),
+        ("chat", 0.9, False),
+        ("memory", 0.9, False),
+        ("browser_open", 0.1, False),
+    ],
+)
+def test_forbids_only_negated_actions(operation: str, negated: float, forbids: bool) -> None:
+    from jarvis_core.router.jev_advisor import JevRouter
+
+    decision = parse_response(_answer(operation, 0.9, negated))
+    assert JevRouter.forbids_action(decision) is forbids
+
+
+def test_build_jev_router_needs_flag_and_key() -> None:
+    from jarvis_core.router.jev_advisor import build_jev_router
+
+    endpoint = JevEndpoint("k", OPENROUTER_BASE_URL, "typesafe/jev-1.13")
+    assert build_jev_router(enabled=False, endpoint=endpoint) is None
+    assert build_jev_router(enabled=True, endpoint=None) is None
+    router = build_jev_router(enabled=True, endpoint=endpoint, min_confidence=0.6)
+    assert router is not None
+    assert router.min_confidence == 0.6

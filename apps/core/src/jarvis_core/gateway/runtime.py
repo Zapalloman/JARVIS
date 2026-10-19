@@ -21,7 +21,7 @@ from jarvis_core.orchestrator import Orchestrator, make_memory_audit_sink
 from jarvis_core.redact.redactor import Redactor
 from jarvis_core.router.loader import load_router_config
 from jarvis_core.router.router import Router
-from jarvis_core.runtime import make_classifier, make_routing_shadow
+from jarvis_core.runtime import make_classifier, make_jev_router, make_routing_shadow
 
 from .confirm import contextual_confirmation_provider
 
@@ -89,6 +89,7 @@ async def build_runtime() -> GatewayRuntime | None:
             prefetch_providers=settings.prefetch_providers,
             prefetch_timeout=settings.prefetch_timeout,
             routing_shadow=make_routing_shadow(settings),
+            jev_router=make_jev_router(settings),
         )
     except BaseException:
         # Don't leak the DB engine / HTTP clients when a later step fails —
