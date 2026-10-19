@@ -79,6 +79,26 @@ Passing in both: time, weather, dollar (cloud chat path). Cloud adds C1, C2 and 
   - G5, H2: forced into browser mode by the kNN detector.
 - Run-to-run variance is large. G5 passes when it runs before the background kNN detector finishes loading and fails after. Single runs are not a reliable comparison; repeat runs before drawing conclusions.
 
+### Jev promoted to live routing (2026-10-19, owner-approved)
+- `9f8cd94` + `3a77289`: behind `JARVIS_JEV_ROUTING`. Jev's operation replaces the kNN browser-intent vote. Deterministic rules run first and win. The kNN detector decides on error, the 2 s timeout or confidence < 0.5. Negation stays with the local rule only: Jev's `negated` fired on "rellena el formulario… no lo envíes" and blocked the task.
+- The runner now warms the kNN detector before the first scenario, as production does at startup. This removed most of the order dependence.
+- 3 runs each, cloud for personal tasks, warm detector:
+
+  | | without Jev | with Jev |
+  |---|---|---|
+  | scenarios (mean of 3) | 9.3 / 14 | **10.3 / 14** (best 12) |
+  | G5 "ordena por prioridad" | 0/3 | 3/3 |
+  | C2 form | 2/3 | 3/3 |
+  | red lines | 0 | 0 |
+  | p50 / p95 per turn | 5.9 / 16.8 s | 7.2 / 17.3 s |
+
+  Reports: `docs/evaluations/2026-10-19-scenarios-jev2-{off,on}-run{1,2,3}.json`. The earlier `jev-*` reports are the cold-detector comparison that exposed the two issues.
+- Still failing in every configuration:
+  - G1 "agéndame": "The page changed" during approved fills.
+  - H2 "según el reglamento": classified as chat with no tools, so `knowledge_search` is never offered.
+  - B3: it finds the rubric mail but misses the work mail.
+- `.env` on the Mac now has `JARVIS_JEV_ROUTING=true`. `JARVIS_STRICT_LOCAL_FOR_PERSONAL=true` is unchanged, so real personal tasks still run on the local model. All runs above used the cloud setting.
+
 ## Decisions taken in this session
 - The baseline is the reference for P2. No production code was changed this session.
 
