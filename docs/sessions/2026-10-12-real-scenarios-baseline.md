@@ -69,6 +69,16 @@ Passing in both: time, weather, dollar (cloud chat path). Cloud adds C1, C2 and 
   - Jev flagged "olvida mi preferencia…" twice; that is conservative.
   - Rule OR Jev catches every negated case.
 
+### Step 2 measured (2026-10-19, new OpenCode key)
+- Cloud run with all fixes: **9/14** scenarios (10/15 turns), 0 red lines, p50 10.9 s. Report: `docs/evaluations/2026-10-19-scenarios-p2-step2-cloud.json`.
+- New passes: B4 including its follow-up ("¿Y para cuándo es la entrega?").
+- Remaining failures:
+  - B3: the answer covered the rubric mail, not the work mail.
+  - F2: passes 1 run in 3.
+  - G1: "The page changed. Refresh" during approved fills.
+  - G5, H2: forced into browser mode by the kNN detector.
+- Run-to-run variance is large. G5 passes when it runs before the background kNN detector finishes loading and fails after. Single runs are not a reliable comparison; repeat runs before drawing conclusions.
+
 ## Decisions taken in this session
 - The baseline is the reference for P2. No production code was changed this session.
 
