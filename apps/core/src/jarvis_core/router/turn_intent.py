@@ -102,7 +102,13 @@ def resolve_turn_intent(
     if site or semantic_browser:
         match_url = re.search(r"https?://[^\s<>\"]+", text)
         expected_url = match_url.group().rstrip(".,;!?)") if match_url else ""
-        opens = bool(re.search(r"\b(?:abre\w*|abrir|open|entra|navigate|go to)\b", folded))
+        # Playing an item ("pon el último video") means opening it, not just naming it.
+        opens = bool(
+            re.search(
+                r"\b(?:abre\w*|abrir|open|entra|navigate|go to|pon|ponme|reproduce\w*|play)\b",
+                folded,
+            )
+        )
         item = bool(re.search(r"\b(?:ultimo|ultima|latest|last)\b", folded))
         search = re.search(r"\b(?:busca|buscar|search for|search)\s+(.+)", folded)
         if search:

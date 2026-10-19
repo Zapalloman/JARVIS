@@ -47,6 +47,28 @@ Passing in both: time, weather, dollar (cloud chat path). Cloud adds C1, C2 and 
 - Correction to root cause 3: the redactor already restores placeholders in tool-call arguments before execution (`Redactor.reverse_response`). The `[EMAIL_1]`/`[URL_2]` seen earlier came from a diagnostic wrapper placed before that restore. The runner now records tool arguments, so this can be checked directly.
 - New root cause (replaces 3): browser tools are also offered in the generic tool loop, where the conversation's `BrowserActor` was never begun (`status="idle"`). Any browser call there fails with "Browser task is blocked" on the first step. Whether a turn takes that path varies run to run, which explains C2 passing in one run and failing in the next.
 
+## Update — P2 step 2 (2026-10-19)
+- **Blocker: the OpenCode API key expired** (`api_key_expired`). Every cloud call fails and the router falls back to `ollama-local`, so scenario runs are not comparable until the owner replaces `OPENCODE_API_KEY`. A run made in that state (2/14) was discarded. The `x-opencode-session` header OpenCode now requires is always sent by `OpenAICompatibleProvider._conversation_headers`.
+- Took the other session's contract fix `f5a7634` (branch raas54, fast-forward). It supersedes 607a579 and also keeps grounded answers for "busca en mi correo…" lookups that have no search adapter.
+- `c6b5472`: generic tool turns that expose browser tools now begin a `browse` task, so browser calls are no longer rejected as an un-begun task. Replies that used the browser go through the evidence contract; others are unchanged. Full core suite: 1083 passed.
+- `076118f`: "pon/ponme/reproduce/play" count as opening the item (F2 resolved to inspect before).
+- Root cause of browser-mode false positives (G5 "Ordena…", H2 "según el reglamento…"): the kNN `BrowserIntentDetector` says browser at ~0.53 confidence. It is also built in the background and answers "no" until loaded, which is why the same request routed differently between runs.
+- Jev routing pilot, offline, run for the first time with Jev (OpenRouter `systemone`, `typesafe/jev-1.13`, 100 synthetic cases, `--hybrid`). Report: `docs/evaluations/2026-10-19-routing-jev-hybrid.json`.
+
+  | | current (hybrid) | Jev |
+  |---|---|---|
+  | operation | 70.3 % | 95.6 % |
+  | negated | 98 % | 97 % |
+  | personal | 50 % | 84 % |
+  | p50 / p95 | 0.2 / 49 ms | 447 / 577 ms |
+  | errors | — | 0 |
+
+  Negation detail:
+  - Jev missed "detente", which the rule catches.
+  - Jev caught "no, no lo abras" and "no busques nada", which the rule misses.
+  - Jev flagged "olvida mi preferencia…" twice; that is conservative.
+  - Rule OR Jev catches every negated case.
+
 ## Decisions taken in this session
 - The baseline is the reference for P2. No production code was changed this session.
 

@@ -1227,7 +1227,21 @@ class Orchestrator:
             m.role == "system" and "SUPERVISED_BROWSER" in m.content for m in messages
         )
         if not browser_turn:
-            return await self._run_tool_loop_inner(**kwargs)
+            if not any(
+                s["function"]["name"].startswith("browser_") for s in kwargs["tool_schemas"]
+            ):
+                return await self._run_tool_loop_inner(**kwargs)
+            # The model may still pick a browser tool on a turn the intent layer
+            # did not flag. Give it a running task so the call is not rejected,
+            # and hold its reply to the same evidence contract if it does.
+            async with actor.lock:
+                actor.begin(text)
+                actor.intent = dataclasses.replace(actor.intent, operation="browse", target=text)
+                response = await self._run_tool_loop_inner(**kwargs)
+                if actor.steps == 0:
+                    actor.status = "idle"
+                    return response
+                return dataclasses.replace(response, content=actor.finish(response.content))
         await self._prepare_supervised_session()
         async with actor.lock:
             actor.begin(text)

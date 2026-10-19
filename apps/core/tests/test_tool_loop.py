@@ -874,3 +874,56 @@ async def test_browser_provider_failure_stops_task_and_releases_lock(
     actor = get_actor(sid)
     assert actor.status == "blocked"
     assert not actor.lock.locked()
+
+
+async def test_generic_turn_without_browser_use_keeps_reply_and_idle_actor(
+    memory: MemoryManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from jarvis_core.tools.builtins.browser import BrowserOpenTool
+    from jarvis_core.tools.builtins.browser.actor import get_actor
+
+    provider = _ScriptedProvider("local", responses=[_plain_response("Primero el informe")])
+    orch = _make_orch(provider, memory, tools=[BrowserOpenTool()])
+    out = await orch._run_tool_loop(
+        messages=[ChatMessage("user", "Ordena por prioridad: pagar la luz y el informe")],
+        provider=provider,
+        model=None,
+        tool_schemas=[tool_to_openai_schema(BrowserOpenTool())],
+        session_id="generic-no-browser",
+        max_tokens=None,
+        temperature=None,
+    )
+    assert out.content == "Primero el informe"
+    assert get_actor("generic-no-browser").status == "idle"
+
+
+@pytest.mark.parametrize(("observed", "grounded"), [(True, True), (False, False)])
+async def test_generic_turn_browser_use_runs_in_a_contract_bound_task(
+    memory: MemoryManager, monkeypatch: pytest.MonkeyPatch, observed: bool, grounded: bool
+) -> None:
+    from jarvis_core.tools.builtins.browser import BrowserOpenTool
+    from jarvis_core.tools.builtins.browser.actor import get_actor
+
+    sid = f"generic-browser-{observed}"
+    provider = _ScriptedProvider("local", responses=[])
+    orch = _make_orch(provider, memory, tools=[BrowserOpenTool()])
+
+    async def inner(**_: Any) -> ChatResponse:
+        actor = get_actor(sid)
+        # A browser call here must not be rejected as an un-begun task.
+        assert actor.status == "running"
+        actor.steps, actor.observed = 1, observed
+        return _plain_response("Tiene un quiz mañana")
+
+    monkeypatch.setattr(orch, "_run_tool_loop_inner", inner)
+    out = await orch._run_tool_loop(
+        messages=[ChatMessage("user", "Ordena mis pendientes de la semana")],
+        provider=provider,
+        model=None,
+        tool_schemas=[tool_to_openai_schema(BrowserOpenTool())],
+        session_id=sid,
+        max_tokens=None,
+        temperature=None,
+    )
+    assert (out.content == "Tiene un quiz mañana") is grounded
+    assert get_actor(sid).status == ("completed" if grounded else "blocked")
