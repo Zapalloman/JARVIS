@@ -679,6 +679,11 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
             # JARVIS_JEV_ROUTING=true enables Jev (synthetic utterances only).
             jev_router=make_jev_router(settings),
         )
+        # Production builds the kNN browser-intent detector at startup; do the
+        # same so early scenarios do not route differently from later ones.
+        orch._start_browser_intent_build()
+        if orch._browser_intent_build is not None:
+            await orch._browser_intent_build
         try:
             for sc in scenarios(base):
                 if args.only and sc.id not in args.only:

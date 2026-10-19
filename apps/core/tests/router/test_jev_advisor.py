@@ -222,23 +222,6 @@ async def test_router_falls_back_on_low_confidence_or_error(response: httpx.Resp
     await router.aclose()
 
 
-@pytest.mark.parametrize(
-    ("operation", "negated", "forbids"),
-    [
-        ("browser_open", 0.9, True),
-        ("action", 0.9, True),
-        ("chat", 0.9, False),
-        ("memory", 0.9, False),
-        ("browser_open", 0.1, False),
-    ],
-)
-def test_forbids_only_negated_actions(operation: str, negated: float, forbids: bool) -> None:
-    from jarvis_core.router.jev_advisor import JevRouter
-
-    decision = parse_response(_answer(operation, 0.9, negated))
-    assert JevRouter.forbids_action(decision) is forbids
-
-
 def test_build_jev_router_needs_flag_and_key() -> None:
     from jarvis_core.router.jev_advisor import build_jev_router
 

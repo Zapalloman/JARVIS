@@ -372,10 +372,6 @@ class Orchestrator:
             session_id=session_id,
         )
 
-    async def _jev_forbids(self, text: str, session_id: str) -> bool:
-        decision = await self._jev_decision(text, session_id)
-        return decision is not None and JevRouter.forbids_action(decision)
-
     async def _detect_browser_intent(self, text: str, session_id: str = "") -> bool:
         """Semantic browser-intent signal for ``select_modality`` (KI-28).
 
@@ -607,10 +603,6 @@ class Orchestrator:
             ),
         ).validate(messages)
         await self._memory.add_turn(session_id=sid, role="user", content=text)
-        if browser_intent.operation not in {"blocked", "clarify"} and await self._jev_forbids(
-            override.cleaned_text, sid
-        ):
-            browser_intent = TurnIntent("blocked")
         if browser_intent.operation in {"blocked", "clarify"}:
             notice = browser_intent.question or "De acuerdo, no realizaré esa acción."
             response = ChatResponse(content=notice, model="browser-contract", provider="local")
@@ -920,10 +912,6 @@ class Orchestrator:
             ),
         ).validate(messages)
         await self._memory.add_turn(session_id=sid, role="user", content=text)
-        if browser_intent.operation not in {"blocked", "clarify"} and await self._jev_forbids(
-            override.cleaned_text, sid
-        ):
-            browser_intent = TurnIntent("blocked")
         if browser_intent.operation in {"blocked", "clarify"}:
 
             async def browser_notice() -> AsyncGenerator[str, None]:

@@ -93,7 +93,7 @@ class Settings(BaseSettings):
         default=False,
         validation_alias="JARVIS_JEV_ROUTING",
         description=(
-            "Use TypeSafe Jev as the live browser-intent and negation signal (falls back "
+            "Use TypeSafe Jev as the live browser-intent signal (falls back "
             "to the local kNN detector on error, timeout or low confidence). Sends only "
             "the redacted owner utterance and two booleans."
         ),

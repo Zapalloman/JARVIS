@@ -310,18 +310,19 @@ def build_routing_shadow(
 BROWSER_OPERATIONS = frozenset(
     {"browser_inspect", "browser_open", "browser_read", "browser_search"}
 )
-ACTING_OPERATIONS = BROWSER_OPERATIONS | {"action"}
 
 
 @dataclass
 class JevRouter:
-    """Jev as the live semantic signal for browser intent and negation.
+    """Jev as the live semantic signal for browser intent.
 
     It only replaces the kNN browser-intent vote; deterministic rules still run
     first and win. A decision is usable only when Jev answered without error and
     its operation confidence reaches ``min_confidence``; otherwise callers fall
-    back to the previous signal. One call per (session, utterance) is cached so
-    modality selection and the negation gate share it.
+    back to the previous signal. One call per (session, utterance) is cached.
+
+    Negation stays with the deterministic rule: Jev's ``negated`` also fires on
+    constraints inside a task ("rellena el formulario… no lo envíes").
     """
 
     advisor: JevAdvisor
@@ -353,11 +354,6 @@ class JevRouter:
     @staticmethod
     def wants_browser(decision: JevDecision) -> bool:
         return decision.operation in BROWSER_OPERATIONS
-
-    @staticmethod
-    def forbids_action(decision: JevDecision) -> bool:
-        """The owner negates an action Jarvis would otherwise take."""
-        return (decision.negated or 0.0) >= 0.5 and decision.operation in ACTING_OPERATIONS
 
     async def aclose(self) -> None:
         await self.advisor.aclose()

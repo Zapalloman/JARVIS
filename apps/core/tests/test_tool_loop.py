@@ -963,16 +963,3 @@ async def test_unusable_jev_decision_falls_back_to_local_detector(memory: Memory
     orch._browser_intent_detector = None
     assert await orch._detect_browser_intent("revisa mi canvas", "s") is False
     assert stub.calls == 1
-
-
-async def test_jev_negation_blocks_an_action_turn(memory: MemoryManager) -> None:
-    from jarvis_core.router.jev_advisor import JevDecision
-
-    provider = _ScriptedProvider("local", responses=[_plain_response("should not run")])
-    orch = _make_orch(provider, memory)
-    orch._jev_router = _StubJevRouter(  # type: ignore[assignment]
-        JevDecision(operation="browser_open", operation_confidence=0.9, negated=0.95)
-    )
-    out = await orch.process_text("mejor deja el correo tranquilo por hoy")
-    assert out.immediate == "De acuerdo, no realizaré esa acción."
-    assert provider.calls == []
