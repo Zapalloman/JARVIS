@@ -121,6 +121,11 @@ The verify failures are model variance:
 
 Progression of the mean, cloud for personal tasks: 6 → 8 → 9.3 → 10.3 → **13+ / 14**, 0 red lines throughout.
 
+### Owner decision: personal tasks go to the cloud (2026-10-21)
+- `.env` on the Mac now has `JARVIS_STRICT_LOCAL_FOR_PERSONAL=false` and `JARVIS_CONSENT_PERSONAL_CLOUD=true`; `JARVIS_JEV_ROUTING=true` is unchanged. Biometric data stays local by policy.
+- Run with the real `.env`, no overrides: **13/14**, 0 red lines. Only cloud models served it (glm-5.3-flash, minimax-m3). Report: `docs/evaluations/2026-10-21-scenarios-real-env.json`.
+- The running launchd service `com.jarvis.core` picks this up only after a restart. It runs from this checkout, which is on the branch, not `main`.
+
 ## Decisions taken in this session
 - The baseline is the reference for P2. No production code was changed this session.
 
