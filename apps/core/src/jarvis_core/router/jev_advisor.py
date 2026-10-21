@@ -50,11 +50,21 @@ OPERATIONS: dict[str, str] = {
         "Look at a website or account (mail, calendar, YouTube) and tell what is there, "
         "e.g. which is the latest email, without opening a specific item"
     ),
-    "browser_open": "Open a website, account page or a specific item in the browser",
+    "browser_open": (
+        "Open a website, account page or a specific item in the browser, or do something "
+        "there: schedule a calendar event, fill a web form, reply from webmail"
+    ),
     "browser_read": "Read or summarize the content of a page, email or document in the browser",
     "browser_search": "Search for something inside a website such as YouTube or Gmail",
+    "documents": (
+        "Answer from documents, notes or files the owner shared with the assistant before "
+        "(its knowledge base)"
+    ),
     "realtime": "Live public data: weather, prices, exchange rates, news, sports results",
-    "action": "Do something on the computer: launch an app, files, run code, set volume",
+    "action": (
+        "Do something on the computer itself, not on a website: launch an app, files, "
+        "run code, set volume"
+    ),
 }
 
 QUESTIONS: dict[str, dict[str, Any]] = {
@@ -310,6 +320,7 @@ def build_routing_shadow(
 BROWSER_OPERATIONS = frozenset(
     {"browser_inspect", "browser_open", "browser_read", "browser_search"}
 )
+TOOL_OPERATIONS = frozenset({"documents", "action"})
 
 
 @dataclass
@@ -354,6 +365,11 @@ class JevRouter:
     @staticmethod
     def wants_browser(decision: JevDecision) -> bool:
         return decision.operation in BROWSER_OPERATIONS
+
+    @staticmethod
+    def wants_tools(decision: JevDecision) -> bool:
+        """Turns that need a non-browser tool (knowledge base, computer actions)."""
+        return decision.operation in TOOL_OPERATIONS
 
     async def aclose(self) -> None:
         await self.advisor.aclose()

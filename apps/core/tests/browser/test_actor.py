@@ -466,3 +466,21 @@ async def test_browseros_short_truncated_response_is_detected(browser: Browser) 
     assert result["upstream_truncated"]
     assert result["truncated"]
     assert not actor.read_verified
+
+
+@pytest.mark.parametrize(
+    ("observed", "fresh", "same"),
+    [
+        (
+            '+   textbox "Título" [ref=e1]: "Dentista"',
+            '  - textbox "Título" [ref=e1]: Dentista',
+            True,
+        ),
+        ('    textbox "Fecha" [ref=e2]', '  - textbox "Fecha" [ref=e2]', True),
+        ('  - button "Guardar" [ref=e4]', '  - button "Enviar" [ref=e4]', False),
+        ('  - textbox "Fecha" [ref=e2]', '  - combobox "Fecha" [ref=e2]', False),
+        ('  - checkbox "Acepto" [ref=e5]', '  - checkbox "Acepto" [ref=e5] [checked]', False),
+    ],
+)
+def test_element_identity_ignores_diff_format_only(observed: str, fresh: str, same: bool) -> None:
+    assert (actors.element_identity(observed) == actors.element_identity(fresh)) is same

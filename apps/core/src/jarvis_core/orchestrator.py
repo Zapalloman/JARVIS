@@ -192,6 +192,7 @@ class Orchestrator:
         owner_email: str | None = None,
         max_context_turns: int = 20,
         max_tool_rounds: int = 5,
+        max_browser_rounds: int = 12,
         prefetch_providers: bool = True,
         prefetch_timeout: float = 10.0,
         routing_shadow: RoutingShadow | None = None,
@@ -207,6 +208,7 @@ class Orchestrator:
         self._owner_email = owner_email
         self._max_context_turns = max_context_turns
         self._max_tool_rounds = max_tool_rounds
+        self._max_browser_rounds = max_browser_rounds
         # Fase D #1: prefetch warms the LLM gateway connection at startup so the
         # first user turn doesn't pay the TCP/TLS handshake + gateway cold-start.
         # Best-effort; the kill switch lets a user skip the startup probe.
@@ -371,6 +373,11 @@ class Orchestrator:
             ),
             session_id=session_id,
         )
+
+    async def _jev_wants_tools(self, text: str, session_id: str) -> bool:
+        """Jev says the turn needs a non-browser tool the classifier may have missed."""
+        decision = await self._jev_decision(text, session_id)
+        return decision is not None and JevRouter.wants_tools(decision)
 
     async def _detect_browser_intent(self, text: str, session_id: str = "") -> bool:
         """Semantic browser-intent signal for ``select_modality`` (KI-28).
@@ -714,6 +721,7 @@ class Orchestrator:
                 decision.classification.needs_action_tool
                 or decision.classification.needs_realtime
                 or _is_supervised_browser(modality)
+                or await self._jev_wants_tools(override.cleaned_text, sid)
             ):
                 # Action turn: prefer tools_primary (Kimi K2.6) over primary (Scout).
                 tool_provider = provider
@@ -944,7 +952,9 @@ class Orchestrator:
         tool_schemas = [tool_to_openai_schema(t) for t in tool_list]
 
         needs_rt = decision.classification.needs_realtime
-        needs_action = decision.classification.needs_action_tool
+        needs_action = decision.classification.needs_action_tool or await self._jev_wants_tools(
+            override.cleaned_text, sid
+        )
 
         # Select modality before the tool loop so supervised browser is configured
         # before get_session() is called inside the async generator.
@@ -1431,7 +1441,11 @@ class Orchestrator:
             tool_ctx.extras["execution_tier_backend"] = tier.backend
             tool_ctx.extras["execution_tier_model"] = tier.model
 
-        for round_num in range(self._max_tool_rounds):
+        # A browser task gets its own round budget (default 12, matching the
+        # actor's step limit): a form needs more than the generic limit
+        # (open, create, three fields, save).
+        rounds = self._max_browser_rounds if browser_actor is not None else self._max_tool_rounds
+        for round_num in range(rounds):
             if browser_actor is not None and (
                 browser_actor.status in {"blocked", "uncertain", "cancelled"}
                 or browser_actor.failures >= 2
@@ -1579,9 +1593,7 @@ class Orchestrator:
         if browser_actor is not None:
             browser_actor.status = "blocked"
             return ChatResponse(content="", model="browser-contract", provider="local")
-        _log.warning(
-            "tool-call loop exhausted %d rounds; forcing plain reply", self._max_tool_rounds
-        )
+        _log.warning("tool-call loop exhausted %d rounds; forcing plain reply", rounds)
         return _sanitize_response(
             await provider.chat(
                 working,
