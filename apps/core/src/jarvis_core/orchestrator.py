@@ -374,6 +374,11 @@ class Orchestrator:
             session_id=session_id,
         )
 
+    async def _jev_wants_tools(self, text: str, session_id: str) -> bool:
+        """Jev says the turn needs a non-browser tool the classifier may have missed."""
+        decision = await self._jev_decision(text, session_id)
+        return decision is not None and JevRouter.wants_tools(decision)
+
     async def _detect_browser_intent(self, text: str, session_id: str = "") -> bool:
         """Semantic browser-intent signal for ``select_modality`` (KI-28).
 
@@ -716,6 +721,7 @@ class Orchestrator:
                 decision.classification.needs_action_tool
                 or decision.classification.needs_realtime
                 or _is_supervised_browser(modality)
+                or await self._jev_wants_tools(override.cleaned_text, sid)
             ):
                 # Action turn: prefer tools_primary (Kimi K2.6) over primary (Scout).
                 tool_provider = provider
@@ -946,7 +952,9 @@ class Orchestrator:
         tool_schemas = [tool_to_openai_schema(t) for t in tool_list]
 
         needs_rt = decision.classification.needs_realtime
-        needs_action = decision.classification.needs_action_tool
+        needs_action = decision.classification.needs_action_tool or await self._jev_wants_tools(
+            override.cleaned_text, sid
+        )
 
         # Select modality before the tool loop so supervised browser is configured
         # before get_session() is called inside the async generator.

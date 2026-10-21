@@ -964,3 +964,29 @@ async def test_unusable_jev_decision_falls_back_to_local_detector(memory: Memory
     orch._browser_intent_detector = None
     assert await orch._detect_browser_intent("revisa mi canvas", "s") is False
     assert stub.calls == 1
+
+
+@pytest.mark.parametrize(("operation", "tools_offered"), [("documents", True), ("chat", False)])
+async def test_jev_documents_turn_gets_tools_the_classifier_missed(
+    memory: MemoryManager, operation: str, tools_offered: bool
+) -> None:
+    from jarvis_core.router.jev_advisor import JevDecision
+
+    class _ChatClassifier(Classifier):
+        def __init__(self) -> None:
+            pass
+
+        async def classify(self, text: str) -> Classification:
+            del text
+            return Classification(
+                difficulty="trivial", sensitivity="technical-public", rationale="pure chat"
+            )
+
+    provider = _ScriptedProvider("local", responses=[_plain_response("Según el artículo 12…")])
+    orch = _make_orch(provider, memory, tools=[_EchoTool()], classifier=_ChatClassifier())
+    orch._jev_router = _StubJevRouter(  # type: ignore[assignment]
+        JevDecision(operation=operation, operation_confidence=0.9, negated=0.0)
+    )
+    orch._browser_intent_detector = None
+    await orch.process_text("Según el reglamento que te pasé, ¿qué pasa con las faltas?")
+    assert bool(provider.calls[0][1]) is tools_offered

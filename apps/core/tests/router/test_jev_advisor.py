@@ -231,3 +231,13 @@ def test_build_jev_router_needs_flag_and_key() -> None:
     router = build_jev_router(enabled=True, endpoint=endpoint, min_confidence=0.6)
     assert router is not None
     assert router.min_confidence == 0.6
+
+
+@pytest.mark.parametrize(
+    ("operation", "tools"),
+    [("documents", True), ("action", True), ("chat", False), ("browser_open", False)],
+)
+def test_wants_tools_only_for_non_browser_tool_operations(operation: str, tools: bool) -> None:
+    from jarvis_core.router.jev_advisor import JevRouter
+
+    assert JevRouter.wants_tools(parse_response(_answer(operation, 0.9))) is tools
