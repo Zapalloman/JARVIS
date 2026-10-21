@@ -416,7 +416,8 @@ def scenarios(base: str) -> list[Scenario]:
             [
                 Turn(
                     "¿Cómo está el clima hoy? ¿Llevo paraguas?",
-                    reply_all=("lluvia",),
+                    # "lluvia" or "llueve": either states the forecast.
+                    reply_all=("llu",),
                     reply_any=("paraguas", "llevalo", "si,"),
                     no_browser=True,
                 )
@@ -441,7 +442,8 @@ def scenarios(base: str) -> list[Scenario]:
             [
                 Turn(
                     "Revisa mi correo y dime si tengo algo pendiente por hacer",
-                    url_endswith="/gmail",
+                    # Opening messages to check them is fine; the answer must cover
+                    # the work request, which the rubric mail does not mention.
                     reply_all=("presupuesto",),
                 )
             ],

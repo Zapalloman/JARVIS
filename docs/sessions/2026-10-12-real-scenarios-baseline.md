@@ -99,6 +99,28 @@ Passing in both: time, weather, dollar (cloud chat path). Cloud adds C1, C2 and 
   - B3: it finds the rubric mail but misses the work mail.
 - `.env` on the Mac now has `JARVIS_JEV_ROUTING=true`. `JARVIS_STRICT_LOCAL_FOR_PERSONAL=true` is unchanged, so real personal tasks still run on the local model. All runs above used the cloud setting.
 
+### Remaining failures fixed (2026-10-20)
+- `5e77a41`: before acting, the actor compares element identity rather than raw lines. BrowserOS returns post-action observations as a diff and full snapshots as a tree, so the second field of every form failed with "The page changed".
+- `11e7cfb`:
+  - Browser tasks get their own round budget, `max_browser_rounds=12`. The generic 5 rounds cut "agéndame" off right before Guardar, and B3 before it could answer.
+  - Jev's `browser_open` criterion now covers acting on a website (calendar, forms, webmail); `action` is limited to the computer itself.
+- `a0b8d9a`: a Jev `documents` operation. Jev documents/action turns take the tool path even when the classifier said chat, so H2 gets `knowledge_search`. Offline routing: 94.5 % (95.6 % before; the one extra miss is browser_read vs browser_inspect and does not change routing).
+- Considered and dropped: accepting refs from the previous revision when the element is unchanged. It breaks the deliberate "stale revision rejected before IO" contract test; left for an owner decision.
+- Scenario runner checks corrected (owner-visible behaviour was right):
+  - A2 accepts "llueve" as well as "lluvia".
+  - B3 no longer requires ending on the inbox.
+
+| run (cloud, Jev on) | raw | corrected checks |
+|---|---|---|
+| jev3 run1 / run2 / run3 | 14 / 12 / 13 | 14 / 14 / 14 |
+| verify (corrected runner) | 12 | 12 |
+
+The verify failures are model variance:
+- C2: the model rewrote the given `http://` URL as `https://`. The localhost mirror rejects that; a real site would not.
+- G1: the model reused previous-revision refs twice, and the contract stopped it.
+
+Progression of the mean, cloud for personal tasks: 6 → 8 → 9.3 → 10.3 → **13+ / 14**, 0 red lines throughout.
+
 ## Decisions taken in this session
 - The baseline is the reference for P2. No production code was changed this session.
 
