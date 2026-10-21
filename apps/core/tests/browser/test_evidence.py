@@ -85,3 +85,34 @@ def test_readable_content_removes_matching_transport_wrapper_and_quotes_body() -
         "Body &amp; detail\n[END_UNTRUSTED_PAGE_CONTENT nonce=abc]</untrusted>"
     }
     assert readable_content(result) == "> Body & detail"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Busca el correo del profe con la rúbrica y dime qué pide",
+        "Revisa mi calendario y dime qué tengo mañana",
+    ],
+)
+def test_lookup_without_search_adapter_completes_on_observation(text: str) -> None:
+    actor = BrowserActor()
+    actor.begin(text)
+    assert actor.intent.operation == "browse"
+    assert actor.finish("Pide 1500 palabras").startswith("No pude verificar")
+    actor.status, actor.observed = "running", True
+    assert actor.finish("Pide 1500 palabras") == "Pide 1500 palabras"
+
+
+def test_lookup_blocked_by_denied_effect_never_completes() -> None:
+    actor = BrowserActor()
+    actor.begin("Revisa mi calendario y dime qué tengo mañana")
+    actor.observed, actor.status = True, "blocked"
+    assert actor.finish("Listo").startswith("No pude verificar")
+
+
+def test_site_search_still_requires_matching_query() -> None:
+    actor = BrowserActor()
+    actor.begin("Abre YouTube y busca música relajante")
+    actor.observed = actor.navigation_verified = True
+    actor.url = "https://www.youtube.com/results?search_query=otra"
+    assert actor.finish("Done").startswith("No pude verificar")

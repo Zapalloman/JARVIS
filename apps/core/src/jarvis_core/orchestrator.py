@@ -60,7 +60,13 @@ from jarvis_core.router.browser_intent import (
     make_browser_intent_detector,
 )
 from jarvis_core.router.classifier import Classification
-from jarvis_core.router.jev_advisor import RoutingShadow, TurnState, current_labels
+from jarvis_core.router.jev_advisor import (
+    JevDecision,
+    JevRouter,
+    RoutingShadow,
+    TurnState,
+    current_labels,
+)
 from jarvis_core.router.modality import ModalityDecision, select_modality
 from jarvis_core.router.override import RoutingOverride, extract_override
 from jarvis_core.router.policy import ExecutionTier, RoutingDecision
@@ -186,19 +192,23 @@ class Orchestrator:
         owner_email: str | None = None,
         max_context_turns: int = 20,
         max_tool_rounds: int = 5,
+        max_browser_rounds: int = 12,
         prefetch_providers: bool = True,
         prefetch_timeout: float = 10.0,
         routing_shadow: RoutingShadow | None = None,
+        jev_router: JevRouter | None = None,
     ) -> None:
         self._memory = memory
         # Jev pilot: logs a parallel routing decision, never acts on it.
         self._routing_shadow = routing_shadow
+        self._jev_router = jev_router
         self._router = router
         self._dispatcher = dispatcher
         self._timezone = timezone
         self._owner_email = owner_email
         self._max_context_turns = max_context_turns
         self._max_tool_rounds = max_tool_rounds
+        self._max_browser_rounds = max_browser_rounds
         # Fase D #1: prefetch warms the LLM gateway connection at startup so the
         # first user turn doesn't pay the TCP/TLS handshake + gateway cold-start.
         # Best-effort; the kill switch lets a user skip the startup probe.
@@ -261,6 +271,8 @@ class Orchestrator:
         """Stop owned background work; provider and DB ownership stays with the runtime."""
         if self._routing_shadow is not None:
             await self._routing_shadow.aclose()
+        if self._jev_router is not None:
+            await self._jev_router.aclose()
         if self._browser_intent_build is not None:
             self._browser_intent_build.cancel()
             await asyncio.gather(self._browser_intent_build, return_exceptions=True)
@@ -349,7 +361,25 @@ class Orchestrator:
             return None
         return tier.model
 
-    async def _detect_browser_intent(self, text: str) -> bool:
+    async def _jev_decision(self, text: str, session_id: str) -> JevDecision | None:
+        """Jev's usable decision for this turn, or None (disabled/error/low confidence)."""
+        if self._jev_router is None:
+            return None
+        actor = get_actor(session_id)
+        return await self._jev_router.decide(
+            text,
+            TurnState(
+                browser_page_open=actor.page is not None, item_selected=actor.target is not None
+            ),
+            session_id=session_id,
+        )
+
+    async def _jev_wants_tools(self, text: str, session_id: str) -> bool:
+        """Jev says the turn needs a non-browser tool the classifier may have missed."""
+        decision = await self._jev_decision(text, session_id)
+        return decision is not None and JevRouter.wants_tools(decision)
+
+    async def _detect_browser_intent(self, text: str, session_id: str = "") -> bool:
         """Semantic browser-intent signal for ``select_modality`` (KI-28).
 
         Non-blocking: if the detector is not built yet, kicks off the background
@@ -359,6 +389,9 @@ class Orchestrator:
         later turns get full semantic detection. A cached ``None`` (embeddings
         unavailable) also yields ``False``.
         """
+        decision = await self._jev_decision(text, session_id)
+        if decision is not None:
+            return JevRouter.wants_browser(decision)
         if isinstance(self._browser_intent_detector, _Unset):
             self._start_browser_intent_build()
             return False
@@ -386,7 +419,7 @@ class Orchestrator:
             return None
         semantic = False
         if not intent.browser and intent.operation == "chat":
-            semantic = await self._detect_browser_intent(text)
+            semantic = await self._detect_browser_intent(text, session_id)
             intent = resolve_turn_intent(
                 text,
                 has_context=actor.page is not None,
@@ -688,6 +721,7 @@ class Orchestrator:
                 decision.classification.needs_action_tool
                 or decision.classification.needs_realtime
                 or _is_supervised_browser(modality)
+                or await self._jev_wants_tools(override.cleaned_text, sid)
             ):
                 # Action turn: prefer tools_primary (Kimi K2.6) over primary (Scout).
                 tool_provider = provider
@@ -918,7 +952,9 @@ class Orchestrator:
         tool_schemas = [tool_to_openai_schema(t) for t in tool_list]
 
         needs_rt = decision.classification.needs_realtime
-        needs_action = decision.classification.needs_action_tool
+        needs_action = decision.classification.needs_action_tool or await self._jev_wants_tools(
+            override.cleaned_text, sid
+        )
 
         # Select modality before the tool loop so supervised browser is configured
         # before get_session() is called inside the async generator.
@@ -1227,7 +1263,21 @@ class Orchestrator:
             m.role == "system" and "SUPERVISED_BROWSER" in m.content for m in messages
         )
         if not browser_turn:
-            return await self._run_tool_loop_inner(**kwargs)
+            if not any(
+                s["function"]["name"].startswith("browser_") for s in kwargs["tool_schemas"]
+            ):
+                return await self._run_tool_loop_inner(**kwargs)
+            # The model may still pick a browser tool on a turn the intent layer
+            # did not flag. Give it a running task so the call is not rejected,
+            # and hold its reply to the same evidence contract if it does.
+            async with actor.lock:
+                actor.begin(text)
+                actor.intent = dataclasses.replace(actor.intent, operation="browse", target=text)
+                response = await self._run_tool_loop_inner(**kwargs)
+                if actor.steps == 0:
+                    actor.status = "idle"
+                    return response
+                return dataclasses.replace(response, content=actor.finish(response.content))
         await self._prepare_supervised_session()
         async with actor.lock:
             actor.begin(text)
@@ -1391,7 +1441,11 @@ class Orchestrator:
             tool_ctx.extras["execution_tier_backend"] = tier.backend
             tool_ctx.extras["execution_tier_model"] = tier.model
 
-        for round_num in range(self._max_tool_rounds):
+        # A browser task gets its own round budget (default 12, matching the
+        # actor's step limit): a form needs more than the generic limit
+        # (open, create, three fields, save).
+        rounds = self._max_browser_rounds if browser_actor is not None else self._max_tool_rounds
+        for round_num in range(rounds):
             if browser_actor is not None and (
                 browser_actor.status in {"blocked", "uncertain", "cancelled"}
                 or browser_actor.failures >= 2
@@ -1539,9 +1593,7 @@ class Orchestrator:
         if browser_actor is not None:
             browser_actor.status = "blocked"
             return ChatResponse(content="", model="browser-contract", provider="local")
-        _log.warning(
-            "tool-call loop exhausted %d rounds; forcing plain reply", self._max_tool_rounds
-        )
+        _log.warning("tool-call loop exhausted %d rounds; forcing plain reply", rounds)
         return _sanitize_response(
             await provider.chat(
                 working,

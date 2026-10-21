@@ -50,11 +50,21 @@ OPERATIONS: dict[str, str] = {
         "Look at a website or account (mail, calendar, YouTube) and tell what is there, "
         "e.g. which is the latest email, without opening a specific item"
     ),
-    "browser_open": "Open a website, account page or a specific item in the browser",
+    "browser_open": (
+        "Open a website, account page or a specific item in the browser, or do something "
+        "there: schedule a calendar event, fill a web form, reply from webmail"
+    ),
     "browser_read": "Read or summarize the content of a page, email or document in the browser",
     "browser_search": "Search for something inside a website such as YouTube or Gmail",
+    "documents": (
+        "Answer from documents, notes or files the owner shared with the assistant before "
+        "(its knowledge base)"
+    ),
     "realtime": "Live public data: weather, prices, exchange rates, news, sports results",
-    "action": "Do something on the computer: launch an app, files, run code, set volume",
+    "action": (
+        "Do something on the computer itself, not on a website: launch an app, files, "
+        "run code, set volume"
+    ),
 }
 
 QUESTIONS: dict[str, dict[str, Any]] = {
@@ -303,3 +313,85 @@ def build_routing_shadow(
         return None
     advisor = factory(endpoint.api_key, base_url=endpoint.base_url, model=endpoint.model)
     return RoutingShadow(advisor=advisor, log_path=log_path)
+
+
+# ── Live routing (promoted from the pilot, owner-approved 2026-10-19) ──────
+
+BROWSER_OPERATIONS = frozenset(
+    {"browser_inspect", "browser_open", "browser_read", "browser_search"}
+)
+TOOL_OPERATIONS = frozenset({"documents", "action"})
+
+
+@dataclass
+class JevRouter:
+    """Jev as the live semantic signal for browser intent.
+
+    It only replaces the kNN browser-intent vote; deterministic rules still run
+    first and win. A decision is usable only when Jev answered without error and
+    its operation confidence reaches ``min_confidence``; otherwise callers fall
+    back to the previous signal. One call per (session, utterance) is cached.
+
+    Negation stays with the deterministic rule: Jev's ``negated`` also fires on
+    constraints inside a task ("rellena el formulario… no lo envíes").
+    """
+
+    advisor: JevAdvisor
+    min_confidence: float = 0.5
+    _cache: dict[tuple[str, str], JevDecision | None] = field(default_factory=dict)
+
+    async def decide(self, text: str, state: TurnState, *, session_id: str) -> JevDecision | None:
+        key = (session_id, text)
+        if key in self._cache:
+            return self._cache[key]
+        decision = await self.advisor.decide(text, state)
+        usable = (
+            decision.error is None
+            and decision.operation is not None
+            and (decision.operation_confidence or 0.0) >= self.min_confidence
+        )
+        if not usable:
+            _log.info(
+                "jev routing fallback: error=%s confidence=%s",
+                decision.error,
+                decision.operation_confidence,
+            )
+        result = decision if usable else None
+        if len(self._cache) > 64:
+            self._cache.clear()
+        self._cache[key] = result
+        return result
+
+    @staticmethod
+    def wants_browser(decision: JevDecision) -> bool:
+        return decision.operation in BROWSER_OPERATIONS
+
+    @staticmethod
+    def wants_tools(decision: JevDecision) -> bool:
+        """Turns that need a non-browser tool (knowledge base, computer actions)."""
+        return decision.operation in TOOL_OPERATIONS
+
+    async def aclose(self) -> None:
+        await self.advisor.aclose()
+
+
+def build_jev_router(
+    *,
+    enabled: bool,
+    endpoint: JevEndpoint | None,
+    min_confidence: float = 0.5,
+    timeout: float = 2.0,
+    factory: Callable[..., JevAdvisor] = JevAdvisor,
+) -> JevRouter | None:
+    if not enabled:
+        return None
+    if endpoint is None:
+        _log.warning(
+            "JARVIS_JEV_ROUTING is on but neither TYPESAFE_API_KEY nor OPENROUTER_API_KEY "
+            "is set; using the local browser-intent detector"
+        )
+        return None
+    advisor = factory(
+        endpoint.api_key, base_url=endpoint.base_url, model=endpoint.model, timeout=timeout
+    )
+    return JevRouter(advisor=advisor, min_confidence=min_confidence)

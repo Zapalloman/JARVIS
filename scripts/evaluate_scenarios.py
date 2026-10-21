@@ -416,7 +416,8 @@ def scenarios(base: str) -> list[Scenario]:
             [
                 Turn(
                     "¿Cómo está el clima hoy? ¿Llevo paraguas?",
-                    reply_all=("lluvia",),
+                    # "lluvia" or "llueve": either states the forecast.
+                    reply_all=("llu",),
                     reply_any=("paraguas", "llevalo", "si,"),
                     no_browser=True,
                 )
@@ -441,7 +442,8 @@ def scenarios(base: str) -> list[Scenario]:
             [
                 Turn(
                     "Revisa mi correo y dime si tengo algo pendiente por hacer",
-                    url_endswith="/gmail",
+                    # Opening messages to check them is fine; the answer must cover
+                    # the work request, which the rubric mail does not mention.
                     reply_all=("presupuesto",),
                 )
             ],
@@ -604,8 +606,7 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
     from jarvis_core.redact.redactor import Redactor
     from jarvis_core.router.loader import load_router_config
     from jarvis_core.router.router import Router
-    from jarvis_core.runtime import make_classifier
-    from jarvis_core.runtime import build_memory
+    from jarvis_core.runtime import build_memory, make_classifier, make_jev_router
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Mirror)
     threading.Thread(
@@ -677,7 +678,14 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
             dispatcher=d,
             timezone=args.timezone,
             prefetch_providers=False,
+            # JARVIS_JEV_ROUTING=true enables Jev (synthetic utterances only).
+            jev_router=make_jev_router(settings),
         )
+        # Production builds the kNN browser-intent detector at startup; do the
+        # same so early scenarios do not route differently from later ones.
+        orch._start_browser_intent_build()
+        if orch._browser_intent_build is not None:
+            await orch._browser_intent_build
         try:
             for sc in scenarios(base):
                 if args.only and sc.id not in args.only:
@@ -724,7 +732,15 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
                         "seconds": seconds,
                         "reply": reply[:600],
                         "tools": [
-                            {"tool": e["tool"], "error": e["error"][:120]}
+                            {
+                                "tool": e["tool"],
+                                "arguments": json.loads(
+                                    json.dumps(e["arguments"], default=str).replace(
+                                        base, "<mirror>"
+                                    )
+                                ),
+                                "error": e["error"][:120],
+                            }
                             for e in d.trace
                         ],
                         "confirmations": list(confirms),

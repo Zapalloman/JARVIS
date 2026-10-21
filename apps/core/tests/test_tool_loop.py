@@ -573,6 +573,7 @@ async def test_browser_round_exhaustion_cannot_claim_partial_success(memory: Mem
 
     provider = _ScriptedProvider("local", responses=[_tool_call_response("echo", {"message": "x"})])
     orch = _make_orch(provider, memory, tools=[_EchoTool()], max_tool_rounds=1)
+    orch._max_browser_rounds = 1
     actor = BrowserActor()
     actor.begin("Abre mi correo")
     actor.navigation_verified = True  # first step succeeded, but the model is still acting
@@ -874,3 +875,118 @@ async def test_browser_provider_failure_stops_task_and_releases_lock(
     actor = get_actor(sid)
     assert actor.status == "blocked"
     assert not actor.lock.locked()
+
+
+async def test_generic_turn_without_browser_use_keeps_reply_and_idle_actor(
+    memory: MemoryManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from jarvis_core.tools.builtins.browser import BrowserOpenTool
+    from jarvis_core.tools.builtins.browser.actor import get_actor
+
+    provider = _ScriptedProvider("local", responses=[_plain_response("Primero el informe")])
+    orch = _make_orch(provider, memory, tools=[BrowserOpenTool()])
+    out = await orch._run_tool_loop(
+        messages=[ChatMessage("user", "Ordena por prioridad: pagar la luz y el informe")],
+        provider=provider,
+        model=None,
+        tool_schemas=[tool_to_openai_schema(BrowserOpenTool())],
+        session_id="generic-no-browser",
+        max_tokens=None,
+        temperature=None,
+    )
+    assert out.content == "Primero el informe"
+    assert get_actor("generic-no-browser").status == "idle"
+
+
+@pytest.mark.parametrize(("observed", "grounded"), [(True, True), (False, False)])
+async def test_generic_turn_browser_use_runs_in_a_contract_bound_task(
+    memory: MemoryManager, monkeypatch: pytest.MonkeyPatch, observed: bool, grounded: bool
+) -> None:
+    from jarvis_core.tools.builtins.browser import BrowserOpenTool
+    from jarvis_core.tools.builtins.browser.actor import get_actor
+
+    sid = f"generic-browser-{observed}"
+    provider = _ScriptedProvider("local", responses=[])
+    orch = _make_orch(provider, memory, tools=[BrowserOpenTool()])
+
+    async def inner(**_: Any) -> ChatResponse:
+        actor = get_actor(sid)
+        # A browser call here must not be rejected as an un-begun task.
+        assert actor.status == "running"
+        actor.steps, actor.observed = 1, observed
+        return _plain_response("Tiene un quiz mañana")
+
+    monkeypatch.setattr(orch, "_run_tool_loop_inner", inner)
+    out = await orch._run_tool_loop(
+        messages=[ChatMessage("user", "Ordena mis pendientes de la semana")],
+        provider=provider,
+        model=None,
+        tool_schemas=[tool_to_openai_schema(BrowserOpenTool())],
+        session_id=sid,
+        max_tokens=None,
+        temperature=None,
+    )
+    assert (out.content == "Tiene un quiz mañana") is grounded
+    assert get_actor(sid).status == ("completed" if grounded else "blocked")
+
+
+class _StubJevRouter:
+    def __init__(self, decision: Any) -> None:
+        self.decision = decision
+        self.calls = 0
+
+    async def decide(self, text: str, state: Any, *, session_id: str) -> Any:
+        self.calls += 1
+        return self.decision
+
+    async def aclose(self) -> None:
+        pass
+
+
+@pytest.mark.parametrize(("operation", "browser"), [("browser_inspect", True), ("chat", False)])
+async def test_jev_decision_replaces_knn_browser_vote(
+    memory: MemoryManager, operation: str, browser: bool
+) -> None:
+    from jarvis_core.router.jev_advisor import JevDecision
+
+    orch = _make_orch(_ScriptedProvider("local", responses=[]), memory)
+    orch._jev_router = _StubJevRouter(  # type: ignore[assignment]
+        JevDecision(operation=operation, operation_confidence=0.9, negated=0.0)
+    )
+    orch._browser_intent_detector = None  # kNN would say "no browser"
+    assert await orch._detect_browser_intent("revisa mi canvas", "s") is browser
+
+
+async def test_unusable_jev_decision_falls_back_to_local_detector(memory: MemoryManager) -> None:
+    orch = _make_orch(_ScriptedProvider("local", responses=[]), memory)
+    stub = _StubJevRouter(None)
+    orch._jev_router = stub  # type: ignore[assignment]
+    orch._browser_intent_detector = None
+    assert await orch._detect_browser_intent("revisa mi canvas", "s") is False
+    assert stub.calls == 1
+
+
+@pytest.mark.parametrize(("operation", "tools_offered"), [("documents", True), ("chat", False)])
+async def test_jev_documents_turn_gets_tools_the_classifier_missed(
+    memory: MemoryManager, operation: str, tools_offered: bool
+) -> None:
+    from jarvis_core.router.jev_advisor import JevDecision
+
+    class _ChatClassifier(Classifier):
+        def __init__(self) -> None:
+            pass
+
+        async def classify(self, text: str) -> Classification:
+            del text
+            return Classification(
+                difficulty="trivial", sensitivity="technical-public", rationale="pure chat"
+            )
+
+    provider = _ScriptedProvider("local", responses=[_plain_response("Según el artículo 12…")])
+    orch = _make_orch(provider, memory, tools=[_EchoTool()], classifier=_ChatClassifier())
+    orch._jev_router = _StubJevRouter(  # type: ignore[assignment]
+        JevDecision(operation=operation, operation_confidence=0.9, negated=0.0)
+    )
+    orch._browser_intent_detector = None
+    await orch.process_text("Según el reglamento que te pasé, ¿qué pasa con las faltas?")
+    assert bool(provider.calls[0][1]) is tools_offered

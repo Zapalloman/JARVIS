@@ -29,7 +29,11 @@ from jarvis_core.tools.base import (
     ToolError,
 )
 from jarvis_core.tools.builtins.browser import session
-from jarvis_core.tools.builtins.browser.evidence import same_url, search_matches
+from jarvis_core.tools.builtins.browser.evidence import (
+    same_url,
+    search_matches,
+    verifiable_search,
+)
 
 REF = re.compile(r"\[ref=(e?\d+)\]|\[(\d+)\]")
 MUTATING = {"browser_click", "browser_fill"}
@@ -81,6 +85,17 @@ def elements(raw: str, base_url: str = "") -> dict[str, Element]:
             ref, name, role.group(1), line, urljoin(base_url, href.group(1)) if href else ""
         )
     return found
+
+
+def element_identity(line: str) -> str:
+    """An element's line without diff markers, indentation or its typed value.
+
+    BrowserOS returns post-action observations as a diff (``+   textbox "X" [ref=e1]: "v"``)
+    and full snapshots as a tree (``  - textbox "X" [ref=e1]``). Both describe the
+    same element; only a different role, label, ref or state means it changed.
+    """
+    body = re.sub(r"^[\s+\-]*", "", line)
+    return re.sub(r"(\[ref=[^\]]+\])\s*:.*$", r"\1", body).strip()
 
 
 def _plain(snapshot: str) -> str:
@@ -292,7 +307,14 @@ class BrowserActor(session.PageScope):
             else (self.read_verified if operation == "read" else self.navigation_verified)
         )
         if operation == "browse":
-            complete = self.navigation_verified and search_matches(self.intent, self.url)
+            # Lookups ("revisa Canvas", "busca el correo del profe", "qué tengo
+            # mañana") have no URL postcondition; a page observed during this
+            # turn grounds the answer. Site searches must match their query.
+            complete = (
+                self.navigation_verified and search_matches(self.intent, self.url)
+                if verifiable_search(self.intent)
+                else self.observed
+            )
         if self.intent.require_open:
             complete = complete and self.navigation_verified
         if self.intent.require_item:
@@ -394,7 +416,7 @@ class BrowserActor(session.PageScope):
                 self.refs.clear()
                 raise ToolError("The tab URL/account changed. Refresh before acting")
             live = elements(fresh, self.url).get(selected.ref)
-            if live is None or live.line != selected.line:
+            if live is None or element_identity(live.line) != element_identity(selected.line):
                 self.refs.clear()
                 raise ToolError("The page changed. Refresh the snapshot before acting")
             if selected.dom_url:

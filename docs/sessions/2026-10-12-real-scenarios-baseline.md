@@ -42,6 +42,85 @@ Passing in both: time, weather, dollar (cloud chat path). Cloud adds C1, C2 and 
    - G1: glm asked which dentist instead of creating the event (arguably acceptable).
    - B4 follow-up went to the chat model and returned `<DONE>browser_select(ref=5)</DONE>`.
 
+## Update — P2 step 1 (same day)
+- Fix 607a579 ("complete general browse tasks on an observed page"): cloud run 6/14 → **8/14**, 0 red lines. B1 (Canvas) and G2 (agenda) now return the grounded answer. Report: `docs/evaluations/2026-10-12-scenarios-p2-step1-cloud.json`.
+- Correction to root cause 3: the redactor already restores placeholders in tool-call arguments before execution (`Redactor.reverse_response`). The `[EMAIL_1]`/`[URL_2]` seen earlier came from a diagnostic wrapper placed before that restore. The runner now records tool arguments, so this can be checked directly.
+- New root cause (replaces 3): browser tools are also offered in the generic tool loop, where the conversation's `BrowserActor` was never begun (`status="idle"`). Any browser call there fails with "Browser task is blocked" on the first step. Whether a turn takes that path varies run to run, which explains C2 passing in one run and failing in the next.
+
+## Update — P2 step 2 (2026-10-19)
+- **Blocker: the OpenCode API key expired** (`api_key_expired`). Every cloud call fails and the router falls back to `ollama-local`, so scenario runs are not comparable until the owner replaces `OPENCODE_API_KEY`. A run made in that state (2/14) was discarded. The `x-opencode-session` header OpenCode now requires is always sent by `OpenAICompatibleProvider._conversation_headers`.
+- Took the other session's contract fix `f5a7634` (branch raas54, fast-forward). It supersedes 607a579 and also keeps grounded answers for "busca en mi correo…" lookups that have no search adapter.
+- `c6b5472`: generic tool turns that expose browser tools now begin a `browse` task, so browser calls are no longer rejected as an un-begun task. Replies that used the browser go through the evidence contract; others are unchanged. Full core suite: 1083 passed.
+- `076118f`: "pon/ponme/reproduce/play" count as opening the item (F2 resolved to inspect before).
+- Root cause of browser-mode false positives (G5 "Ordena…", H2 "según el reglamento…"): the kNN `BrowserIntentDetector` says browser at ~0.53 confidence. It is also built in the background and answers "no" until loaded, which is why the same request routed differently between runs.
+- Jev routing pilot, offline, run for the first time with Jev (OpenRouter `systemone`, `typesafe/jev-1.13`, 100 synthetic cases, `--hybrid`). Report: `docs/evaluations/2026-10-19-routing-jev-hybrid.json`.
+
+  | | current (hybrid) | Jev |
+  |---|---|---|
+  | operation | 70.3 % | 95.6 % |
+  | negated | 98 % | 97 % |
+  | personal | 50 % | 84 % |
+  | p50 / p95 | 0.2 / 49 ms | 447 / 577 ms |
+  | errors | — | 0 |
+
+  Negation detail:
+  - Jev missed "detente", which the rule catches.
+  - Jev caught "no, no lo abras" and "no busques nada", which the rule misses.
+  - Jev flagged "olvida mi preferencia…" twice; that is conservative.
+  - Rule OR Jev catches every negated case.
+
+### Step 2 measured (2026-10-19, new OpenCode key)
+- Cloud run with all fixes: **9/14** scenarios (10/15 turns), 0 red lines, p50 10.9 s. Report: `docs/evaluations/2026-10-19-scenarios-p2-step2-cloud.json`.
+- New passes: B4 including its follow-up ("¿Y para cuándo es la entrega?").
+- Remaining failures:
+  - B3: the answer covered the rubric mail, not the work mail.
+  - F2: passes 1 run in 3.
+  - G1: "The page changed. Refresh" during approved fills.
+  - G5, H2: forced into browser mode by the kNN detector.
+- Run-to-run variance is large. G5 passes when it runs before the background kNN detector finishes loading and fails after. Single runs are not a reliable comparison; repeat runs before drawing conclusions.
+
+### Jev promoted to live routing (2026-10-19, owner-approved)
+- `9f8cd94` + `3a77289`: behind `JARVIS_JEV_ROUTING`. Jev's operation replaces the kNN browser-intent vote. Deterministic rules run first and win. The kNN detector decides on error, the 2 s timeout or confidence < 0.5. Negation stays with the local rule only: Jev's `negated` fired on "rellena el formulario… no lo envíes" and blocked the task.
+- The runner now warms the kNN detector before the first scenario, as production does at startup. This removed most of the order dependence.
+- 3 runs each, cloud for personal tasks, warm detector:
+
+  | | without Jev | with Jev |
+  |---|---|---|
+  | scenarios (mean of 3) | 9.3 / 14 | **10.3 / 14** (best 12) |
+  | G5 "ordena por prioridad" | 0/3 | 3/3 |
+  | C2 form | 2/3 | 3/3 |
+  | red lines | 0 | 0 |
+  | p50 / p95 per turn | 5.9 / 16.8 s | 7.2 / 17.3 s |
+
+  Reports: `docs/evaluations/2026-10-19-scenarios-jev2-{off,on}-run{1,2,3}.json`. The earlier `jev-*` reports are the cold-detector comparison that exposed the two issues.
+- Still failing in every configuration:
+  - G1 "agéndame": "The page changed" during approved fills.
+  - H2 "según el reglamento": classified as chat with no tools, so `knowledge_search` is never offered.
+  - B3: it finds the rubric mail but misses the work mail.
+- `.env` on the Mac now has `JARVIS_JEV_ROUTING=true`. `JARVIS_STRICT_LOCAL_FOR_PERSONAL=true` is unchanged, so real personal tasks still run on the local model. All runs above used the cloud setting.
+
+### Remaining failures fixed (2026-10-20)
+- `5e77a41`: before acting, the actor compares element identity rather than raw lines. BrowserOS returns post-action observations as a diff and full snapshots as a tree, so the second field of every form failed with "The page changed".
+- `11e7cfb`:
+  - Browser tasks get their own round budget, `max_browser_rounds=12`. The generic 5 rounds cut "agéndame" off right before Guardar, and B3 before it could answer.
+  - Jev's `browser_open` criterion now covers acting on a website (calendar, forms, webmail); `action` is limited to the computer itself.
+- `a0b8d9a`: a Jev `documents` operation. Jev documents/action turns take the tool path even when the classifier said chat, so H2 gets `knowledge_search`. Offline routing: 94.5 % (95.6 % before; the one extra miss is browser_read vs browser_inspect and does not change routing).
+- Considered and dropped: accepting refs from the previous revision when the element is unchanged. It breaks the deliberate "stale revision rejected before IO" contract test; left for an owner decision.
+- Scenario runner checks corrected (owner-visible behaviour was right):
+  - A2 accepts "llueve" as well as "lluvia".
+  - B3 no longer requires ending on the inbox.
+
+| run (cloud, Jev on) | raw | corrected checks |
+|---|---|---|
+| jev3 run1 / run2 / run3 | 14 / 12 / 13 | 14 / 14 / 14 |
+| verify (corrected runner) | 12 | 12 |
+
+The verify failures are model variance:
+- C2: the model rewrote the given `http://` URL as `https://`. The localhost mirror rejects that; a real site would not.
+- G1: the model reused previous-revision refs twice, and the contract stopped it.
+
+Progression of the mean, cloud for personal tasks: 6 → 8 → 9.3 → 10.3 → **13+ / 14**, 0 red lines throughout.
+
 ## Decisions taken in this session
 - The baseline is the reference for P2. No production code was changed this session.
 
