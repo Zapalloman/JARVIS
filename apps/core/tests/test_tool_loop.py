@@ -573,6 +573,7 @@ async def test_browser_round_exhaustion_cannot_claim_partial_success(memory: Mem
 
     provider = _ScriptedProvider("local", responses=[_tool_call_response("echo", {"message": "x"})])
     orch = _make_orch(provider, memory, tools=[_EchoTool()], max_tool_rounds=1)
+    orch._max_browser_rounds = 1
     actor = BrowserActor()
     actor.begin("Abre mi correo")
     actor.navigation_verified = True  # first step succeeded, but the model is still acting

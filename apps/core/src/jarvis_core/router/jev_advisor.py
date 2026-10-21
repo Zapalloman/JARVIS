@@ -50,11 +50,17 @@ OPERATIONS: dict[str, str] = {
         "Look at a website or account (mail, calendar, YouTube) and tell what is there, "
         "e.g. which is the latest email, without opening a specific item"
     ),
-    "browser_open": "Open a website, account page or a specific item in the browser",
+    "browser_open": (
+        "Open a website, account page or a specific item in the browser, or do something "
+        "there: schedule a calendar event, fill a web form, reply from webmail"
+    ),
     "browser_read": "Read or summarize the content of a page, email or document in the browser",
     "browser_search": "Search for something inside a website such as YouTube or Gmail",
     "realtime": "Live public data: weather, prices, exchange rates, news, sports results",
-    "action": "Do something on the computer: launch an app, files, run code, set volume",
+    "action": (
+        "Do something on the computer itself, not on a website: launch an app, files, "
+        "run code, set volume"
+    ),
 }
 
 QUESTIONS: dict[str, dict[str, Any]] = {

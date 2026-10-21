@@ -192,6 +192,7 @@ class Orchestrator:
         owner_email: str | None = None,
         max_context_turns: int = 20,
         max_tool_rounds: int = 5,
+        max_browser_rounds: int = 12,
         prefetch_providers: bool = True,
         prefetch_timeout: float = 10.0,
         routing_shadow: RoutingShadow | None = None,
@@ -207,6 +208,7 @@ class Orchestrator:
         self._owner_email = owner_email
         self._max_context_turns = max_context_turns
         self._max_tool_rounds = max_tool_rounds
+        self._max_browser_rounds = max_browser_rounds
         # Fase D #1: prefetch warms the LLM gateway connection at startup so the
         # first user turn doesn't pay the TCP/TLS handshake + gateway cold-start.
         # Best-effort; the kill switch lets a user skip the startup probe.
@@ -1431,7 +1433,11 @@ class Orchestrator:
             tool_ctx.extras["execution_tier_backend"] = tier.backend
             tool_ctx.extras["execution_tier_model"] = tier.model
 
-        for round_num in range(self._max_tool_rounds):
+        # A browser task gets its own round budget (default 12, matching the
+        # actor's step limit): a form needs more than the generic limit
+        # (open, create, three fields, save).
+        rounds = self._max_browser_rounds if browser_actor is not None else self._max_tool_rounds
+        for round_num in range(rounds):
             if browser_actor is not None and (
                 browser_actor.status in {"blocked", "uncertain", "cancelled"}
                 or browser_actor.failures >= 2
@@ -1579,9 +1585,7 @@ class Orchestrator:
         if browser_actor is not None:
             browser_actor.status = "blocked"
             return ChatResponse(content="", model="browser-contract", provider="local")
-        _log.warning(
-            "tool-call loop exhausted %d rounds; forcing plain reply", self._max_tool_rounds
-        )
+        _log.warning("tool-call loop exhausted %d rounds; forcing plain reply", rounds)
         return _sanitize_response(
             await provider.chat(
                 working,
