@@ -481,6 +481,53 @@ def google_auth() -> None:
     print(f"✓ Token guardado en {settings.google_token_path}", file=sys.stderr)
 
 
+@app.command()
+def setup() -> None:
+    """Elige los servicios que Jarvis usará e inicia sesión en ellos (guiado)."""
+    from jarvis_core.connections.cli import run, run_setup
+    from jarvis_core.connections.store import ConnectionStore
+
+    store = ConnectionStore(get_settings().data_dir / "connections.json")
+    run(lambda: run_setup(store))
+
+
+@app.command()
+def conexiones(
+    login: Annotated[
+        bool, typer.Option("--login", help="Reabrir sin preguntar las sesiones vencidas.")
+    ] = False,
+    quitar: Annotated[
+        str | None, typer.Option("--quitar", help="Quita una conexión por su nombre o id.")
+    ] = None,
+    listar: Annotated[
+        bool, typer.Option("--listar", help="Solo lista, sin comprobar sesiones.")
+    ] = False,
+) -> None:
+    """Estado de tus conexiones: comprueba qué sesiones siguen activas."""
+    from jarvis_core.connections.cli import print_connections, run, run_status
+    from jarvis_core.connections.store import ConnectionStore
+
+    store = ConnectionStore(get_settings().data_dir / "connections.json")
+    if quitar:
+        match = next(
+            (
+                c
+                for c in store.load()
+                if quitar in {c.id, c.label} or quitar.lower() == c.label.lower()
+            ),
+            None,
+        )
+        if match is None or not store.remove(match.id):
+            print(f"✗ No encontré la conexión {quitar!r}", file=sys.stderr)
+            raise typer.Exit(1)
+        print(f"✓ Quitada: {match.label}")
+        return
+    if listar:
+        print_connections(store.load())
+        return
+    run(lambda: run_status(store, login=login))
+
+
 def main() -> None:
     """Entry point for the `jarvis` script defined in pyproject.
 
