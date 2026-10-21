@@ -87,6 +87,17 @@ def elements(raw: str, base_url: str = "") -> dict[str, Element]:
     return found
 
 
+def element_identity(line: str) -> str:
+    """An element's line without diff markers, indentation or its typed value.
+
+    BrowserOS returns post-action observations as a diff (``+   textbox "X" [ref=e1]: "v"``)
+    and full snapshots as a tree (``  - textbox "X" [ref=e1]``). Both describe the
+    same element; only a different role, label, ref or state means it changed.
+    """
+    body = re.sub(r"^[\s+\-]*", "", line)
+    return re.sub(r"(\[ref=[^\]]+\])\s*:.*$", r"\1", body).strip()
+
+
 def _plain(snapshot: str) -> str:
     return html.unescape(re.sub(r"^<untrusted>\s*|\s*</untrusted>$", "", snapshot))
 
@@ -405,7 +416,7 @@ class BrowserActor(session.PageScope):
                 self.refs.clear()
                 raise ToolError("The tab URL/account changed. Refresh before acting")
             live = elements(fresh, self.url).get(selected.ref)
-            if live is None or live.line != selected.line:
+            if live is None or element_identity(live.line) != element_identity(selected.line):
                 self.refs.clear()
                 raise ToolError("The page changed. Refresh the snapshot before acting")
             if selected.dom_url:
