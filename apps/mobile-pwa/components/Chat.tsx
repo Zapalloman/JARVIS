@@ -41,7 +41,13 @@ interface ConfirmRequest {
 type Status = "connecting" | "online" | "offline";
 type VoiceState = "idle" | "recording" | "transcribing";
 
-export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
+export default function Chat({
+  onUnpaired,
+  onOpenConnections,
+}: {
+  onUnpaired: () => void;
+  onOpenConnections?: () => void;
+}) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [status, setStatus] = useState<Status>("connecting");
@@ -363,6 +369,24 @@ export default function Chat({ onUnpaired }: { onUnpaired: () => void }) {
         >
           {lang === "auto" ? "Auto" : lang.toUpperCase()}
         </button>
+        {onOpenConnections && (
+          <button style={styles.connBtn} onClick={onOpenConnections} aria-label="Conexiones">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />
+              <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
+            </svg>
+          </button>
+        )}
       </header>
 
       <section style={styles.log}>
@@ -615,6 +639,18 @@ const styles: Record<string, React.CSSProperties> = {
     background: "var(--panel)",
   },
   inputRow: { display: "flex", gap: "0.6rem", width: "100%" },
+  connBtn: {
+    marginLeft: "0.4rem",
+    width: 36,
+    height: 36,
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 999,
+    border: "1px solid var(--border)",
+    background: "transparent",
+    color: "var(--accent)",
+  },
   langBtn: {
     marginLeft: "0.6rem",
     padding: "0.25rem 0.7rem",

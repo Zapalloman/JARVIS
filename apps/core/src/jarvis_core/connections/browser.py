@@ -24,17 +24,26 @@ def _host(url: str) -> str:
     return urlparse(url).netloc.lower().removeprefix("www.")
 
 
+_open_lock: asyncio.Lock | None = None
+
+
 async def _open_tab(url: str, *, background: bool) -> int:
-    before = {page for page, _ in await session._list_pages_pairs()}
-    if await session._ensure_dialect() == "new":
-        await session.call_tool("tabs", {"action": "new", "url": url, "background": background})
-    else:
-        await session.call_tool("new_page", {"url": url, "background": background})
-    for _ in range(10):
-        created = [p for p, _ in await session._list_pages_pairs() if p not in before]
-        if created:
-            return created[-1]
-        await asyncio.sleep(0.3)
+    # The new tab is found by diffing the tab list, so two concurrent opens
+    # (a check while a sign-in waits) must not interleave.
+    global _open_lock
+    if _open_lock is None:
+        _open_lock = asyncio.Lock()
+    async with _open_lock:
+        before = {page for page, _ in await session._list_pages_pairs()}
+        if await session._ensure_dialect() == "new":
+            await session.call_tool("tabs", {"action": "new", "url": url, "background": background})
+        else:
+            await session.call_tool("new_page", {"url": url, "background": background})
+        for _ in range(10):
+            created = [p for p, _ in await session._list_pages_pairs() if p not in before]
+            if created:
+                return created[-1]
+            await asyncio.sleep(0.3)
     raise RuntimeError("BrowserOS did not open the tab")
 
 
