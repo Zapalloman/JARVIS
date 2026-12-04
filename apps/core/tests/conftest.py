@@ -12,6 +12,16 @@ from jarvis_core.app import create_app
 from jarvis_core.config import get_settings
 
 
+@pytest.fixture(autouse=True)
+def _isolated_connections(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Browser tasks and chat commands never touch the real connections list."""
+    from jarvis_core.connections import service
+    from jarvis_core.connections.store import ConnectionStore
+
+    store = ConnectionStore(tmp_path / "connections-isolated.json")
+    monkeypatch.setattr(service, "default_store", lambda: store)
+
+
 @pytest.fixture
 def gateway_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     """Isolated data_dir + no orchestrator build, with the settings cache reset."""

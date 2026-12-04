@@ -23,6 +23,7 @@ import argparse
 import asyncio
 import json
 import sys
+import tempfile
 import threading
 import time
 from dataclasses import dataclass
@@ -31,9 +32,10 @@ from pathlib import Path
 from typing import Any
 
 from jarvis_core.connections import browser as conn_browser
-from jarvis_core.connections import catalog
+from jarvis_core.connections import catalog, service
 from jarvis_core.connections.catalog import ServiceTemplate
-from jarvis_core.connections.store import Connection
+from jarvis_core.connections.store import Connection, ConnectionStore
+from jarvis_core.tools.builtins.browser.actor import BrowserActor
 
 SIGNED_IN: dict[str, bool] = {"r": False, "c": False, "q": False, "x": False}
 PORT = 0
@@ -78,7 +80,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         path = self.path.split("?")[0]
         if path.startswith("/__state/"):
             site = path.rsplit("/", 1)[-1]
@@ -92,11 +94,13 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(b"", 302, f"/{site}/")
                     return
                 form = (
-                    '<form><label>Usuario <input name=u></label>'
-                    '<label>Clave <input type=password name=p></label>'
+                    "<form><label>Usuario <input name=u></label>"
+                    "<label>Clave <input type=password name=p></label>"
                     "<button>Ingresar</button></form>"
                 )
-                self._send(_page("Iniciar sesión", form + POLL_JS.format(site=site, target=f"/{site}/")))
+                self._send(
+                    _page("Iniciar sesión", form + POLL_JS.format(site=site, target=f"/{site}/"))
+                )
                 return
             if not SIGNED_IN[site]:
                 self._send(b"", 302, f"/{site}/login")
@@ -110,8 +114,9 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 self._send(_page("Chats", body))
             else:
-                body = f"<p>Escanea el código QR con tu teléfono.</p><p>{FILLER}</p>" + RELOAD_JS.format(
-                    site="q", want="1"
+                body = (
+                    f"<p>Escanea el código QR con tu teléfono.</p><p>{FILLER}</p>"
+                    + RELOAD_JS.format(site="q", want="1")
                 )
                 self._send(_page("Vincular dispositivo", body))
             return
@@ -188,7 +193,9 @@ async def run() -> list[Step]:
         await flip
         await step(f"{site}: check with a session", "signed_in", conn_browser.check(conn))
         SIGNED_IN[site] = False
-        await step(f"{site}: check after the session expired", "signed_out", conn_browser.check(conn))
+        await step(
+            f"{site}: check after the session expired", "signed_out", conn_browser.check(conn)
+        )
 
     SIGNED_IN["r"] = False
     await step(
@@ -205,6 +212,42 @@ async def run() -> list[Step]:
         conn_browser.guide_sign_in(other_host, wait_seconds=15),
     )
     await flip
+
+    # Phase 2: a browser task that lands on the sign-in page names the service.
+    async def task_reply(url: str, listed: bool) -> str:
+        with tempfile.TemporaryDirectory(prefix="jarvis-e2e-conn-") as temp:
+            store = ConnectionStore(Path(temp) / "connections.json")
+            if listed:
+                store.add("custom", "Portal de prueba", url)
+            service.default_store = lambda: store
+            actor = BrowserActor()
+            actor.begin("Revisa el portal y dime qué hay pendiente")
+            page = await conn_browser._open_tab(url, background=True)
+            try:
+                await asyncio.sleep(conn_browser.SETTLE_SECONDS)
+                observed, snapshot = await conn_browser._observe(page)
+                actor.observe({"snapshot": snapshot}, observed)
+            finally:
+                await conn_browser._close_tab(page)
+            reply = actor.finish("No hay nada pendiente.")
+            marked = store.load()[0].status if listed else "-"
+            if listed and "reconecta Portal de prueba" in reply and marked == "signed_out":
+                return "reconnect offered"
+            if not listed and "Otro sitio" in reply:
+                return "custom offered"
+            return f"reply={reply!r} status={marked}"
+
+    SIGNED_IN["r"] = False
+    await step(
+        "task on a listed service's sign-in page offers to reconnect",
+        "reconnect offered",
+        task_reply(f"{base}/r", listed=True),
+    )
+    await step(
+        "task on an unknown site's sign-in page offers to add it",
+        "custom offered",
+        task_reply(f"{base}/r", listed=False),
+    )
     return steps
 
 

@@ -7,6 +7,7 @@ is a sign-in screen. Nothing is clicked or typed: the owner signs in.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import time
 from urllib.parse import urlparse
 
@@ -70,10 +71,8 @@ async def _observe(page: int, *, with_text: bool = False) -> tuple[str, str]:
     except Exception:
         text = ""
     if with_text and url:
-        try:
+        with contextlib.suppress(Exception):
             text += "\n" + await session.read_page(page)
-        except Exception:
-            pass
     return url, text
 
 

@@ -14,7 +14,6 @@ URLs/snapshots; the owner signs in.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from typing import Any
 from urllib.parse import urlparse
@@ -22,8 +21,8 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from jarvis_core.config import get_settings
 from jarvis_core.connections import browser as conn_browser
+from jarvis_core.connections import service
 from jarvis_core.connections.catalog import CATALOG, CUSTOM
 from jarvis_core.connections.store import Connection, ConnectionStore
 
@@ -41,13 +40,12 @@ class AddRequest(BaseModel):
 class _State:
     def __init__(self, store: ConnectionStore) -> None:
         self.store = store
-        self.waiting: dict[str, asyncio.Task[None]] = {}
 
 
 def _state(request: Request) -> _State:
     state: _State | None = getattr(request.app.state, "connections", None)
     if state is None:
-        state = _State(ConnectionStore(get_settings().data_dir / "connections.json"))
+        state = _State(service.default_store())
         request.app.state.connections = state
     return state
 
@@ -88,10 +86,7 @@ async def list_connections(request: Request) -> dict[str, Any]:
         }
         for t in (*CATALOG, CUSTOM)
     ]
-    connections = [
-        _view(c, c.id in state.waiting and not state.waiting[c.id].done())
-        for c in state.store.load()
-    ]
+    connections = [_view(c, service.is_waiting(state.store, c.id)) for c in state.store.load()]
     return {"catalog": catalog, "connections": connections}
 
 
@@ -110,9 +105,7 @@ async def add_connection(req: AddRequest, request: Request) -> dict[str, Any]:
 @router.delete("/{connection_id}", status_code=204)
 async def remove_connection(connection_id: str, request: Request) -> None:
     state = _state(request)
-    task = state.waiting.pop(connection_id, None)
-    if task is not None:
-        task.cancel()
+    service.cancel(state.store, connection_id)
     if not state.store.remove(connection_id):
         raise HTTPException(status_code=404, detail="Unknown connection.")
 
@@ -134,16 +127,5 @@ async def check_connection(connection_id: str, request: Request) -> dict[str, An
 async def sign_in(connection_id: str, request: Request) -> dict[str, Any]:
     state = _state(request)
     connection = _find(state, connection_id)
-    running = state.waiting.get(connection_id)
-    if running is None or running.done():
-
-        async def _run() -> None:
-            try:
-                status = await conn_browser.guide_sign_in(connection)
-            except Exception:
-                log.exception("guided sign-in failed")
-                status = "unknown"
-            state.store.update_status(connection_id, status)
-
-        state.waiting[connection_id] = asyncio.create_task(_run())
+    service.start_sign_in(state.store, connection)
     return _view(connection, True)

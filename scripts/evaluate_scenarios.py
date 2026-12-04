@@ -662,6 +662,13 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
                 "history_recall_enabled": False,
             }
         )
+        # The owner's connections list must not be read: sign-in walls and
+        # connection commands use an empty synthetic list.
+        from jarvis_core.connections import service as conn_service
+        from jarvis_core.connections.store import ConnectionStore
+
+        conn_store = ConnectionStore(Path(temp) / "connections.json")
+        conn_service.default_store = lambda: conn_store
         memory, close = await build_memory(
             settings, "synthetic-scenario-evaluation-key"
         )
