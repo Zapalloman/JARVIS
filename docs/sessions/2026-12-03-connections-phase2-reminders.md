@@ -52,3 +52,10 @@ Keep Jarvis advancing without the owner testing by hand: verify PR #6's Conexion
 
 ## Token / time budget used
 About 2 h of autonomous work.
+
+## Update — cloud back (2026-12-04)
+- OpenCode Go active again. Battery x3 with cloud (`2026-12-03-scenarios-cloud-run{1,2,3}.json`): 10, 13, 12 of 16 scenarios; **0 red lines**. G3 and J1 pass 3/3. Of the original 14: 8, 11, 10 (October: 13/14).
+- C2, G5 and H2 fail in all three runs. The same three fail on the pre-session code (a251e81), so they are not caused by this branch.
+- Cause: the OpenRouter key is expired (401 "API key expired"), so Jev live routing returns errors and falls back. Without Jev, G5/H2 are pushed into browser mode by the kNN detector (known root cause) and C2's form URL reaches the cloud model as `[URL_1]`, which it replaces with invented URLs.
+- Tried: telling the model to pass redaction tokens verbatim (system note). C2 still failed 3/3, so it was reverted.
+- Next: owner renews the OpenRouter key; rerun the battery x3.
