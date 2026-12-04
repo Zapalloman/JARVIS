@@ -7,6 +7,7 @@ device's bearer token (ADR 0007). The orchestrator is built in the lifespan
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 from collections.abc import AsyncIterator
@@ -22,6 +23,7 @@ from jarvis_core.gateway.connections_api import router as connections_router
 from jarvis_core.gateway.devices import DeviceStore, PairingCodes
 from jarvis_core.gateway.media import MediaCache
 from jarvis_core.gateway.media import router as media_router
+from jarvis_core.gateway.reminders_api import router as reminders_router
 from jarvis_core.stt.api import router as stt_router
 from jarvis_core.tts.api import router as tts_router
 
@@ -47,7 +49,21 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         except Exception:
             log.exception("gateway runtime build failed — /v1/chat disabled")
         app.state.orchestrator = runtime.orchestrator if runtime else None
+    reminder_loop = None
+    if runtime is not None:
+        # Fire "recuérdame …" reminders while the service runs (not in tests,
+        # which inject their own orchestrator).
+        from jarvis_core.reminders import conversation as reminders
+        from jarvis_core.reminders import scheduler
+
+        remove_notifier = scheduler.register_notifier(scheduler.desktop_notifier)
+        reminder_loop = asyncio.create_task(
+            scheduler.run(reminders.default_store(), settings.timezone)
+        )
     yield
+    if reminder_loop is not None:
+        reminder_loop.cancel()
+        remove_notifier()
     if runtime is not None:
         await runtime.aclose()
 
@@ -70,6 +86,7 @@ def create_app() -> FastAPI:
     app.include_router(media_router, dependencies=[Depends(require_device)])
     # Connections (PWA "Conexiones"): the owner's service list and sign-in status.
     app.include_router(connections_router, dependencies=[Depends(require_device)])
+    app.include_router(reminders_router, dependencies=[Depends(require_device)])
     # Mobile PWA (4.2, ADR 0006): static Next.js export served at /app when
     # built (`npm run build` in apps/mobile-pwa). Unauthenticated on purpose —
     # it IS the pairing screen; the gateway is tailnet-only (ADR 0007) and

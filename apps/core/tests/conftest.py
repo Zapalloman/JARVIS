@@ -14,12 +14,16 @@ from jarvis_core.config import get_settings
 
 @pytest.fixture(autouse=True)
 def _isolated_connections(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Browser tasks and chat commands never touch the real connections list."""
+    """Browser tasks and chat commands never touch the real connections or reminders."""
     from jarvis_core.connections import service
     from jarvis_core.connections.store import ConnectionStore
+    from jarvis_core.reminders import conversation as reminders
+    from jarvis_core.reminders.store import ReminderStore
 
     store = ConnectionStore(tmp_path / "connections-isolated.json")
     monkeypatch.setattr(service, "default_store", lambda: store)
+    reminder_store = ReminderStore(tmp_path / "reminders-isolated.json")
+    monkeypatch.setattr(reminders, "default_store", lambda: reminder_store)
 
 
 @pytest.fixture

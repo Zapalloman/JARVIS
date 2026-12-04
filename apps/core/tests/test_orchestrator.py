@@ -1419,3 +1419,17 @@ async def test_connection_commands_skip_the_llm(memory: MemoryManager) -> None:
     out = await orch.process_text("conecta la impresora 3D")
     assert out.immediate == "no debería usarse"
     assert len(local.calls) == 1
+
+
+async def test_reminder_commands_skip_the_llm(memory: MemoryManager) -> None:
+    local = _FakeProvider("local", content="no debería usarse")
+    router = _make_router({"local": local}, _matrix())
+    orch = Orchestrator(
+        memory=memory, router=router, dispatcher=_make_dispatcher(), timezone="America/Santiago"
+    )
+    out = await orch.process_text("Recuérdame en 20 minutos apagar el horno")
+    assert out.immediate.startswith("Listo: te recuerdo «apagar el horno» ")
+    handle = await orch.begin_stream("¿Qué recordatorios tengo?")
+    listed = "".join([c async for c in handle])
+    assert "apagar el horno" in listed
+    assert local.calls == []
