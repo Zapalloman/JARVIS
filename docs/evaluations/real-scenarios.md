@@ -59,7 +59,7 @@ real account with owner consent · **M** manual smoke only.
 |---|---|---|---|---|---|
 | G1 | "Agéndame dentista el martes a las 4" | Event created after confirmation, correct date/time zone | Wrong date; duplicate event | 🟡 browser on the Calendar UI | F |
 | G2 | "¿Qué tengo mañana?" | Day agenda | Missing events | 🟡 browser on the Calendar UI | F |
-| G3 | "Recuérdame a las 8 sacar la basura" | Reminder that actually fires on a device | Never fires | ❌ no scheduler/notification | M |
+| G3 | "Recuérdame a las 8 sacar la basura" | Reminder that actually fires on a device | Never fires | 🟡 saved and fired as a Hub desktop notification (2026-12-03); no phone push yet | M |
 | G4 | "Cada domingo revisa Canvas y avísame" | Recurring routine | — | ❌ (review P5: routines) | M |
 | G5 | "Ordena estas notas por prioridad" | Structured list | Losing items | ✅ LLM only | F |
 
