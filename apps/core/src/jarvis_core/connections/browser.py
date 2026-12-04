@@ -57,13 +57,28 @@ async def _close_tab(page: int) -> None:
         pass
 
 
-async def _observe(page: int) -> tuple[str, str]:
+async def _observe(page: int, *, with_text: bool = False) -> tuple[str, str]:
+    """URL and accessibility snapshot of a tab, plus its visible text when asked.
+
+    The snapshot lists headings and controls but not paragraph text, so a
+    sign-in screen recognised by its wording (WhatsApp's "Escanea el código")
+    also needs the page's text.
+    """
     url = dict(await session._list_pages_pairs()).get(page, "")
     try:
         text = await session.snapshot_page(page)
     except Exception:
         text = ""
+    if with_text and url:
+        try:
+            text += "\n" + await session.read_page(page)
+        except Exception:
+            pass
     return url, text
+
+
+def _reads_text(connection: Connection) -> bool:
+    return bool(get_template(connection.service).signed_out_text)
 
 
 def classify(connection: Connection, url: str, text: str) -> Status:
@@ -87,7 +102,7 @@ async def check(connection: Connection) -> Status:
         status: Status = "unknown"
         for _ in range(2):
             await asyncio.sleep(SETTLE_SECONDS)
-            url, text = await _observe(page)
+            url, text = await _observe(page, with_text=_reads_text(connection))
             status = classify(connection, url, text)
             if status != "unknown":
                 break
@@ -109,7 +124,7 @@ async def guide_sign_in(
     try:
         while time.monotonic() < deadline:
             await asyncio.sleep(POLL_SECONDS)
-            url, text = await _observe(page)
+            url, text = await _observe(page, with_text=_reads_text(connection))
             if not url:
                 return "unknown"  # the owner closed the tab
             status = classify(connection, url, text)

@@ -175,3 +175,32 @@ async def test_guided_sign_in_gives_up_after_the_wait(fake: _FakeBrowser) -> Non
         Connection("instagram", "instagram", "Instagram"), wait_seconds=0.01
     )
     assert status == "signed_out"
+
+
+async def test_text_detected_services_also_read_the_page_text(
+    fake: _FakeBrowser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The accessibility snapshot omits paragraph text, so WhatsApp's QR wording
+    # is only visible through the page text (found by scripts/e2e_connections.py).
+    from jarvis_core.tools.builtins.browser import session
+
+    reads: list[int] = []
+
+    async def snapshot(page: int) -> str:
+        return '- heading "WhatsApp Web"\n- paragraph\n' + "- paragraph\n" * 40
+
+    async def read_page(page: int, selector: str | None = None) -> str:
+        reads.append(page)
+        return "Steps to log in\n1. Open WhatsApp on your phone"
+
+    monkeypatch.setattr(session, "snapshot_page", snapshot)
+    monkeypatch.setattr(session, "read_page", read_page)
+    fake.urls = ["https://web.whatsapp.com/"]
+    assert await conn_browser.check(Connection("w", "whatsapp", "WhatsApp Web")) == "signed_out"
+    assert reads
+
+    reads.clear()
+    fake.polls = 0
+    fake.urls = ["https://mail.google.com/mail/u/0/#inbox"]
+    assert await conn_browser.check(Connection("gmail", "gmail", "Gmail")) == "signed_in"
+    assert reads == []  # URL-detected services need no page text
