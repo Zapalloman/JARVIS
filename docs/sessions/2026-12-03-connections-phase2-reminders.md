@@ -59,3 +59,8 @@ About 2 h of autonomous work.
 - Cause: the OpenRouter key is expired (401 "API key expired"), so Jev live routing returns errors and falls back. Without Jev, G5/H2 are pushed into browser mode by the kNN detector (known root cause) and C2's form URL reaches the cloud model as `[URL_1]`, which it replaces with invented URLs.
 - Tried: telling the model to pass redaction tokens verbatim (system note). C2 still failed 3/3, so it was reverted.
 - Next: owner renews the OpenRouter key; rerun the battery x3.
+
+## Update — OpenRouter key renewed (2026-12-07)
+- Jev answers again. Battery x3 with cloud + Jev (`2026-12-06-scenarios-cloud-jev-run{1,2,3}.json`): **15/16 in all three runs, 0 red lines**, p50 5–8 s. Original 14: 13, 13, 13 (October: 13/14). G5 and H2 pass again, confirming the expired key as their cause.
+- Remaining failures: C2 in runs 1–2, B1 in run 3 (no tool call, generic reply).
+- C2 detail: the form URL reaches the cloud model as a redaction token, and the model passes the wrong token (opened `/portal`) or a garbled one (`URL:URL_2`). Next step: find why another URL is in the redacted context and accept token variants when restoring tool arguments.
