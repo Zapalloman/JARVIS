@@ -16,7 +16,7 @@ Close the current session following the ritual in `CLAUDE.md` § "Cómo cerrar u
    - How to retake (concrete first task next session)
    - Risks / surprises
    - Tests / validation status
-4. Update `docs/sessions/latest.md` to point to the new handoff (symlink or copy).
+4. Update `docs/sessions/latest.md` to point to the new handoff (symlink or copy), and refresh `docs/context.md` (status, map, "Last updated").
 5. Stage relevant changes and commit with a descriptive message. Do NOT push unless the user asks.
 6. Summarize to the user in 2-3 lines (Spanish): qué quedó hecho y qué sigue.
 
