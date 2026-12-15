@@ -1,10 +1,9 @@
-"""Tests for MCP config loading and the read-only stdio client."""
+"""Tests for the read-only stdio client against a real fake server."""
 
 from __future__ import annotations
 
 import asyncio
-import json
-import logging
+import dataclasses
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -16,7 +15,6 @@ from jarvis_core.mcp_client import (
     McpCallError,
     McpServerConfig,
     call_read_only,
-    load_mcp_servers,
 )
 
 pytest.importorskip("mcp", reason="needs the mcp extra")
@@ -35,127 +33,6 @@ def _server(
         command=command or (sys.executable, str(FAKE_SERVER)),
         timeout_seconds=timeout_seconds,
     )
-
-
-# ── config.py ───────────────────────────────────────────────────────────
-
-
-def test_load_missing_file_returns_empty(tmp_path: Path) -> None:
-    assert load_mcp_servers(tmp_path / "missing.json") == {}
-
-
-def test_load_valid_config_expands_home_and_defaults(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    home = tmp_path / "home"
-    home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
-    config_path = tmp_path / "mcp.json"
-    config_path.write_text(
-        json.dumps(
-            {
-                "servers": {
-                    "canvas": {
-                        "command": ["~/bin/canvas-server", "--stdio"],
-                        "cwd": "~/work",
-                        "timeout_seconds": 12,
-                    },
-                    "defaults": {"command": ["/abs/server"]},
-                }
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    servers = load_mcp_servers(config_path)
-
-    assert set(servers) == {"canvas", "defaults"}
-    canvas = servers["canvas"]
-    assert canvas.name == "canvas"
-    assert canvas.command == (str(home / "bin" / "canvas-server"), "--stdio")
-    assert canvas.cwd == home / "work"
-    assert canvas.timeout_seconds == 12.0
-    defaults = servers["defaults"]
-    assert defaults.command == ("/abs/server",)
-    assert defaults.cwd is None
-    assert defaults.timeout_seconds == 30.0
-
-
-def test_load_invalid_json_returns_empty_without_logging_content(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    secret = "SECRET_FILE_CONTENT"
-    config_path = tmp_path / "mcp.json"
-    config_path.write_text("not json " + secret, encoding="utf-8")
-
-    with caplog.at_level(logging.WARNING):
-        assert load_mcp_servers(config_path) == {}
-
-    assert secret not in caplog.text
-    assert caplog.records
-
-
-def test_load_skips_invalid_entries_and_logs_names_only(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    config_path = tmp_path / "mcp.json"
-    config_path.write_text(
-        json.dumps(
-            {
-                "servers": {
-                    "good": {"command": ["/bin/true"]},
-                    "empty": {"command": []},
-                    "not_list": {"command": "/bin/true"},
-                    "bad_element": {"command": ["/bin/true", 3]},
-                    "empty_element": {"command": ["/bin/true", ""]},
-                    "zero_timeout": {"command": ["/bin/true"], "timeout_seconds": 0},
-                    "negative_timeout": {"command": ["/bin/true"], "timeout_seconds": -1},
-                    "bool_timeout": {"command": ["/bin/true"], "timeout_seconds": True},
-                    "string_timeout": {"command": ["/bin/true"], "timeout_seconds": "30"},
-                    "bad_cwd": {"command": ["/bin/true"], "cwd": 5},
-                    "with_env": {
-                        "command": ["/bin/true"],
-                        "env": {"SECRET_TOKEN": "leak-me"},
-                    },
-                    "not_object": ["/bin/true"],
-                }
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    with caplog.at_level(logging.WARNING):
-        servers = load_mcp_servers(config_path)
-
-    assert set(servers) == {"good"}
-    for name in (
-        "empty",
-        "not_list",
-        "bad_element",
-        "empty_element",
-        "zero_timeout",
-        "negative_timeout",
-        "bool_timeout",
-        "string_timeout",
-        "bad_cwd",
-        "with_env",
-        "not_object",
-    ):
-        assert name in caplog.text
-    assert "leak-me" not in caplog.text
-    assert "SECRET_TOKEN" not in caplog.text
-    assert "/bin/true" not in caplog.text
-
-
-def test_load_invalid_top_level_returns_empty(tmp_path: Path) -> None:
-    config_path = tmp_path / "mcp.json"
-    config_path.write_text(json.dumps({"servers": []}), encoding="utf-8")
-    assert load_mcp_servers(config_path) == {}
-    config_path.write_text(json.dumps([]), encoding="utf-8")
-    assert load_mcp_servers(config_path) == {}
-
-
-# ── client.py (real stdio calls) ────────────────────────────────────────
 
 
 async def test_read_only_call_returns_text() -> None:
@@ -300,6 +177,13 @@ async def test_cancellation_propagates() -> None:
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
+
+
+async def test_only_configured_variables_are_added() -> None:
+    server = dataclasses.replace(_server(), env={"CANVAS_API_TOKEN": "synthetic-token"})
+    names = await call_read_only(server, "env_names", {}, allowed=frozenset({"env_names"}))
+    assert {"CANVAS_API_TOKEN", "PYTHON_DOTENV_DISABLED"} <= set(names.split())
+    assert "synthetic-token" not in repr(server)
 
 
 async def test_environment_secrets_not_inherited(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -227,6 +227,21 @@ class Settings(BaseSettings):
         description="CPU threads for sherpa-onnx inference (ignored on cuda).",
     )
 
+    # ── Canvas (read-only, off unless token and URL are set) ──────────
+    canvas_api_token: str | None = Field(
+        default=None, validation_alias="CANVAS_API_TOKEN", repr=False
+    )
+    canvas_api_url: str | None = Field(
+        default=None,
+        validation_alias="CANVAS_API_URL",
+        description="For example https://school.instructure.com/api/v1",
+    )
+    canvas_server: Path = Field(
+        default=REPO_ROOT / "integrations/canvas/.venv/bin/canvas-mcp-server",
+        validation_alias="JARVIS_CANVAS_SERVER",
+        description="Canvas MCP server: uv sync --locked --project integrations/canvas",
+    )
+
     # ── OS tools ──────────────────────────────────────────────────
     workspace: Path = Field(
         # Owner data lives outside the code repo (D10). The folder name is

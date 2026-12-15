@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any, ClassVar
 
 from pydantic import BaseModel, Field, field_validator
 
+from jarvis_core.config import Settings
 from jarvis_core.mcp_client import McpCallError, McpServerConfig, call_read_only
 from jarvis_core.tools.base import Tool, ToolContext, ToolError
+
+logger = logging.getLogger(__name__)
 
 MAX_CONTENT_CHARS = 12_000
 
@@ -231,6 +235,23 @@ _TOOL_CLASSES: tuple[type[_CanvasTool], ...] = (
     CanvasAnnouncementsTool,
     CanvasSyllabusTool,
 )
+
+
+def canvas_server(settings: Settings) -> McpServerConfig | None:
+    """The owner's Canvas server, or None when it is not set up in `.env`."""
+    if not settings.canvas_api_token or not settings.canvas_api_url:
+        return None
+    if not settings.canvas_server.exists():
+        logger.warning("Canvas is set up but its server is missing: %s", settings.canvas_server)
+        return None
+    return McpServerConfig(
+        name="canvas",
+        command=(str(settings.canvas_server),),
+        env={
+            "CANVAS_API_TOKEN": settings.canvas_api_token,
+            "CANVAS_API_URL": settings.canvas_api_url,
+        },
+    )
 
 
 def build_canvas_tools(server: McpServerConfig) -> list[Tool[Any, Any]]:

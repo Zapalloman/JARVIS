@@ -44,7 +44,6 @@ from pydantic import BaseModel
 from jarvis_core.config import ENV_FILE, REPO_ROOT, Settings, get_settings
 from jarvis_core.llm.base import LLMProviderError
 from jarvis_core.llm.registry import ProviderRegistry, load_registry
-from jarvis_core.mcp_client import load_mcp_servers
 from jarvis_core.memory.embedder import make_embedder
 from jarvis_core.memory.knowledge import KnowledgeStore
 from jarvis_core.memory.manager import MemoryManager
@@ -77,7 +76,7 @@ from jarvis_core.tools.builtins import (
     WebFetchTool,
     WebSearchTool,
 )
-from jarvis_core.tools.builtins.canvas import build_canvas_tools
+from jarvis_core.tools.builtins.canvas import build_canvas_tools, canvas_server
 from jarvis_core.tools.dispatcher import ToolDispatcher
 from jarvis_core.tools.session_consent import SessionConsentCache
 
@@ -177,8 +176,8 @@ def _build_dispatcher(confirm_provider: ConfirmationProvider | None) -> ToolDisp
     d.register(CodingAgentTool())
     d.register(CodingAgentStatusTool())
     d.register(ListCodingBackendsTool())
-    # Canvas, read-only, only when the owner configured its MCP server.
-    canvas = load_mcp_servers(settings.data_dir / "mcp.json").get("canvas")
+    # Canvas, read-only, only when the owner set its token and URL in .env.
+    canvas = canvas_server(settings)
     if canvas is not None:
         for tool in build_canvas_tools(canvas):
             d.register(tool)

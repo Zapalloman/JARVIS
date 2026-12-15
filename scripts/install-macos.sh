@@ -18,6 +18,11 @@ if [[ ! -f "$REPO_ROOT/.env" ]]; then
   echo "⚠ $REPO_ROOT/.env no existe — Jarvis arrancará sin claves (solo /healthz)." >&2
 fi
 
+# Canvas (solo lectura): su programa va en un entorno aparte, con versiones fijas.
+if grep -q '^CANVAS_API_TOKEN=.' "$REPO_ROOT/.env" 2>/dev/null; then
+  uv sync --quiet --locked --project "$REPO_ROOT/integrations/canvas"
+fi
+
 mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
 
 # Generamos el plist con plistlib (sin errores de escaping XML a mano).

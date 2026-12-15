@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
 import jarvis_core.tools.builtins.canvas as canvas_module
+from jarvis_core.config import Settings
 from jarvis_core.mcp_client import McpCallError, McpServerConfig
 from jarvis_core.tools.base import Tool, ToolContext, ToolError
 from jarvis_core.tools.builtins.canvas import (
     CANVAS_READ_TOOLS,
     build_canvas_tools,
+    canvas_server,
 )
 
 SERVER = McpServerConfig(name="canvas", command=("/bin/true",), timeout_seconds=5.0)
@@ -272,3 +275,26 @@ async def test_mcp_call_error_becomes_tool_error(monkeypatch: pytest.MonkeyPatch
 
     assert str(exc_info.value) == message
     assert not isinstance(exc_info.value, McpCallError)
+
+
+@pytest.mark.parametrize("missing", ["", "canvas_api_token", "canvas_api_url", "server"])
+def test_canvas_is_on_only_when_fully_set_up(tmp_path: Path, missing: str) -> None:
+    program = tmp_path / "canvas-mcp-server"
+    if missing != "server":
+        program.touch()
+    values: dict[str, Any] = {
+        "canvas_api_token": "synthetic-token",
+        "canvas_api_url": "https://canvas.example/api/v1",
+        "canvas_server": program,
+    }
+    if missing in values:
+        values[missing] = None
+    server = canvas_server(Settings().model_copy(update=values))
+    if missing:
+        assert server is None
+    else:
+        assert server is not None
+        assert dict(server.env) == {
+            "CANVAS_API_TOKEN": "synthetic-token",
+            "CANVAS_API_URL": "https://canvas.example/api/v1",
+        }

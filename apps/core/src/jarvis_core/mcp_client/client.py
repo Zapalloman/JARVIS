@@ -2,7 +2,9 @@
 
 Each call starts a short-lived server process, verifies that the requested tool
 is allowed and declares itself read-only, and then invokes it. Server stderr is
-discarded and no Jarvis environment variables are inherited.
+discarded and no Jarvis environment variables are inherited: the server gets only
+the SDK's safe defaults plus `server.env`. python-dotenv is disabled in the child
+because it looks for `.env` in the parent folders, and would find Jarvis' own.
 """
 
 from __future__ import annotations
@@ -70,7 +72,7 @@ async def call_read_only(
             params = StdioServerParameters(
                 command=server.command[0],
                 args=list(server.command[1:]),
-                env=None,
+                env={**server.env, "PYTHON_DOTENV_DISABLED": "1"},
                 cwd=server.cwd,
             )
             with _open_discard() as errlog:
