@@ -34,6 +34,9 @@ if TYPE_CHECKING:
 
 ReverseMap = dict[str, str]
 
+# Shape of the placeholders `redact` emits: `[KIND_N]`.
+_PLACEHOLDER_KEY = re.compile(r"\[([A-Z]+)_(\d+)\]")
+
 
 @dataclass
 class Redactor:
@@ -79,6 +82,39 @@ class Redactor:
             return text
         pattern = re.compile("|".join(re.escape(key) for key in reverse_map))
         return pattern.sub(lambda match: reverse_map[match.group()], text)
+
+    def _reverse_tolerant(self, text: str, reverse_map: ReverseMap) -> str:
+        """Restore placeholders in tool-call arguments, tolerating LLM garbling.
+
+        Besides the exact `[KIND_N]`, accept the forms LLMs write back:
+        `KIND_N` (brackets lost), `KIND:KIND_N` and `[KIND:KIND_N]`. Bare forms
+        need non-word boundaries on both sides, so `URL_12` or `MY_URL_1` never
+        match a map that only holds `[URL_1]`. One regex pass: restored values
+        are never re-scanned.
+        """
+        if not reverse_map:
+            return text
+        # Literal text a match can have → reverse_map key. Insertion order is the
+        # alternation order: bracketed forms first, so a bare token never matches
+        # inside a bracketed one.
+        forms: dict[str, str] = {}
+        for key in reverse_map:
+            forms[key] = key
+            match = _PLACEHOLDER_KEY.fullmatch(key)
+            if match is not None:
+                kind, number = match.groups()
+                token = f"{kind}_{number}"
+                forms[f"[{kind}:{token}]"] = key
+                forms[f"{kind}:{token}"] = key
+                forms[token] = key
+        # Only bare forms need the boundary guard; brackets are self-delimiting.
+        pattern = re.compile(
+            "|".join(
+                re.escape(form) if form.startswith("[") else rf"(?<!\w){re.escape(form)}(?!\w)"
+                for form in forms
+            )
+        )
+        return pattern.sub(lambda match: reverse_map[forms[match.group()]], text)
 
     def redact_messages(
         self,
@@ -143,11 +179,12 @@ class Redactor:
             response,
             content=clean,
             reasoning=self.reverse(response.reasoning, reverse_map) if response.reasoning else None,
+            # Tool arguments get the tolerant restore: LLMs often garble placeholders there.
             tool_calls=[
                 replace(
                     tc,
                     arguments=_map_json(
-                        tc.arguments, lambda value: self.reverse(value, reverse_map)
+                        tc.arguments, lambda value: self._reverse_tolerant(value, reverse_map)
                     ),
                 )
                 for tc in response.tool_calls

@@ -12,6 +12,7 @@ Covers:
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -21,6 +22,7 @@ from jarvis_core.llm.base import (
     ChatResponse,
     LLMProvider,
     ProviderHealth,
+    ToolCallRequest,
     Usage,
 )
 from jarvis_core.redact.detector import detect_regex
@@ -170,6 +172,86 @@ def test_reverse_response_restores_content() -> None:
     # Other fields preserved.
     assert clean.model == "test"
     assert clean.provider == "test"
+
+
+# ── Tolerant restore in tool-call arguments ────────────────────────
+
+
+def _tool_call_response(arguments: str) -> ChatResponse:
+    """A response whose only tool call carries `arguments`."""
+    return ChatResponse(
+        content="",
+        model="test",
+        provider="test",
+        tool_calls=[ToolCallRequest("call-1", "open", arguments)],
+    )
+
+
+@pytest.mark.parametrize("form", ["[URL_2]", "URL_2", "URL:URL_2", "[URL:URL_2]"])
+def test_tool_args_restore_garbled_placeholders(form: str) -> None:
+    r = Redactor()
+    rev = {"[URL_2]": "https://example.com/form"}
+    response = _tool_call_response(json.dumps({"url": f"abre {form}"}))
+    clean = r.reverse_response(response, rev)
+    assert json.loads(clean.tool_calls[0].arguments) == {"url": "abre https://example.com/form"}
+
+
+def test_garbled_placeholders_not_restored_in_content_or_reasoning() -> None:
+    r = Redactor()
+    rev = {"[URL_2]": "https://example.com/form"}
+    response = ChatResponse(
+        content="abre URL_2 y [URL_2]",
+        model="test",
+        provider="test",
+        reasoning="veo URL:URL_2 y [URL:URL_2]",
+        tool_calls=[ToolCallRequest("call-1", "open", json.dumps({"url": "URL:URL_2"}))],
+    )
+    clean = r.reverse_response(response, rev)
+    # Exact matches still restore; garbled ones are left alone.
+    assert clean.content == "abre URL_2 y https://example.com/form"
+    assert clean.reasoning == "veo URL:URL_2 y [URL:URL_2]"
+    assert json.loads(clean.tool_calls[0].arguments) == {"url": "https://example.com/form"}
+    # `reverse()` itself keeps its exact-match behaviour.
+    assert r.reverse("URL:URL_2", rev) == "URL:URL_2"
+
+
+@pytest.mark.parametrize("form", ["URL_9", "URL:URL_9", "[URL:URL_9]"])
+def test_tool_args_ignore_placeholders_not_in_map(form: str) -> None:
+    r = Redactor()
+    response = _tool_call_response(json.dumps({"url": form}))
+    clean = r.reverse_response(response, {"[URL_2]": "https://example.com/form"})
+    assert json.loads(clean.tool_calls[0].arguments) == {"url": form}
+
+
+def test_tool_args_no_partial_matches() -> None:
+    r = Redactor()
+    rev = {"[URL_1]": "https://example.com/one"}
+    response = _tool_call_response(json.dumps({"a": "URL_12", "b": "MY_URL_1"}))
+    clean = r.reverse_response(response, rev)
+    assert json.loads(clean.tool_calls[0].arguments) == {"a": "URL_12", "b": "MY_URL_1"}
+
+
+def test_tool_args_restored_values_are_not_rescanned() -> None:
+    r = Redactor()
+    # The value restored for [URL_2] contains another known token: it must stay intact.
+    rev = {"[URL_1]": "https://example.com/one", "[URL_2]": "https://example.com/URL_1"}
+    response = _tool_call_response(json.dumps({"url": "URL:URL_2"}))
+    clean = r.reverse_response(response, rev)
+    assert json.loads(clean.tool_calls[0].arguments) == {"url": "https://example.com/URL_1"}
+
+
+def test_tool_args_restore_keeps_json_valid() -> None:
+    r = Redactor()
+    original = 'https://example.com/?q="ñ"\\path'  # quotes, backslash and non-ASCII
+    rev = {"[URL_2]": original}
+    response = _tool_call_response(
+        json.dumps({"url": "[URL:URL_2]", "nested": {"items": ["URL_2"]}})
+    )
+    clean = r.reverse_response(response, rev)
+    assert json.loads(clean.tool_calls[0].arguments) == {
+        "url": original,
+        "nested": {"items": [original]},
+    }
 
 
 # ── spaCy NER (optional — skipped if model not installed) ─────────
