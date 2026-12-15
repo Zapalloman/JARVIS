@@ -70,4 +70,9 @@ About 2 h of autonomous work.
 - C2: garbled redaction tokens in tool arguments are restored (13f8559). C2 passed 2 of 3; the rest is the model inventing the form URL.
 - New way of working, asked for by the owner: Claude leads, OpenCode Go models write code. Skill `.claude/skills/opencode-worker`, script `scripts/opencode_worker.py`, model comparison `docs/evaluations/2026-12-15-opencode-models.md`.
 - Surprise: `"enabled": false` for MCP servers in a project `opencode.json` does not turn off the owner's global ones. The first runs could see them (none called them). The script now uses an empty config home, denies tools by default and runs under `sandbox-exec`.
-- Next: build the Canvas read-only MCP client with this workflow.
+
+## Update: Canvas read-only (2026-12-15)
+- First real job of the `opencode-worker` flow: deepseek-v4.1-flash wrote `mcp_client/` and `tools/builtins/canvas.py` (7 min, 0.04 % of the month). Claude wrote the routing (`router/coursework.py`, orchestrator hook) and reviewed.
+- Reading only, in two layers: a fixed list of nine tools, and the server must declare each one `readOnlyHint`. The server process does not inherit Jarvis' keys. Output is wrapped as untrusted.
+- Results: core suite 1279 passed; `scripts/e2e_canvas.py` 12/12 with a prompt-injection announcement ignored; scenarios 15/16, 0 red lines (C2, the known flaky one).
+- Not done: the owner's real Canvas was never contacted. To enable it: `data/mcp.json` = `{"servers": {"canvas": {"command": ["~/uni/canvas-mcp/.venv/bin/canvas-mcp-server"]}}}` (the server reads its own `.env`), then restart `com.jarvis.core`. Both wait for the owner's OK.

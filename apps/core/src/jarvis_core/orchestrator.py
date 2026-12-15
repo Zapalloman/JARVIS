@@ -65,6 +65,7 @@ from jarvis_core.router.browser_intent import (
     make_browser_intent_detector,
 )
 from jarvis_core.router.classifier import Classification
+from jarvis_core.router.coursework import asks_about_coursework
 from jarvis_core.router.jev_advisor import (
     JevDecision,
     JevRouter,
@@ -390,6 +391,14 @@ class Orchestrator:
             session_id=session_id,
         )
 
+    def _coursework_tools(self, text: str, browser_intent: TurnIntent) -> list[Any]:
+        """The read-only Canvas tools when this turn asks about coursework, else none."""
+        if browser_intent.operation != "chat" or not asks_about_coursework(text):
+            return []
+        tools = self._dispatcher.list_tools()
+        canvas = [t for t in tools if t.name.startswith("canvas_")]
+        return [*canvas, *(t for t in tools if t.name == "get_time")] if canvas else []
+
     async def _jev_wants_tools(self, text: str, session_id: str) -> bool:
         """Jev says the turn needs a non-browser tool the classifier may have missed."""
         decision = await self._jev_decision(text, session_id)
@@ -607,14 +616,25 @@ class Orchestrator:
             has_context=browser_actor.page is not None,
             has_target=browser_actor.target is not None,
         )
-        messages.append(ChatMessage("system", BROWSER_GUIDANCE))
+        coursework = self._coursework_tools(override.cleaned_text, browser_intent)
+        if coursework:
+            messages[0] = _system_prompt_for(persona_ctx, coursework)
+        else:
+            messages.append(ChatMessage("system", BROWSER_GUIDANCE))
         if browser_context and browser_intent.browser:
             messages.append(ChatMessage("user", browser_context, sensitivity="personal-sensitive"))
         messages.append(
-            ChatMessage(role="user", content=override.cleaned_text, conversation_id=sid)
+            ChatMessage(
+                role="user",
+                content=override.cleaned_text,
+                conversation_id=sid,
+                sensitivity="personal-sensitive" if coursework else "technical-public",
+            )
         )
 
-        tool_schemas = [tool_to_openai_schema(t) for t in self._dispatcher.list_tools()]
+        tool_schemas = [
+            tool_to_openai_schema(t) for t in coursework or self._dispatcher.list_tools()
+        ]
 
         # Consent/override checks precede persistence, so prompting and retrying
         # cannot duplicate the user's turn. Execution rechecks every tool round.
@@ -646,7 +666,7 @@ class Orchestrator:
             return OrchestratorResponse(notice, sid, initial_decision, response)
 
         modality = None
-        if use_bridge and not browser_intent.browser:
+        if use_bridge and not browser_intent.browser and not coursework:
             if tool_schemas and (
                 # Classify ahead of time to decide if we need the tool bridge.
                 # route_with_bridge also classifies internally — this double call is
@@ -706,9 +726,10 @@ class Orchestrator:
             # Select modality now so browser session can be configured before the
             # tool loop runs. In 3g.1 this was logging-only at the end; moving it
             # earlier enables the supervised-browser actor (Phase 3g.2).
-            modality = await self._select_and_log_modality(
-                override.cleaned_text, decision.classification, sid
-            )
+            if not coursework:
+                modality = await self._select_and_log_modality(
+                    override.cleaned_text, decision.classification, sid
+                )
             if _is_supervised_browser(modality):
                 await self._prepare_supervised_session()
                 # Hide the Google API tools + add the browser directive so the
@@ -723,6 +744,7 @@ class Orchestrator:
             # Realtime turn: delegate to opencode CLI agent for live data.
             if (
                 tool_schemas
+                and not coursework
                 and decision.classification.needs_realtime
                 and not _is_supervised_browser(modality)
                 and not override.has_model
@@ -747,7 +769,8 @@ class Orchestrator:
                     temperature=temperature,
                 )
             elif tool_schemas and (
-                decision.classification.needs_action_tool
+                coursework
+                or decision.classification.needs_action_tool
                 or decision.classification.needs_realtime
                 or _is_supervised_browser(modality)
                 or await self._jev_wants_tools(override.cleaned_text, sid)
@@ -927,11 +950,20 @@ class Orchestrator:
             has_context=browser_actor.page is not None,
             has_target=browser_actor.target is not None,
         )
-        messages.append(ChatMessage("system", BROWSER_GUIDANCE))
+        coursework = self._coursework_tools(override.cleaned_text, browser_intent)
+        if coursework:
+            messages[0] = _system_prompt_for(persona_ctx, coursework)
+        else:
+            messages.append(ChatMessage("system", BROWSER_GUIDANCE))
         if browser_context and browser_intent.browser:
             messages.append(ChatMessage("user", browser_context, sensitivity="personal-sensitive"))
         messages.append(
-            ChatMessage(role="user", content=override.cleaned_text, conversation_id=sid)
+            ChatMessage(
+                role="user",
+                content=override.cleaned_text,
+                conversation_id=sid,
+                sensitivity="personal-sensitive" if coursework else "technical-public",
+            )
         )
 
         # Routing (and its consent gate) runs before persisting the user turn:
@@ -996,18 +1028,22 @@ class Orchestrator:
                 )
 
         usage_sink: list[Usage] = []
-        tool_schemas = [tool_to_openai_schema(t) for t in tool_list]
+        tool_schemas = [tool_to_openai_schema(t) for t in coursework or tool_list]
 
-        needs_rt = decision.classification.needs_realtime
-        needs_action = decision.classification.needs_action_tool or await self._jev_wants_tools(
-            override.cleaned_text, sid
+        needs_rt = decision.classification.needs_realtime and not coursework
+        needs_action = (
+            bool(coursework)
+            or decision.classification.needs_action_tool
+            or await self._jev_wants_tools(override.cleaned_text, sid)
         )
 
         # Select modality before the tool loop so supervised browser is configured
         # before get_session() is called inside the async generator.
-        modality = await self._select_and_log_modality(
-            override.cleaned_text, decision.classification, sid
-        )
+        modality = None
+        if not coursework:
+            modality = await self._select_and_log_modality(
+                override.cleaned_text, decision.classification, sid
+            )
         if _is_supervised_browser(modality):
             await self._prepare_supervised_session()
             # Hide the Google API tools + add the browser directive so the model
@@ -1991,6 +2027,14 @@ def _inject_realtime_data(
 # Google API tools hidden in supervised-browser turns so the model operates the
 # browser instead of silently falling back to the API (KI-26).
 _SUPERVISED_BROWSER_HIDDEN_PREFIXES = ("gmail_", "calendar_", "drive_")
+
+
+def _system_prompt_for(persona_ctx: PersonaContext, tools: list[Any]) -> ChatMessage:
+    """The system prompt advertising only `tools`."""
+    return ChatMessage(
+        role="system",
+        content=assemble_system_prompt(dataclasses.replace(persona_ctx, tools=tools)),
+    )
 
 
 def _is_supervised_browser(modality: ModalityDecision | None) -> bool:

@@ -270,7 +270,12 @@ class ScenarioDispatcher(ToolDispatcher):
 
         real = _build_dispatcher(confirm)
         super().__init__(confirmation_provider=confirm)
-        self._tools = real._tools
+        # Never the owner's Canvas: this battery only uses synthetic pages.
+        self._tools = {
+            name: tool
+            for name, tool in real._tools.items()
+            if not name.startswith("canvas_")
+        }
         self.base = base
         self.trace: list[dict[str, Any]] = []
 

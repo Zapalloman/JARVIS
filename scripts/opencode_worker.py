@@ -8,6 +8,7 @@ pays for the worker's exploration.
     opencode_worker.py run   NAME --brief brief.md --allow 'apps/core/**' --check 'uv run pytest -q'
     opencode_worker.py fix   NAME --brief review.md     # same session and copy
     opencode_worker.py apply NAME                       # patch -> working tree, after review
+    opencode_worker.py watch [NAME]                     # live view of every worker, Ctrl+C to leave
     opencode_worker.py usage                            # Go allowance left (shared with Jarvis)
     opencode_worker.py clean NAME
 
@@ -161,7 +162,7 @@ def make_copy(work: Path, base: str) -> None:
         ["-c", "user.name=w", "-c", "user.email=w@localhost", "commit", "-qm", "base"],
     ):
         sh(["git", *args], work, check=True)
-    sh(["uv", "sync", "-q", "--extra", "dev"], work / "apps/core", check=True)
+    sh(["uv", "sync", "-q", "--extra", "dev", "--extra", "mcp"], work / "apps/core", check=True)
 
 
 def parse_events(path: Path, model: str) -> dict[str, Any]:
@@ -263,6 +264,71 @@ def launch(args: argparse.Namespace, job: Path, state: dict[str, Any]) -> int:
     return 0 if ready and all(v == "ok" for v in checks.values()) else 1
 
 
+def describe(event: dict[str, Any], job: Path) -> str:
+    """One line for a worker event, or "" when it is not worth showing."""
+    part = event.get("part") or {}
+    text = ""
+    if event.get("type") == "text":
+        text = "💬 " + part.get("text", "")
+    elif event.get("type") == "retry":
+        text = "⏳ proveedor saturado, reintentando"
+    elif event.get("type") == "tool_use":
+        state = part.get("state", {})
+        given = state.get("input") or {}
+        detail = given.get("command") or given.get("path") or given.get("filePath")
+        detail = str(detail or given.get("pattern") or "").replace(f"{job / 'repo'}/", "")
+        icon = {"read": "📖", "edit": "✏️ ", "write": "📝", "shell": "▶️ "}.get(part["tool"], "🔧")
+        failed = "  ✗" if state.get("status") == "error" else ""
+        text = f"{icon} {detail}{failed}"
+    # Model output must not be able to send control sequences to the terminal.
+    return "".join(c for c in " ".join(text.split()) if c.isprintable())[:160]
+
+
+def watch(name: str | None) -> None:
+    """Follow the workers' logs until Ctrl+C. Reads only."""
+    seen: dict[Path, int] = {}
+    last, waiting = time.monotonic(), False
+    print("Siguiendo a los modelos (Ctrl+C para salir, no los detiene)")
+    while True:
+        news = []
+        for log in sorted(ROOT.glob(f"{name or '*'}/round*.jsonl")):
+            job, number = log.parent, log.stem.removeprefix("round")
+            done = job / f"summary{number}.json"
+            if log not in seen:
+                seen[log] = 0
+                model = json.loads(done.read_text())["model"] if done.exists() else "en curso"
+                news.append(f"── {job.name} · ronda {number} · {model}")
+            finished = done.exists()
+            with log.open() as lines:
+                lines.seek(seen[log])
+                while (line := lines.readline()).endswith("\n"):
+                    seen[log] = lines.tell()
+                    try:
+                        event = json.loads(line)
+                    except ValueError:
+                        continue
+                    if shown := describe(event, job):
+                        at = time.strftime("%H:%M:%S", time.localtime(event["timestamp"] / 1000))
+                        news.append(f"{at} {job.name}  {shown}")
+            if finished and done not in seen:
+                seen[done] = 1
+                result = json.loads(done.read_text())
+                passed = sum(v == "ok" for v in result["checks"].values())
+                news.append(
+                    f"✅ {job.name}: terminó en {result['seconds']} s, "
+                    f"{passed}/{len(result['checks'])} verificaciones, "
+                    f"{result['month_percent_estimate']} % del mes"
+                )
+        if news:
+            print(("\r\033[K" if waiting else "") + "\n".join(news), flush=True)
+            last, waiting = time.monotonic(), False
+        elif time.monotonic() - last > 3:
+            idle = int(time.monotonic() - last)
+            print(f"\r\033[K… sin novedades hace {idle} s", end="", flush=True)
+            waiting = True
+        time.sleep(1)
+
+
 def usage() -> dict[str, Any]:
     key = os.environ.get("OPENCODE_API_KEY", "")
     env_file = REPO / ".env"
@@ -292,7 +358,14 @@ def main() -> int:
             p.add_argument("--check", action="append", default=[], help="run from apps/core")
             p.add_argument("--base", default="HEAD")
     sub.add_parser("usage")
+    sub.add_parser("watch").add_argument("name", nargs="?")
     args = parser.parse_args()
+    if args.command == "watch":
+        try:
+            watch(args.name)
+        except KeyboardInterrupt:
+            print()
+        return 0
     if args.command == "usage":
         print(json.dumps(usage(), indent=2))
         return 0

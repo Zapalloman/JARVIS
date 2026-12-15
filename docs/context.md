@@ -13,16 +13,17 @@ A personal assistant that runs 24/7 on the owner's Mac (the "Hub"). It has a Pyt
 - `main` has everything through Conexiones phase 2 and reminders (merged 2026-12-14).
 - Live service: launchd `com.jarvis.core`, port 8765, PWA at `http://127.0.0.1:8765/app/`. Code under `~/JARVIS`.
 - Quality bar:
-  - Core suite: 1203 passed.
+  - Core suite: 1279 passed.
   - Scenario battery with cloud and Jev: 15/16, three runs in a row, 0 red lines (2026-12-06).
   - Conexiones E2E: 16/16.
+  - Canvas E2E (synthetic server, real models): 12/12 (2026-12-15). Not enabled on the Hub yet: needs `data/mcp.json` and a restart.
 - Open items:
   - C2 (form fill) is flaky (2 of 3): garbled redaction tokens are now restored, but the model sometimes invents the form URL.
   - B1 sometimes answers without opening the page.
   - Reminders reach only the Hub (desktop notification). Reaching the iPhone needs Web Push and HTTPS for the PWA, which is the owner's decision.
   - Nothing has been tested with real accounts yet. The owner tests later; verify with automation meanwhile.
 - Next candidates:
-  - A generic MCP client, starting with Canvas read-only (`~/uni/canvas-mcp`) and the Klipper 3D printer.
+  - More MCP servers on top of `mcp_client/` (Klipper 3D printer).
   - Spotify, Outlook, messaging.
   - Ollama's `think` parameter.
 - Latest handoff: `docs/sessions/latest.md`.
@@ -36,6 +37,7 @@ A personal assistant that runs 24/7 on the owner's Mac (the "Hub"). It has a Pyt
 | Redaction | `redact/` | PII to `[KIND_n]` placeholders for cloud, restored in tool arguments. |
 | Browser | `tools/builtins/browser/` | `session.py` (BrowserOS MCP, two dialects), `actor.py` (task contract, evidence, sign-in walls). |
 | Connections | `connections/` | catalog, store (`data/connections.json`), browser checks, guided sign-in, `detect.py` (sign-in walls), chat commands. |
+| Canvas (read-only) | `mcp_client/`, `tools/builtins/canvas.py`, `router/coursework.py` | One MCP stdio process per call, nine allowlisted tools that must also declare `readOnlyHint`. On only when `data/mcp.json` defines `canvas`. Coursework questions get these tools instead of the browser. |
 | Reminders | `reminders/` | parse ("recuérdame…"), store (`data/reminders.json`), scheduler loop and desktop notifier. |
 | Memory | `memory/` | encrypted SQLite and LanceDB, preferences, episodic history, knowledge. |
 | Gateway / API | `gateway/`, `app.py` | device pairing auth; `/v1/chat`, `/v1/connections`, `/v1/reminders`, media. |
@@ -51,6 +53,7 @@ Other apps:
 ```bash
 cd apps/core && uv run pytest -q
 uv run --project apps/core python scripts/e2e_connections.py --json /tmp/e2e.json
+uv run --project apps/core python scripts/e2e_canvas.py --runs 3   # synthetic Canvas, real models
 uv run --project apps/core python scripts/evaluate_scenarios.py --allow-cloud --report docs/evaluations/<date>-<slug>-runN.json   # run 3x
 cd apps/mobile-pwa && npx tsc --noEmit && npm run build
 ```

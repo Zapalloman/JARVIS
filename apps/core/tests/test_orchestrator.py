@@ -1433,3 +1433,49 @@ async def test_reminder_commands_skip_the_llm(memory: MemoryManager) -> None:
     listed = "".join([c async for c in handle])
     assert "apagar el horno" in listed
     assert local.calls == []
+
+
+# ── Coursework turns (Canvas, read-only) ──────────────────────────────
+
+
+class _SchemaRecorder(_FakeProviderWithToolCall):
+    """Also records which tools were offered and the sensitivity of the owner's turn."""
+
+    offered: set[str]
+    owner_sensitivity: str
+
+    async def chat(
+        self, messages: list[ChatMessage], *, tools: Any = None, **kwargs: Any
+    ) -> ChatResponse:
+        if tools:
+            self.offered = {t["function"]["name"] for t in tools}
+            self.owner_sensitivity = messages[-1].sensitivity
+        return await super().chat(messages, tools=tools, **kwargs)
+
+
+@pytest.mark.parametrize("stream", [True, False])
+@pytest.mark.parametrize("configured", [True, False])
+async def test_coursework_turn_uses_only_canvas_tools(
+    memory: MemoryManager, stream: bool, configured: bool
+) -> None:
+    fake = _SchemaRecorder(tool_name="canvas_todo", tool_result_reply="Nada pendiente")
+    router = _make_router({"local": fake}, _matrix_supervised())
+    dispatcher = _make_dispatcher()
+    dispatcher.register(_NamedTool("browser_open"))
+    if configured:
+        dispatcher.register(_NamedTool("canvas_todo"))
+    orch = Orchestrator(memory=memory, router=router, dispatcher=dispatcher)
+
+    if stream:
+        async for _ in await orch.begin_stream("¿qué tengo pendiente en Canvas?"):
+            pass
+    else:
+        reply = await orch.process_text("¿qué tengo pendiente en Canvas?", use_bridge=False)
+        assert not configured or reply.immediate == "Nada pendiente"
+
+    if configured:
+        assert fake.offered == {"canvas_todo", "get_time"}
+        assert fake.owner_sensitivity == "personal-sensitive"
+        assert any(m.role == "tool" for m in fake.calls[-1])
+    else:
+        assert "canvas_todo" not in getattr(fake, "offered", set())

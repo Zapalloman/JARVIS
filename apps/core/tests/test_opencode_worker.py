@@ -47,3 +47,11 @@ def test_cost_counts_cache_and_the_model_limit(worker: ModuleType, tmp_path: Pat
     summary = worker.parse_events(log, "glm-5.4")
     assert summary["usd_estimate"] == 6.06
     assert summary["month_percent_estimate"] == 40.4
+
+
+def test_watch_line_cannot_control_the_terminal(worker: ModuleType, tmp_path: Path) -> None:
+    event = {"type": "text", "part": {"text": "hola\x1b[2J\x07\nmundo"}}
+    assert worker.describe(event, tmp_path) == "💬 hola[2J mundo"
+    path = f"{tmp_path}/repo/apps/core/x.py"
+    read = {"type": "tool_use", "part": {"tool": "read", "state": {"input": {"path": path}}}}
+    assert worker.describe(read, tmp_path) == "📖 apps/core/x.py"

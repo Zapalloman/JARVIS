@@ -21,6 +21,7 @@ Claude decides and reviews; an OpenCode Go model explores, writes and runs tests
      --allow 'apps/core/src/jarvis_core/x/*' --allow 'apps/core/tests/x/*' \
      --check 'uv run pytest -q tests/x' --check 'uv run ruff check src/jarvis_core/x tests/x' --check 'uv run mypy src/jarvis_core/x'
    ```
+   `watch` shows every worker live; the owner can run it too. More than ~3 minutes without news: look there, it is usually a missing package or a stalled provider.
    It prints only a summary: checks, changed files, estimated cost, patch path. Don't read the worker's log unless it failed for no visible reason.
 5. Review `patch.diff` against the brief's rules. Passing checks are not proof: the worker wrote those tests. Try one or two edge cases of your own.
 6. Problems: `fix NAME --brief review.md` (same session). After 2 failed fixes, do it yourself.
