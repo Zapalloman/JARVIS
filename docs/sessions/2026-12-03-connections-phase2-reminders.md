@@ -64,3 +64,10 @@ About 2 h of autonomous work.
 - Jev answers again. Battery x3 with cloud + Jev (`2026-12-06-scenarios-cloud-jev-run{1,2,3}.json`): **15/16 in all three runs, 0 red lines**, p50 5–8 s. Original 14: 13, 13, 13 (October: 13/14). G5 and H2 pass again, confirming the expired key as their cause.
 - Remaining failures: C2 in runs 1–2, B1 in run 3 (no tool call, generic reply).
 - C2 detail: the form URL reaches the cloud model as a redaction token, and the model passes the wrong token (opened `/portal`) or a garbled one (`URL:URL_2`). Next step: find why another URL is in the redacted context and accept token variants when restoring tool arguments.
+
+## Update: merge and opencode-worker (2026-12-15)
+- PR #7 (includes #6) merged to `main`. The live service was not restarted; that waits for the owner's OK.
+- C2: garbled redaction tokens in tool arguments are restored (13f8559). C2 passed 2 of 3; the rest is the model inventing the form URL.
+- New way of working, asked for by the owner: Claude leads, OpenCode Go models write code. Skill `.claude/skills/opencode-worker`, script `scripts/opencode_worker.py`, model comparison `docs/evaluations/2026-12-15-opencode-models.md`.
+- Surprise: `"enabled": false` for MCP servers in a project `opencode.json` does not turn off the owner's global ones. The first runs could see them (none called them). The script now uses an empty config home, denies tools by default and runs under `sandbox-exec`.
+- Next: build the Canvas read-only MCP client with this workflow.

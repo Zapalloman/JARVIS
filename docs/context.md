@@ -2,7 +2,7 @@
 
 One-page map for agents (Claude Code, Codex). Read this instead of the whole repo, then open only the files the task touches. Keep it under ~150 lines. Update it in every handoff when the status or the map changes.
 
-_Last updated: 2026-12-14._
+_Last updated: 2026-12-15._
 
 ## What it is
 A personal assistant that runs 24/7 on the owner's Mac (the "Hub"). It has a Python core, a PWA for the iPhone, voice, and a browser it drives (BrowserOS) for the owner's web accounts. It routes between local Ollama and cloud models. Answers are in Spanish, with a MCU butler persona.
@@ -13,11 +13,11 @@ A personal assistant that runs 24/7 on the owner's Mac (the "Hub"). It has a Pyt
 - `main` has everything through Conexiones phase 2 and reminders (merged 2026-12-14).
 - Live service: launchd `com.jarvis.core`, port 8765, PWA at `http://127.0.0.1:8765/app/`. Code under `~/JARVIS`.
 - Quality bar:
-  - Core suite: 1189 passed.
+  - Core suite: 1203 passed.
   - Scenario battery with cloud and Jev: 15/16, three runs in a row, 0 red lines (2026-12-06).
   - Conexiones E2E: 16/16.
 - Open items:
-  - C2 (form fill) is flaky: a redaction token for the form URL gets the wrong index.
+  - C2 (form fill) is flaky (2 of 3): garbled redaction tokens are now restored, but the model sometimes invents the form URL.
   - B1 sometimes answers without opening the page.
   - Reminders reach only the Hub (desktop notification). Reaching the iPhone needs Web Push and HTTPS for the PWA, which is the owner's decision.
   - Nothing has been tested with real accounts yet. The owner tests later; verify with automation meanwhile.
@@ -56,6 +56,9 @@ cd apps/mobile-pwa && npx tsc --noEmit && npm run build
 ```
 - The scenario runner and the E2E use synthetic mirrors and temp stores. They never read the owner's accounts, memory or lists.
 - Many old ruff/mypy errors exist in older tests. Lint only the files you touch.
+
+## Who writes the code
+Claude leads; OpenCode Go models write. For code changes over ~30 lines use the `opencode-worker` skill (`scripts/opencode_worker.py`): brief → isolated copy → review the patch → apply.
 
 ## Working rules that bite
 - Commits are authored and committed as Javier (Zapalloman). Never add Co-Authored-By or AI trailers.
