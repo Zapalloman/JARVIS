@@ -38,6 +38,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Final
 
+from jarvis_core.connections.conversation import (
+    connection_request,
+    handle_connection_request,
+)
 from jarvis_core.llm.base import (
     ChatMessage,
     ChatResponse,
@@ -54,6 +58,7 @@ from jarvis_core.memory.conversation import (
 from jarvis_core.memory.episodic import HISTORY_GUIDANCE
 from jarvis_core.memory.manager import MemoryManager
 from jarvis_core.persona import PersonaContext, assemble_system_prompt
+from jarvis_core.reminders.conversation import handle_reminder_text
 from jarvis_core.router.bridge import BridgeHandle
 from jarvis_core.router.browser_intent import (
     BrowserIntentDetector,
@@ -228,6 +233,17 @@ class Orchestrator:
             return session_id
         s = await self._memory.start_session(source="cli")
         return s.id
+
+    def _now(self) -> datetime:
+        """Now in the owner's time zone (local time when none is configured)."""
+        if self._timezone:
+            from zoneinfo import ZoneInfo
+
+            try:
+                return datetime.now(ZoneInfo(self._timezone))
+            except (KeyError, ValueError):
+                pass
+        return datetime.now().astimezone()
 
     def _start_browser_intent_build(self) -> None:
         """Kick off building the detector in the background, exactly once.
@@ -523,6 +539,19 @@ class Orchestrator:
                 request,
                 consent_granted=consent_granted,
             )
+            await self._memory.add_turn(
+                session_id=sid, role="memory_assistant", content=response.content
+            )
+            return OrchestratorResponse(response.content, sid, decision, response)
+        conn_request = connection_request(override.cleaned_text)
+        conn_reply = handle_connection_request(conn_request) if conn_request else None
+        if conn_reply is None:
+            # "Recuérdame a las 8 …": saved locally and confirmed, no LLM.
+            conn_reply = handle_reminder_text(override.cleaned_text, now=self._now())
+        if conn_reply is not None:
+            # Owner command handled without the LLM or general tools (it only
+            # opens a sign-in page in the Hub's browser; the owner signs in).
+            response, decision = conn_reply
             await self._memory.add_turn(
                 session_id=sid, role="memory_assistant", content=response.content
             )
@@ -826,6 +855,24 @@ class Orchestrator:
                 _chunks=memory_chunks(),
                 _usage_sink=[response.usage],
                 memory_operation=True,
+            )
+        conn_request = connection_request(override.cleaned_text)
+        conn_reply = handle_connection_request(conn_request) if conn_request else None
+        if conn_reply is None:
+            # "Recuérdame a las 8 …": saved locally and confirmed, no LLM.
+            conn_reply = handle_reminder_text(override.cleaned_text, now=self._now())
+        if conn_reply is not None:
+            conn_response, conn_decision = conn_reply
+
+            async def connection_chunks() -> AsyncGenerator[str, None]:
+                yield conn_response.content
+
+            return StreamHandle(
+                session_id=sid,
+                decision=conn_decision,
+                _chunks=connection_chunks(),
+                _usage_sink=[conn_response.usage],
+                memory_operation=True,  # a deterministic reply, stored like memory ones
             )
         prior = await self._memory.get_context_slice(sid, max_turns=self._max_context_turns)
         _t_context = _time.monotonic()

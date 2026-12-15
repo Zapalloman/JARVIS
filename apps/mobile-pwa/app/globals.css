@@ -53,3 +53,80 @@ input {
 .ptt-pulse svg {
   filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.7));
 }
+
+/* ── Jarvis neural background (Conexiones) ─────────────────────────────── */
+.jv-bg {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.jv-net {
+  position: absolute;
+  inset: 0;
+  filter: drop-shadow(0 0 3px rgba(79, 193, 255, 0.55));
+}
+.jv-hud {
+  position: absolute;
+  opacity: 0.55;
+  filter: drop-shadow(0 0 4px rgba(79, 193, 255, 0.6));
+}
+@keyframes jv-drift-a {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  50% { transform: translate(28px, -22px) rotate(1.6deg); }
+}
+@keyframes jv-drift-b {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  50% { transform: translate(-34px, 18px) rotate(-1.2deg); }
+}
+@keyframes jv-drift-c {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(16px, 26px) scale(1.02); }
+}
+@keyframes jv-blink {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+@keyframes jv-flow {
+  to { stroke-dashoffset: -330; }
+}
+@keyframes jv-turn {
+  to { transform: rotate(360deg); }
+}
+@keyframes jv-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes jv-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+.jv-drift-a, .jv-drift-b, .jv-drift-c { transform-box: view-box; transform-origin: 50% 50%; }
+.jv-drift-a { animation: jv-drift-a 46s ease-in-out infinite; }
+.jv-drift-b { animation: jv-drift-b 62s ease-in-out infinite; }
+.jv-drift-c { animation: jv-drift-c 78s ease-in-out infinite; }
+.jv-node { animation: jv-blink 5s ease-in-out infinite; }
+.jv-signal { stroke-dasharray: 5 160; animation: jv-flow 6s linear infinite; }
+.jv-ring { transform-box: fill-box; transform-origin: center; }
+.jv-ring-1 { animation: jv-turn 140s linear infinite; }
+.jv-ring-2 { animation: jv-turn 90s linear infinite reverse; }
+.jv-ring-3 { animation: jv-turn 50s linear infinite; }
+.jv-spin { animation: jv-spin 1s linear infinite; }
+.jv-pulse { animation: jv-pulse 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .jv-bg *, .jv-spin, .jv-pulse { animation: none !important; }
+}
+
+/* Glass panels over the network. */
+.jv-glass {
+  background: rgba(17, 23, 34, 0.82);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--border);
+}
+.jv-btn:focus-visible, .jv-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.jv-tile:hover { border-color: #2a4a63; }
+.jv-ghost:hover { background: #161e2b; }

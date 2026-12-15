@@ -1402,3 +1402,34 @@ async def test_routing_shadow_observes_without_changing_reply(memory: MemoryMana
     assert shadow.rows == [
         ("hola Jarvis", {"operation": "chat", "negated": False, "sensitivity": "technical-public"})
     ]
+
+
+async def test_connection_commands_skip_the_llm(memory: MemoryManager) -> None:
+    """'muestra mis conexiones' is answered from the local list, never by a provider."""
+    local = _FakeProvider("local", content="no debería usarse")
+    router = _make_router({"local": local}, _matrix())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    out = await orch.process_text("muestra mis conexiones")
+    assert "Aún no tienes conexiones" in out.immediate
+    handle = await orch.begin_stream("¿Qué servicios tengo conectados?")
+    chunks = [c async for c in handle]
+    assert "Aún no tienes conexiones" in "".join(chunks)
+    # Not a service: the normal turn (and its provider) handles it.
+    out = await orch.process_text("conecta la impresora 3D")
+    assert out.immediate == "no debería usarse"
+    assert len(local.calls) == 1
+
+
+async def test_reminder_commands_skip_the_llm(memory: MemoryManager) -> None:
+    local = _FakeProvider("local", content="no debería usarse")
+    router = _make_router({"local": local}, _matrix())
+    orch = Orchestrator(
+        memory=memory, router=router, dispatcher=_make_dispatcher(), timezone="America/Santiago"
+    )
+    out = await orch.process_text("Recuérdame en 20 minutos apagar el horno")
+    assert out.immediate.startswith("Listo: te recuerdo «apagar el horno» ")
+    handle = await orch.begin_stream("¿Qué recordatorios tengo?")
+    listed = "".join([c async for c in handle])
+    assert "apagar el horno" in listed
+    assert local.calls == []

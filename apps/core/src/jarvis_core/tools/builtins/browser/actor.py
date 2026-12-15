@@ -19,6 +19,8 @@ from urllib.parse import urljoin, urlparse
 
 from pydantic import BaseModel
 
+from jarvis_core.connections.detect import SignInWall, find_wall, note_wall
+from jarvis_core.connections.store import ConnectionStore
 from jarvis_core.router.modality import _fold
 from jarvis_core.router.turn_intent import TurnIntent, resolve_turn_intent
 from jarvis_core.tools.base import (
@@ -140,6 +142,16 @@ async def observed_links(page: int) -> list[dict[str, str]]:
     return []
 
 
+def _connection_store() -> ConnectionStore | None:
+    """The owner's connections list; None when settings are unavailable."""
+    try:
+        from jarvis_core.connections.service import default_store
+
+        return default_store()
+    except Exception:
+        return None
+
+
 class BrowserApproval(BaseModel):
     operation: str
     page_url: str
@@ -166,6 +178,7 @@ class BrowserActor(session.PageScope):
     selection_abstained: bool = False
     observed: bool = False
     opened_target_url: str = ""
+    sign_in_wall: SignInWall | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     touched: float = field(default_factory=time.monotonic)
 
@@ -181,12 +194,14 @@ class BrowserActor(session.PageScope):
         self.navigation_verified = self.read_verified = self.observed = False
         self.item_verified = False
         self.selection_abstained = False
+        self.sign_in_wall = None
         self.touched = time.monotonic()
 
     def observe(self, result: dict[str, Any], url: str) -> dict[str, Any]:
         raw = _plain(str(result.get("snapshot", "")))
         if not raw:
             return result
+        self._check_sign_in_wall(url, raw)
         self.snapshot, self.url = raw, url
         self.refs = elements(raw, url)
         self.revision += 1
@@ -198,6 +213,18 @@ class BrowserActor(session.PageScope):
             "revision": self.revision,
             "observed_url": url,
         }
+
+    def _check_sign_in_wall(self, url: str, raw: str) -> None:
+        if url == self.url and self.sign_in_wall is not None:
+            return
+        store = _connection_store()
+        try:
+            wall = find_wall(url, raw, previous_url=self.url, store=store)
+        except Exception:  # detection must never break a browser task
+            wall = None
+        if wall is not None and wall != self.sign_in_wall and store is not None:
+            note_wall(wall, store)
+        self.sign_in_wall = wall
 
     def resolve_ref(self, ref: str) -> Element:
         prefix, separator, raw = ref.partition(":")
@@ -285,6 +312,14 @@ class BrowserActor(session.PageScope):
         )
 
     def finish(self, response: str) -> str:
+        wall = self.sign_in_wall
+        if wall is not None and not (
+            self.intent.expected_url and same_url(self.url, self.intent.expected_url)
+        ):
+            # The task stopped at a sign-in screen: say which service and how to
+            # reconnect it instead of a generic failure (or a guessed answer).
+            self.status = "blocked"
+            return wall.message()
         if self.selection_abstained:
             self.status = "blocked"
             return (

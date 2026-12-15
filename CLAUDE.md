@@ -43,6 +43,7 @@ Lee `docs/decisions/` para el detalle. En síntesis:
 
 ## Cómo retomar después de un reinicio
 
+0. Para contexto rápido usa la skill `jarvis-context` (lee `docs/context.md`, una página) en vez de leer todo el repo.
 1. Lee `docs/sessions/latest.md` (último handoff).
 2. Lee `docs/architecture.md` y los ADRs relevantes.
 3. Confirma con el usuario qué fase/sub-fase estaba en curso antes de continuar.

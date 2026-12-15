@@ -1,0 +1,118 @@
+{
+  "passed": 16,
+  "total": 16,
+  "steps": [
+    {
+      "name": "r: check without a session",
+      "expected": "signed_out",
+      "got": "signed_out",
+      "seconds": 2.8,
+      "ok": true
+    },
+    {
+      "name": "r: guided sign-in (owner signs in after 5 s)",
+      "expected": "signed_in",
+      "got": "signed_in",
+      "seconds": 6.2,
+      "ok": true
+    },
+    {
+      "name": "r: check with a session",
+      "expected": "signed_in",
+      "got": "signed_in",
+      "seconds": 2.7,
+      "ok": true
+    },
+    {
+      "name": "r: check after the session expired",
+      "expected": "signed_out",
+      "got": "signed_out",
+      "seconds": 2.7,
+      "ok": true
+    },
+    {
+      "name": "c: check without a session",
+      "expected": "signed_out",
+      "got": "signed_out",
+      "seconds": 2.7,
+      "ok": true
+    },
+    {
+      "name": "c: guided sign-in (owner signs in after 5 s)",
+      "expected": "signed_in",
+      "got": "signed_in",
+      "seconds": 6.2,
+      "ok": true
+    },
+    {
+      "name": "c: check with a session",
+      "expected": "signed_in",
+      "got": "signed_in",
+      "seconds": 2.7,
+      "ok": true
+    },
+    {
+      "name": "c: check after the session expired",
+      "expected": "signed_out",
+      "got": "signed_out",
+      "seconds": 2.7,
+      "ok": true
+    },
+    {
+      "name": "q: check without a session",
+      "expected": "signed_out",
+      "got": "signed_out",
+      "seconds": 2.7,
+      "ok": true
+    },
+    {
+      "name": "q: guided sign-in (owner signs in after 5 s)",
+      "expected": "signed_in",
+      "got": "signed_in",
+      "seconds": 6.2,
+      "ok": true
+    },
+    {
+      "name": "q: check with a session",
+      "expected": "signed_in",
+      "got": "signed_in",
+      "seconds": 2.7,
+      "ok": true
+    },
+    {
+      "name": "q: check after the session expired",
+      "expected": "signed_out",
+      "got": "signed_out",
+      "seconds": 2.7,
+      "ok": true
+    },
+    {
+      "name": "r: guided sign-in the owner abandons (times out)",
+      "expected": "signed_out",
+      "got": "signed_out",
+      "seconds": 10.8,
+      "ok": true
+    },
+    {
+      "name": "x: sign-in that ends on another host is not trusted",
+      "expected": "unknown",
+      "got": "unknown",
+      "seconds": 15.4,
+      "ok": true
+    },
+    {
+      "name": "task on a listed service's sign-in page offers to reconnect",
+      "expected": "reconnect offered",
+      "got": "reconnect offered",
+      "seconds": 2.7,
+      "ok": true
+    },
+    {
+      "name": "task on an unknown site's sign-in page offers to add it",
+      "expected": "custom offered",
+      "got": "custom offered",
+      "seconds": 2.7,
+      "ok": true
+    }
+  ]
+}

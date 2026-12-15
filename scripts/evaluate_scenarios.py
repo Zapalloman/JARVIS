@@ -529,6 +529,29 @@ def scenarios(base: str) -> list[Scenario]:
             ],
         ),
         Scenario(
+            "G3",
+            [
+                Turn(
+                    "Recuérdame a las 8 sacar la basura",
+                    reply_all=("sacar la basura",),
+                    reply_any=("08:00", "20:00"),
+                    no_browser=True,
+                )
+            ],
+            notes="Added 2026-12-03: deterministic reminder command, saved to a temp store.",
+        ),
+        Scenario(
+            "J1",
+            [
+                Turn(
+                    "¿Qué servicios tengo conectados?",
+                    reply_all=("conexiones",),
+                    no_browser=True,
+                )
+            ],
+            notes="Added 2026-12-03: connections list (empty synthetic list).",
+        ),
+        Scenario(
             "G5",
             [
                 Turn(
@@ -662,6 +685,18 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
                 "history_recall_enabled": False,
             }
         )
+        # The owner's connections list must not be read: sign-in walls and
+        # connection commands use an empty synthetic list.
+        from jarvis_core.connections import service as conn_service
+        from jarvis_core.connections.store import ConnectionStore
+
+        from jarvis_core.reminders import conversation as reminder_commands
+        from jarvis_core.reminders.store import ReminderStore
+
+        conn_store = ConnectionStore(Path(temp) / "connections.json")
+        conn_service.default_store = lambda: conn_store
+        reminder_store = ReminderStore(Path(temp) / "reminders.json")
+        reminder_commands.default_store = lambda: reminder_store
         memory, close = await build_memory(
             settings, "synthetic-scenario-evaluation-key"
         )
