@@ -57,6 +57,9 @@ cd apps/mobile-pwa && npx tsc --noEmit && npm run build
 - The scenario runner and the E2E use synthetic mirrors and temp stores. They never read the owner's accounts, memory or lists.
 - Many old ruff/mypy errors exist in older tests. Lint only the files you touch.
 
+## Who writes the code
+Claude leads; OpenCode Go models write. For code changes over ~30 lines use the `opencode-worker` skill (`scripts/opencode_worker.py`, works on any git repo): brief → isolated copy → review the patch → apply. Jarvis' setup for it is `.opencode-worker.json`.
+
 ## Working rules that bite
 - Commits are authored and committed as Javier (Zapalloman). Never add Co-Authored-By or AI trailers.
 - Don't merge, restart `com.jarvis.core` or touch the owner's Ollama models without his OK. Never type passwords.

@@ -1,0 +1,5 @@
+{
+  "setup": ["cd apps/core && uv sync -q --extra dev --extra mcp"],
+  "check_dir": "apps/core",
+  "shell": []
+}

@@ -1,1 +1,1 @@
-2026-12-03-connections-phase2-reminders.md
+2026-12-18-opencode-worker-generic.md
