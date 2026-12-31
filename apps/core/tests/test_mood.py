@@ -195,10 +195,13 @@ def test_extract_non_mood_bracket_near_start_is_unchanged() -> None:
     assert mood is None
 
 
-def test_extract_unclosed_leading_tag_is_literal() -> None:
+def test_extract_unclosed_leading_tag_is_dropped() -> None:
+    # A reply cut off inside its tag (seen live: max_tokens) must not show it.
     clean, mood = extract_mood("[[mood calm")
-    assert clean == "[[mood calm"
+    assert clean == ""
     assert mood is None
+    assert extract_mood("[[mood") == ("", None)
+    assert extract_mood("[[mo") == ("[[mo", None)
 
 
 def test_extract_tag_of_exactly_eighty_chars_is_recognized() -> None:
@@ -376,19 +379,19 @@ def test_stream_decided_becomes_true_when_leading_tag_malformed() -> None:
     assert stream.feed(" Hola") == "Hola"
 
 
-def test_stream_flush_always_sets_decided_and_releases_hold() -> None:
+def test_stream_flush_always_sets_decided_and_drops_cut_tag() -> None:
     stream = MoodStreamFilter()
     assert stream.feed("  [[mood calm") == ""
     assert stream.decided is False
-    assert stream.flush() == "  [[mood calm"
+    assert stream.flush() == ""
     assert stream.decided is True
     assert stream.mood is None
 
 
-def test_stream_flush_releases_midstream_incomplete_tag() -> None:
+def test_stream_flush_drops_midstream_incomplete_tag() -> None:
     stream = MoodStreamFilter()
     assert stream.feed("Hola [[mood calm") == "Hola "
-    assert stream.flush() == "[[mood calm"
+    assert stream.flush() == ""
     assert stream.mood is None
 
 

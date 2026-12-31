@@ -125,6 +125,7 @@ _CANDIDATE_STARTS = "[" + _WRAPPERS
 
 _MATCH = "match"
 _PARTIAL = "partial"
+_TRUNCATED = "truncated"
 _NO = "no"
 
 
@@ -138,8 +139,9 @@ def _scan(text: str, *, allow_leading_ws: bool, final: bool) -> tuple[str, int, 
 
     Returns ``(status, end, body)``: ``match`` with the index just past the
     tag and the text between the brackets; ``partial`` when ``text`` ends
-    before it can tell (never when ``final``: the stream is over); ``no``
-    otherwise.
+    before it can tell; ``truncated`` instead when ``final`` and the stream
+    ended inside a tag (past ``[[mood``), so the fragment is dropped, not
+    shown; ``no`` otherwise.
     """
     n = len(text)
     i = 0
@@ -168,7 +170,7 @@ def _scan(text: str, *, allow_leading_ws: bool, final: bool) -> tuple[str, int, 
             return _NO, 0, ""
         i += 1
     if i >= n:
-        return _PARTIAL, 0, ""
+        return (_TRUNCATED, n, "") if final else (_PARTIAL, 0, "")
     if text[i].isalnum() or text[i] == "_":
         return _NO, 0, ""
     close_at = text.find("]]", i)
@@ -177,7 +179,8 @@ def _scan(text: str, *, allow_leading_ws: bool, final: bool) -> tuple[str, int, 
             return _NO, 0, ""
         if n - open_at >= _MAX_TAG_LEN:
             return _NO, 0, ""
-        return _PARTIAL, 0, ""
+        # The reply ended inside a tag (e.g. max_tokens cut it): drop it.
+        return (_TRUNCATED, n, "") if final else (_PARTIAL, 0, "")
     if close_at + 2 - open_at > _MAX_TAG_LEN or "[" in text[i:close_at]:
         return _NO, 0, ""
     body = text[open_at + 2 : close_at]
@@ -238,6 +241,8 @@ class MoodStreamFilter:
             self._mood = parse_tag(body)
             self._pending = self._pending[end:]
             self._trim_ws = True
+        elif status == _TRUNCATED:
+            self._pending = ""
         self._decided = True
         return True
 
@@ -261,7 +266,7 @@ class MoodStreamFilter:
                 out.append(self._pending[:k])
                 self._pending = self._pending[k:]
             status, end, _ = _scan(self._pending, allow_leading_ws=False, final=final)
-            if status == _MATCH:
+            if status in (_MATCH, _TRUNCATED):
                 self._pending = self._pending[end:]
                 continue
             if status == _PARTIAL and not final:
