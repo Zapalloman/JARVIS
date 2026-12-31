@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import json
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -98,15 +99,18 @@ async def test_unannotated_tool_rejected() -> None:
     assert "solo lectura" in message
 
 
-async def test_unannotated_tool_allowed_without_read_only_hint() -> None:
+async def test_structured_content_returned_as_json() -> None:
     text = await call_read_only(
-        _server(),
-        "unannotated",
-        {},
-        allowed=frozenset({"unannotated"}),
-        require_read_only_hint=False,
+        _server(), "structured_info", {}, allowed=frozenset({"structured_info"}), structured=True
     )
-    assert text == "no annotations"
+    assert json.loads(text) == {"windows": [{"window_id": 7, "z_index": 2}]}
+
+
+async def test_structured_falls_back_to_text_blocks() -> None:
+    text = await call_read_only(
+        _server(), "multi_blocks", {}, allowed=frozenset({"multi_blocks"}), structured=True
+    )
+    assert text == "uno\ndos"
 
 
 async def test_missing_tool_rejected() -> None:
