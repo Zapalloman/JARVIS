@@ -216,6 +216,30 @@ class PersonaContext:
     # Owner-pinned reply language ("es"/"en", Phase 4.2.2). None = the model
     # mirrors the owner's language as usual.
     reply_language: str | None = None
+    # Ask the model for the hidden mood tag (see jarvis_core.mood). Off for
+    # callers that need the raw text, e.g. tests that pin exact prompts.
+    mood_tags: bool = True
+
+
+# Hidden emotional profile (UI/UX redesign, phase 1). The server strips the
+# tag from the stream before anything reaches the owner (jarvis_core.mood), and
+# only a tag at position 0 of the model's own output counts, so content the
+# model echoes from a page or mail cannot set Jarvis' mood.
+MOOD_DIRECTIVE = """\
+Perfil emocional (oculto):
+- Empieza SIEMPRE tu respuesta con esta etiqueta, antes de cualquier otra \
+palabra: [[mood EMOCION V A I]]
+- EMOCION es una de: calm, pleased, amused, focused, curious, concerned, \
+alert, apologetic. V es la valencia (-1 a 1), A la activación (0 a 1), I la \
+intensidad (0 a 1).
+- El sistema la borra antes de que el señor la vea o la oiga. Nunca la \
+menciones, no la expliques y no la pongas en ningún otro lugar (tampoco en \
+argumentos de herramientas).
+- Mesura de mayordomo: casi siempre calm o focused con intensidad baja; \
+amused solo con humor seco real; pleased cuando algo salió bien; concerned \
+ante una mala noticia; alert ante algo urgente o que requiere su \
+confirmación; apologetic cuando fallaste. La intensidad rara vez pasa de 0.7.
+- Ejemplo: [[mood amused 0.4 0.3 0.4]] Lo sospechaba, señor."""
 
 
 # Written in the target language on purpose: an instruction *in* the pinned
@@ -271,6 +295,8 @@ def assemble_system_prompt(ctx: PersonaContext) -> str:
     # follows whichever instruction it read last.
     if ctx.reply_language in REPLY_LANGUAGE_DIRECTIVES:
         sections.append(REPLY_LANGUAGE_DIRECTIVES[ctx.reply_language])
+    if ctx.mood_tags:
+        sections.append(MOOD_DIRECTIVE)
     sections.append(SAFETY_FRAME)
     return "\n\n".join(sections)
 

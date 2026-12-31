@@ -57,6 +57,7 @@ from jarvis_core.memory.conversation import (
 )
 from jarvis_core.memory.episodic import HISTORY_GUIDANCE
 from jarvis_core.memory.manager import MemoryManager
+from jarvis_core.mood import Mood, MoodStreamFilter, extract_mood
 from jarvis_core.persona import PersonaContext, assemble_system_prompt
 from jarvis_core.reminders.conversation import handle_reminder_text
 from jarvis_core.router.bridge import BridgeHandle
@@ -105,6 +106,14 @@ def _sanitize_response(resp: ChatResponse) -> ChatResponse:
     return dataclasses.replace(resp, content=cleaned)
 
 
+def _split_mood(resp: ChatResponse) -> tuple[ChatResponse, Mood | None]:
+    """Take the hidden mood tag out of a final reply (never shown or stored)."""
+    cleaned, mood = extract_mood(resp.content or "")
+    if cleaned == resp.content:
+        return resp, mood
+    return dataclasses.replace(resp, content=cleaned), mood
+
+
 _log = logging.getLogger(__name__)
 
 
@@ -134,6 +143,9 @@ class OrchestratorResponse:
     override: RoutingOverride | None = None
     # Execution modality chosen for this turn (Phase 3g), None for pure chat.
     modality: ModalityDecision | None = None
+    # Hidden mood the model tagged its reply with; None = no valid tag (the
+    # client falls back to rules). Never part of `immediate`.
+    mood: Mood | None = None
 
 
 class StreamHandle:
@@ -142,6 +154,12 @@ class StreamHandle:
     `session_id` and `decision` are resolved before any LLM tokens arrive.
     Iterating the handle yields text chunks as they stream. After the async
     for loop completes, `collected` holds the full response text.
+
+    The hidden mood tag (jarvis_core.mood) is stripped here, so every consumer
+    (gateway, TUI, CLI, memory) only ever sees clean text. `mood` holds the
+    model's mood once known: from the leading tag of a native stream, or from
+    a generator that pushed it into `_mood_sink` (tool and lookup turns, whose
+    first chunk is a deterministic ack).
 
     Pass the handle to `Orchestrator.persist_stream()` to write the assistant
     turn to memory.
@@ -157,6 +175,7 @@ class StreamHandle:
         override: RoutingOverride | None = None,
         modality: ModalityDecision | None = None,
         memory_operation: bool = False,
+        _mood_sink: list[Mood] | None = None,
     ) -> None:
         self.memory_operation = memory_operation
         self.session_id = session_id
@@ -166,14 +185,33 @@ class StreamHandle:
         self._chunks = _chunks
         self._buffer: list[str] = []
         self._usage_sink: list[Usage] = _usage_sink if _usage_sink is not None else []
+        self._mood_sink: list[Mood] = _mood_sink if _mood_sink is not None else []
+        self._mood_filter = MoodStreamFilter()
+        self._exhausted = False
 
     def __aiter__(self) -> StreamHandle:
         return self
 
     async def __anext__(self) -> str:
-        chunk = await self._chunks.__anext__()
-        self._buffer.append(chunk)
-        return chunk
+        while not self._exhausted:
+            try:
+                raw = await self._chunks.__anext__()
+            except StopAsyncIteration:
+                self._exhausted = True
+                clean = self._mood_filter.flush()
+            else:
+                clean = self._mood_filter.feed(raw)
+            if clean:
+                self._buffer.append(clean)
+                return clean
+        raise StopAsyncIteration
+
+    @property
+    def mood(self) -> Mood | None:
+        """The model's hidden mood for this reply, if it gave a valid one."""
+        if self._mood_sink:
+            return self._mood_sink[-1]
+        return self._mood_filter.mood
 
     @property
     def collected(self) -> str:
@@ -784,6 +822,7 @@ class Orchestrator:
             heavy = None
             extras = {}
 
+        immediate_response, mood = _split_mood(immediate_response)
         await self._memory.add_turn(
             session_id=sid,
             role="assistant",
@@ -800,6 +839,7 @@ class Orchestrator:
             extras=extras,
             override=override if override.active else None,
             modality=modality,
+            mood=mood,
         )
 
     async def begin_stream(
@@ -996,6 +1036,7 @@ class Orchestrator:
                 )
 
         usage_sink: list[Usage] = []
+        mood_sink: list[Mood] = []
         tool_schemas = [tool_to_openai_schema(t) for t in tool_list]
 
         needs_rt = decision.classification.needs_realtime
@@ -1039,6 +1080,7 @@ class Orchestrator:
                 usage_sink=usage_sink,
                 reply_language=reply_language,
                 tier_model=self._tier_model(decision),
+                mood_sink=mood_sink,
             )
         elif tool_schemas and (needs_action or needs_rt or _is_supervised_browser(modality)):
             # Action turn: use tools_primary (Kimi K2.6) when available — it emits
@@ -1062,6 +1104,7 @@ class Orchestrator:
                 usage_sink=usage_sink,
                 ack=_action_ack(override.cleaned_text, reply_language),
                 tier=self._tier(decision),
+                mood_sink=mood_sink,
             )
         else:
             # Pure chat / static knowledge / model override: native streaming,
@@ -1084,6 +1127,7 @@ class Orchestrator:
             _usage_sink=usage_sink,
             override=override if override.active else None,
             modality=modality,
+            _mood_sink=mood_sink,
         )
 
     async def _tool_aware_stream(
@@ -1099,6 +1143,7 @@ class Orchestrator:
         usage_sink: list[Usage],
         ack: str | None = None,
         tier: ExecutionTier | None = None,
+        mood_sink: list[Mood] | None = None,
     ) -> AsyncGenerator[str, None]:
         """Run tool loop (0..N rounds) then yield the final response text.
 
@@ -1120,7 +1165,12 @@ class Orchestrator:
             tier=tier,
         )
         usage_sink.append(response.usage)
-        yield response.content or ""
+        # The ack went out first, so the reply's leading tag would no longer be
+        # leading for the handle's filter: take it out here instead.
+        content, mood = extract_mood(response.content or "")
+        if mood is not None and mood_sink is not None:
+            mood_sink.append(mood)
+        yield content
 
     async def _cli_agent_stream(
         self,
@@ -1134,6 +1184,7 @@ class Orchestrator:
         usage_sink: list[Usage],
         reply_language: str | None = None,
         tier_model: str | None = None,
+        mood_sink: list[Mood] | None = None,
     ) -> AsyncGenerator[str, None]:
         """Delegate realtime data fetching to opencode, then reformat via Scout.
 
@@ -1169,6 +1220,9 @@ class Orchestrator:
         # Fase D: stream the persona reformat token-by-token instead of one
         # blocking chat() — the TTS starts speaking as the first sentence lands.
         got_content = False
+        # The ack already went out, so this reformat's leading mood tag is
+        # parsed here rather than by the handle's filter.
+        mood_filter = MoodStreamFilter()
         async for chunk in provider.chat_stream(
             enriched_messages,
             model=model,
@@ -1176,9 +1230,18 @@ class Orchestrator:
             temperature=temperature,
             usage_sink=usage_sink,
         ):
-            if chunk:
+            clean = mood_filter.feed(chunk) if chunk else ""
+            if mood_filter.mood is not None and mood_sink is not None and not mood_sink:
+                mood_sink.append(mood_filter.mood)
+            if clean:
                 got_content = True
-                yield chunk
+                yield clean
+        tail = mood_filter.flush()
+        if mood_filter.mood is not None and mood_sink is not None and not mood_sink:
+            mood_sink.append(mood_filter.mood)
+        if tail:
+            got_content = True
+            yield tail
         # KI-30: split the turn cost — is the wait the lookup or the persona
         # reformat? (agent floor ~7 s; fastpath ~0.2-2 s).
         _log.info(
@@ -1763,6 +1826,7 @@ class Orchestrator:
         Kept separate from `process_text` so the heavy await does not block
         the immediate return.
         """
+        response, _ = _split_mood(response)
         await self._memory.add_turn(
             session_id=session_id,
             role="assistant",

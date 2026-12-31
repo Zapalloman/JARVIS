@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from jarvis_core.persona import (
     CORE_PERSONA,
+    MOOD_DIRECTIVE,
     OPERATING_PRINCIPLES,
     SAFETY_FRAME,
     SUPERVISED_BROWSER_DIRECTIVE,
@@ -262,3 +263,15 @@ def test_reply_language_directive_absent_by_default_and_for_unknown() -> None:
         prompt = assemble_system_prompt(ctx)
         for directive in REPLY_LANGUAGE_DIRECTIVES.values():
             assert directive not in prompt
+
+
+def test_mood_directive_present_by_default_before_safety_frame() -> None:
+    prompt = assemble_system_prompt(PersonaContext(now_utc=datetime.now(UTC)))
+    assert MOOD_DIRECTIVE in prompt
+    assert prompt.index(MOOD_DIRECTIVE) < prompt.index(SAFETY_FRAME)
+
+
+def test_mood_directive_can_be_turned_off() -> None:
+    prompt = assemble_system_prompt(PersonaContext(now_utc=datetime.now(UTC), mood_tags=False))
+    assert MOOD_DIRECTIVE not in prompt
+    assert "[[mood" not in prompt

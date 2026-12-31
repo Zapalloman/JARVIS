@@ -4,7 +4,8 @@ WS /v1/chat protocol (JSON messages):
 
   client → server
     {"type": "chat", "text": "...", "session_id": "..."|null,
-     "language": "es"|"en"|null}   # owner-pinned reply language (4.2.2)
+     "language": "es"|"en"|null,   # owner-pinned reply language (4.2.2)
+     "mood": true|false}           # opt in to the mood/state events below
     {"type": "confirm_response", "id": "...", "approved": true|false}
 
   server → client
@@ -16,6 +17,15 @@ WS /v1/chat protocol (JSON messages):
         # post-turn browser screenshot (4.2.3); client appends its own ?token=
     {"type": "confirm_request", "id", "tool", "sensitivity", "args"}
     {"type": "error", "code": "...", "message": "..."}
+
+  server → client, only when the chat message set "mood": true
+    {"type": "state", "state": "thinking"|"working"|"confirm"|"idle"}
+        # what Jarvis is doing; decided by the server, never by the model
+    {"type": "mood", "emotion", "valence", "arousal", "intensity",
+     "source": "model"|"rules"}
+        # hidden emotional profile of the reply (jarvis_core.mood): sent before
+        # the first token, again if it changes (tool turns learn the model's
+        # mood only after the ack). Drives UI animation only; never shown.
 
 Turns are sequential per connection: a new "chat" is read only after the
 previous turn finished. Confirmations fail closed on timeout or disconnect.
@@ -39,6 +49,7 @@ from pydantic import BaseModel, Field
 from starlette.websockets import WebSocketDisconnect
 
 from jarvis_core.config import get_settings
+from jarvis_core.mood import Mood, fallback_mood
 from jarvis_core.orchestrator import Orchestrator
 from jarvis_core.router.router import ConsentRequiredError, RouterError
 from jarvis_core.tools.activity import reset_activity_notifier, set_activity_notifier
@@ -144,6 +155,7 @@ async def chat_ws(
                 confirm_timeout=settings.gateway_confirm_timeout,
                 reply_language=language if language in ("es", "en") else None,
                 consent_cache=consent_cache,
+                mood_events=msg.get("mood") is True,
             )
     except WebSocketDisconnect:
         log.info("chat WS closed: device %s", device.device_id)
@@ -222,6 +234,7 @@ async def _handle_turn(
     confirm_timeout: float,
     reply_language: str | None = None,
     consent_cache: SessionConsentCache | None = None,
+    mood_events: bool = False,
 ) -> str | None:
     """Run one turn, streaming tokens (and confirm requests) to the client.
 
@@ -230,8 +243,31 @@ async def _handle_turn(
     they become "error" events; only transport failures propagate.
     """
 
+    tool_used = False
+    confirm_seen = False
+    last_state: str | None = None
+    last_mood: Mood | None = None
+
+    async def _send_state(state: str) -> None:
+        nonlocal last_state
+        if mood_events and state != last_state:
+            last_state = state
+            await websocket.send_json({"type": "state", "state": state})
+
+    async def _send_mood(mood: Mood | None = None, *, error: bool = False) -> None:
+        nonlocal last_mood
+        if not mood_events:
+            return
+        current = mood or fallback_mood(error=error, confirm=confirm_seen, tool=tool_used)
+        if current != last_mood:
+            last_mood = current
+            await websocket.send_json(current.to_event())
+
     async def _ws_confirm(tool: Tool[Any, Any], args: BaseModel, ctx: ToolContext) -> bool:
         del ctx
+        nonlocal confirm_seen
+        confirm_seen = True
+        await _send_state("confirm")
         request_id = secrets.token_hex(4)
         await websocket.send_json(
             {
@@ -258,9 +294,11 @@ async def _handle_turn(
                         and reply.get("type") == "confirm_response"
                         and reply.get("id") == request_id
                     ):
+                        await _send_state("working")
                         return bool(reply.get("approved"))
         except TimeoutError:
             log.warning("confirmation for tool %r timed out — denied", tool.name)
+            await _send_state("working")
             return False
 
     browser_used = False
@@ -270,9 +308,11 @@ async def _handle_turn(
         # The tool loop runs inside the handle iteration below (same task),
         # so this send never races a token send. Failures are swallowed by
         # notify_tool_activity — activity is observability only.
-        nonlocal browser_used
+        nonlocal browser_used, tool_used
+        tool_used = True
         if tool_name.startswith("browser_"):
             browser_used = True
+        await _send_state("working")
         await websocket.send_json({"type": "tool_call", "tool": tool_name})
 
     async def _ws_attachment_sink(data: bytes, mime: str) -> bool:
@@ -296,8 +336,15 @@ async def _handle_turn(
             reply_language=reply_language,
         )
         await websocket.send_json({"type": "session", "session_id": handle.session_id})
+        await _send_state("thinking")
         async for chunk in handle:
+            # The handle only releases text once the leading mood tag is
+            # parsed or ruled out, so handle.mood is final for native streams.
+            if mood_events:
+                await _send_mood(handle.mood)
             await websocket.send_json({"type": "token", "text": chunk})
+        if mood_events:
+            await _send_mood(handle.mood)
         await orch.persist_stream(handle)
         await websocket.send_json(
             {
@@ -307,6 +354,7 @@ async def _handle_turn(
                 "model": handle.decision.primary.model,
             }
         )
+        await _send_state("idle")
         if browser_used and not attachment_sent:
             # After `done` so the screenshot round-trip never adds turn
             # latency (4.2.3); a WS message is one frame, so this send can't
@@ -321,15 +369,21 @@ async def _handle_turn(
             f"Routing to {exc.decision.primary.provider_name} requires cloud consent "
             "(grant it once from the TUI or set JARVIS_CONSENT_PERSONAL_CLOUD=1).",
         )
+        await _send_mood(error=True)
+        await _send_state("idle")
         return session_id
     except RouterError as exc:
         await _send_error(websocket, "router_error", str(exc))
+        await _send_mood(error=True)
+        await _send_state("idle")
         return session_id
     except WebSocketDisconnect:
         raise
     except Exception:
         log.exception("turn failed (gateway)")
         await _send_error(websocket, "internal_error", "Turn failed — see Hub logs.")
+        await _send_mood(error=True)
+        await _send_state("idle")
         return session_id
     finally:
         reset_attachment_sink(attachment_token)
