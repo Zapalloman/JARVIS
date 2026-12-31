@@ -105,6 +105,35 @@ async def test_ensure_token_reuses_saved_token(tmp_path: Path) -> None:
     assert calls == []
 
 
+async def test_default_http_client_ignores_proxy_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import jarvis_terminal.pairing as pairing_module
+
+    hub = _hub(tmp_path)
+    captured: dict[str, object] = {}
+
+    class FakeAsyncClient:
+        def __init__(self, **kwargs: object) -> None:
+            captured.update(kwargs)
+
+        async def post(self, url: str, json: dict[str, object]) -> httpx.Response:
+            return httpx.Response(
+                201,
+                json={"device_id": "abc", "token": "jrv_secret"},
+                request=httpx.Request("POST", url),
+            )
+
+        async def aclose(self) -> None:
+            pass
+
+    monkeypatch.setattr(pairing_module.httpx, "AsyncClient", FakeAsyncClient)
+    token = await pairing_module.pair_locally(hub)
+    assert token == "jrv_secret"
+    assert captured["trust_env"] is False
+    assert captured["timeout"] == 10.0
+
+
 async def test_forget_then_ensure_pairs_again(tmp_path: Path) -> None:
     hub = _hub(tmp_path)
     hub.token_path.write_text("jrv_old")

@@ -94,7 +94,7 @@ async def pair_locally(hub: HubPaths, *, client: httpx.AsyncClient | None = None
     name = f"terminal ({socket.gethostname()})"[:64]
     body = {"code": code, "name": name, "capabilities": []}
     own = client is None
-    http = client or httpx.AsyncClient(timeout=10.0)
+    http = client or httpx.AsyncClient(timeout=10.0, trust_env=False)
     try:
         resp = await http.post(f"{hub.base_url}/v1/pair", json=body)
     except httpx.HTTPError as exc:
