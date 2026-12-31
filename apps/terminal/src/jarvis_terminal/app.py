@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import time
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import ClassVar, Protocol
@@ -19,6 +20,7 @@ from textual.app import App, ComposeResult
 from textual.await_complete import AwaitComplete
 from textual.binding import Binding
 from textual.containers import Container, Horizontal, VerticalScroll
+from textual.events import Resize
 from textual.screen import ModalScreen
 from textual.timer import Timer
 from textual.widget import Widget
@@ -37,6 +39,7 @@ from .events import (
     Token,
     ToolCall,
 )
+from .orb import OrbParams, blend, orb_params, render_orb
 
 ACCENT = "#4fd1ff"
 BACKGROUND = "#05070d"
@@ -71,10 +74,11 @@ class CoreClientLike(Protocol):
     def events(self) -> AsyncIterator[Event]: ...
 
 
-class Core(Widget):
-    """Placeholder orb: a small braille ring driven by state and mood."""
+class Orb(Widget):
+    """Animated braille orb driven by the hidden mood and terminal state."""
 
-    FRAMES = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
+    FRAME_INTERVAL = 0.05
+    BLEND_SECONDS = 0.6
 
     def __init__(self, *, animate: bool = True, id: str | None = None) -> None:
         super().__init__(id=id)
@@ -82,66 +86,79 @@ class Core(Widget):
         self._state = "idle"
         self._emotion: str | None = None
         self._connected = True
-        self._frame = 0
+        initial = orb_params(None, "idle", connected=True)
+        self._from_params: OrbParams = initial
+        self._to_params: OrbParams = initial
+        self._blend_start: float | None = None
         self._timer: Timer | None = None
 
     def on_mount(self) -> None:
-        self._restart_timer()
+        if self._animate_enabled:
+            self._timer = self.set_interval(self.FRAME_INTERVAL, self._tick)
 
     def on_unmount(self) -> None:
         if self._timer is not None:
             self._timer.stop()
             self._timer = None
 
-    def set_state(self, state: str) -> None:
-        self._state = state
-        self._restart_timer()
+    def _target_params(self) -> OrbParams:
+        return orb_params(self._emotion, self._state, connected=self._connected)
+
+    def _current_params(self, now: float) -> OrbParams:
+        if self._blend_start is None:
+            return self._to_params
+        progress = (now - self._blend_start) / self.BLEND_SECONDS
+        if progress >= 1.0:
+            self._blend_start = None
+            self._from_params = self._to_params
+            return self._to_params
+        return blend(self._from_params, self._to_params, progress)
+
+    def _apply_change(self) -> None:
+        target = self._target_params()
+        if not self._animate_enabled or not self.is_mounted:
+            self._from_params = target
+            self._to_params = target
+            self._blend_start = None
+        else:
+            now = time.monotonic()
+            self._from_params = self._current_params(now)
+            self._to_params = target
+            self._blend_start = now
         self.refresh()
 
-    def set_mood(self, emotion: str) -> None:
+    def set_state(self, state: str) -> None:
+        self._state = state
+        self._apply_change()
+
+    def set_mood(self, emotion: str, intensity: float | None = None) -> None:
+        del intensity
         self._emotion = emotion
-        self._restart_timer()
-        self.refresh()
+        self._apply_change()
 
     def set_connected(self, connected: bool) -> None:
         self._connected = connected
-        self._restart_timer()
-        self.refresh()
-
-    def _color(self) -> str:
-        if not self._connected:
-            return "#334454"
-        if self._emotion in ("alert", "concerned") or self._state == "confirm":
-            return "#ffb347"
-        if self._emotion == "apologetic":
-            return "#5a6b7d"
-        return ACCENT
-
-    def _interval(self) -> float:
-        if not self._connected:
-            return 1.0
-        if self._emotion == "alert" or self._state == "confirm":
-            return 0.1
-        if self._emotion == "apologetic":
-            return 0.9
-        if self._state in ("thinking", "working"):
-            return 0.18
-        return 0.45
-
-    def _restart_timer(self) -> None:
-        if self._timer is not None:
-            self._timer.stop()
-            self._timer = None
-        if self._animate_enabled and self.is_mounted:
-            self._timer = self.set_interval(self._interval(), self._tick)
+        self._apply_change()
 
     def _tick(self) -> None:
-        self._frame = (self._frame + 1) % len(self.FRAMES)
         self.refresh()
 
     def render(self) -> Text:
-        frame = self.FRAMES[self._frame]
-        return Text(frame, style=f"bold {self._color()}")
+        if self._animate_enabled:
+            now = time.monotonic()
+            params = self._current_params(now)
+            t = now
+        else:
+            params = self._to_params
+            t = 0.0
+        rows = render_orb(params, t, self.size.width, self.size.height)
+        rendered = Text()
+        for row_index, row in enumerate(rows):
+            if row_index:
+                rendered.append("\n")
+            for char, color in row:
+                rendered.append(char, style=color)
+        return rendered
 
 
 class ConfirmScreen(ModalScreen[bool]):
@@ -162,12 +179,12 @@ class ConfirmScreen(ModalScreen[bool]):
         max-width: 90%;
         height: auto;
         max-height: 85%;
-        border: round #4fd1ff;
+        border: round #ffb547;
         background: #070b14;
         padding: 1 2;
     }
     #confirm-title {
-        color: #4fd1ff;
+        color: #ffb547;
         text-style: bold;
         margin-bottom: 1;
     }
@@ -221,7 +238,14 @@ class ConfirmScreen(ModalScreen[bool]):
 
     def compose(self) -> ComposeResult:
         with Container(id="confirm-dialog"):
-            yield Static(Text("Confirmación requerida"), id="confirm-title", markup=False)
+            yield Static(
+                Text.assemble(
+                    ("CONFIRMACIÓN REQUERIDA · ", "#ffb547"),
+                    self.request.tool,
+                ),
+                id="confirm-title",
+                markup=False,
+            )
             yield Static(
                 Text.assemble(("Herramienta: ", "bold #4fd1ff"), self.request.tool),
                 id="confirm-tool",
@@ -270,30 +294,24 @@ class JarvisTerminal(App[int | None]):
     }}
     #brand {{
         width: 1fr;
-        color: {ACCENT};
+        color: #7fe3ff;
         text-style: bold;
     }}
     #connection {{
         width: auto;
-        color: #8fa3b8;
+        color: #8fb3c9;
     }}
     #main {{
         height: 1fr;
     }}
     #core-panel {{
-        width: 20;
+        width: 46;
         height: 1fr;
         border: round #1e3a52;
         background: #070b14;
         padding: 0 1;
     }}
-    #core-label {{
-        height: 1;
-        color: {ACCENT};
-        text-align: center;
-        text-style: bold;
-    }}
-    Core {{
+    Orb {{
         height: 1fr;
         content-align: center middle;
     }}
@@ -308,10 +326,12 @@ class JarvisTerminal(App[int | None]):
         height: auto;
     }}
     .user {{
-        color: {ACCENT};
+        color: #e6f1ff;
     }}
     .jarvis {{
         color: #e6f1ff;
+        border-left: thick #4fd1ff;
+        padding: 0 0 0 1;
     }}
     .tool {{
         color: #6b7f94;
@@ -334,13 +354,13 @@ class JarvisTerminal(App[int | None]):
         background: #0b1220;
         padding: 0 1;
     }}
-    #state {{
-        width: 1fr;
-        color: {ACCENT};
-    }}
     #provider {{
-        width: auto;
+        width: 1fr;
         color: #8fa3b8;
+    }}
+    #hints {{
+        width: auto;
+        color: #8fb3c9;
     }}
     """
 
@@ -363,6 +383,7 @@ class JarvisTerminal(App[int | None]):
         self._client: CoreClientLike | None = None
         self._session_id: str | None = None
         self._state = "idle"
+        self._connection_text = "conectando…"
         self._busy = False
         self._connected = False
         self._auth_failed = False
@@ -375,22 +396,34 @@ class JarvisTerminal(App[int | None]):
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="topbar"):
-            yield Static(Text("J.A.R.V.I.S"), id="brand", markup=False)
-            yield Static(Text("conectando…"), id="connection", markup=False)
+            yield Static(Text("J.A.R.V.I.S."), id="brand", markup=False)
+            yield Static(Text(""), id="connection", markup=False)
         with Horizontal(id="main"):
             with Container(id="core-panel"):
-                yield Static(Text("CORE"), id="core-label", markup=False)
-                yield Core(animate=self._animate_enabled, id="core")
+                yield Orb(animate=self._animate_enabled, id="core")
             yield VerticalScroll(id="transcript")
         yield Input(placeholder="Escribe a Jarvis…", id="input")
         with Horizontal(id="statusbar"):
-            yield Static(Text(STATE_LABELS["idle"]), id="state", markup=False)
             yield Static(Text(""), id="provider", markup=False)
+            yield Static(
+                Text("^L limpiar   ^Q salir", style="#8fb3c9"),
+                id="hints",
+                markup=False,
+            )
 
     def on_mount(self) -> None:
         self._set_state("idle")
+        self._refresh_connection()
+        self._sync_core_panel()
         self._connection_task = asyncio.create_task(self._connection_loop())
         self.query_one("#input", Input).focus()
+
+    def on_resize(self, event: Resize) -> None:
+        self._sync_core_panel(event.size.width)
+
+    def _sync_core_panel(self, width: int | None = None) -> None:
+        screen_width = self.size.width if width is None else width
+        self.query_one("#core-panel").display = screen_width >= 90
 
     async def on_unmount(self) -> None:
         self._stopping = True
@@ -420,14 +453,19 @@ class JarvisTerminal(App[int | None]):
     def _add_system(self, message: str, style: str = "#8fa3b8") -> None:
         self._add_widget(Text(message, style=style), "system")
 
+    def _refresh_connection(self) -> None:
+        label = STATE_LABELS.get(self._state, self._state)
+        text = f"● {self._connection_text} · {label}"
+        self.query_one("#connection", Static).update(Text(text, style="#8fb3c9"))
+
     def _set_connection(self, text: str) -> None:
-        self.query_one("#connection", Static).update(Text(text))
+        self._connection_text = text
+        self._refresh_connection()
 
     def _set_state(self, state: str) -> None:
         self._state = state
-        label = STATE_LABELS.get(state, state)
-        self.query_one("#state", Static).update(Text(label))
-        core = self.query_one("#core", Core)
+        self._refresh_connection()
+        core = self.query_one("#core", Orb)
         if state != "disconnected":
             core.set_state(state)
 
@@ -442,8 +480,8 @@ class JarvisTerminal(App[int | None]):
     def _set_disconnected(self) -> None:
         self._connected = False
         self._sync_input_enabled()
-        self.query_one("#core", Core).set_connected(False)
-        self._set_connection("sin conexión")
+        self.query_one("#core", Orb).set_connected(False)
+        self._set_connection("sin conexión al Hub")
         self._set_state("disconnected")
 
     def _show_auth_rejected(self) -> None:
@@ -451,7 +489,7 @@ class JarvisTerminal(App[int | None]):
         self._connected = False
         self._busy = False
         self._sync_input_enabled()
-        self.query_one("#core", Core).set_connected(False)
+        self.query_one("#core", Orb).set_connected(False)
         self._set_connection("token rechazado")
         self._set_state("disconnected")
         self._add_system(AUTH_REJECTED_TEXT, style="#ff8a8a")
@@ -496,10 +534,10 @@ class JarvisTerminal(App[int | None]):
                 await self._safe_close(client)
                 return
             self._connected = True
-            self._set_connection("conectado")
+            self._set_connection("conectado al Hub")
             if self._state == "disconnected":
                 self._set_state("idle")
-            self.query_one("#core", Core).set_connected(True)
+            self.query_one("#core", Orb).set_connected(True)
             self._sync_input_enabled()
 
             had_events = False
@@ -547,7 +585,7 @@ class JarvisTerminal(App[int | None]):
             self._session_id = event.session_id
         elif isinstance(event, Token):
             if self._current_reply is None or self._current_reply_text is None:
-                self._current_reply_text = Text("Jarvis: ", style=f"bold {ACCENT}")
+                self._current_reply_text = Text("jarvis > ", style="#7fe3ff")
                 self._current_reply = self._add_widget(self._current_reply_text, "jarvis")
             self._current_reply_text.append(event.text)
             self._current_reply.update(self._current_reply_text)
@@ -588,7 +626,7 @@ class JarvisTerminal(App[int | None]):
                 self._current_reply_text = None
                 self._set_busy(False)
         elif isinstance(event, MoodEvent):
-            self.query_one("#core", Core).set_mood(event.emotion)
+            self.query_one("#core", Orb).set_mood(event.emotion, event.intensity)
 
     async def _process_confirms(self) -> None:
         try:
@@ -624,7 +662,8 @@ class JarvisTerminal(App[int | None]):
         if not text or self._busy or not self._connected:
             return
         self.query_one("#input", Input).value = ""
-        self._add_widget(Text(f"Tú: {text}", style=f"bold {ACCENT}"), "user")
+        user_line = Text.assemble(("señor > ", "#8fb3c9"), (text, "#e6f1ff"))
+        self._add_widget(user_line, "user")
         self._current_reply = None
         self._current_reply_text = None
         self._set_busy(True)

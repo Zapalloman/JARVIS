@@ -110,7 +110,7 @@ def transcript_text(app: JarvisTerminal) -> str:
 
 def screen_text(app: JarvisTerminal) -> str:
     parts = [widget_text(widget) for widget in app.screen.query(Static)]
-    core = app.query_one("#core", app_module.Core)
+    core = app.query_one("#core", app_module.Orb)
     parts.append(widget_text(core))
     return "\n".join(parts)
 
@@ -196,9 +196,47 @@ async def test_mood_and_state_never_shown_as_text() -> None:
         lowered = visible.lower()
         for name in EMOTION_NAMES:
             assert name not in lowered
+        for name in (
+            "Sereno",
+            "Satisfecho",
+            "Divertido",
+            "Concentrado",
+            "Curioso",
+            "Preocupado",
+            "Alerta",
+            "Apenado",
+        ):
+            assert name.lower() not in lowered
         for number in ("-0.77", "0.77", "0.88", "0.66"):
             assert number not in visible
         assert "trabajando" in visible or "en espera" in visible
+
+
+async def test_layout_labels_footer_and_narrow_core_panel() -> None:
+    fake = FakeClient()
+    app = JarvisTerminal(lambda: fake, animate=False)
+    async with app.run_test(size=(100, 30)) as pilot:
+        await _started(pilot, app, fake)
+        await pilot.press(*"hola")
+        await pilot.press("enter")
+        await wait_until(pilot, lambda: len(fake.sent) == 1)
+        fake.inbox.put_nowait(Token("respuesta"))
+        fake.inbox.put_nowait(Done("s1", "p", "m"))
+        await wait_until(pilot, lambda: not app.query_one("#input", Input).disabled)
+        await pilot.pause()
+        assert app.query_one("#core-panel").display is True
+        visible = screen_text(app)
+        assert "J.A.R.V.I.S." in visible
+        assert "● conectado al Hub · en espera" in visible
+        assert "^L limpiar   ^Q salir" in visible
+        transcript = transcript_text(app)
+        assert "señor > hola" in transcript
+        assert "jarvis > respuesta" in transcript
+
+    narrow = JarvisTerminal(lambda: FakeClient(), animate=False)
+    async with narrow.run_test(size=(80, 30)) as pilot:
+        await pilot.pause()
+        assert narrow.query_one("#core-panel").display is False
 
 
 async def test_error_event_shows_system_line_and_reenables_input() -> None:
@@ -284,6 +322,9 @@ async def test_confirm_modal_truncates_args_and_renders_literally() -> None:
         screen = app.screen
         assert isinstance(screen, ConfirmScreen)
         assert len(screen.args_text) <= 2000
+        title = widget_text(screen.query_one("#confirm-title", Static))
+        assert title.startswith("CONFIRMACIÓN REQUERIDA · ")
+        assert "[bold]tool[/]" in title
         tool_text = widget_text(screen.query_one("#confirm-tool", Static))
         assert "[bold]tool[/]" in tool_text
         await pilot.press("n")

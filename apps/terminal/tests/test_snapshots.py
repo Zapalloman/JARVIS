@@ -131,3 +131,16 @@ def test_confirm_modal(snap_compare: Any) -> None:
         await pilot.pause()
 
     assert snap_compare(app, terminal_size=(100, 30), run_before=before)
+
+
+def test_alert_working(snap_compare: Any) -> None:
+    app, client = _app()
+
+    async def before(pilot: Pilot[Any]) -> None:
+        await wait_until(pilot, lambda: client.connected and app._connected)
+        client.inbox.put_nowait(MoodEvent("alert", -0.5, 0.8, 0.9, "model"))
+        client.inbox.put_nowait(StateEvent("working"))
+        await wait_until(pilot, lambda: app._state == "working")
+        await pilot.pause()
+
+    assert snap_compare(app, terminal_size=(100, 30), run_before=before)
