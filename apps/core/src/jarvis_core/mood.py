@@ -119,6 +119,80 @@ def fallback_mood(*, error: bool = False, confirm: bool = False, tool: bool = Fa
     )
 
 
+_WRAPPERS = "*_`"
+_MAX_WRAPPER = 3
+_CANDIDATE_STARTS = "[" + _WRAPPERS
+
+_MATCH = "match"
+_PARTIAL = "partial"
+_NO = "no"
+
+
+def _scan(text: str, *, allow_leading_ws: bool, final: bool) -> tuple[str, int, str]:
+    """Check whether ``text`` starts with a mood tag.
+
+    Accepted shape: optional whitespace (leading only), up to 3 markdown
+    wrapper chars (``*``, ``_``, `````), ``[[``, optional whitespace, ``mood``
+    followed by a non-word char, a body, ``]]``, then the same wrapper again if
+    it follows. The span from ``[[`` to ``]]`` is capped at 80 chars.
+
+    Returns ``(status, end, body)``: ``match`` with the index just past the
+    tag and the text between the brackets; ``partial`` when ``text`` ends
+    before it can tell (never when ``final``: the stream is over); ``no``
+    otherwise.
+    """
+    n = len(text)
+    i = 0
+    if allow_leading_ws:
+        while i < n and text[i].isspace():
+            i += 1
+    wrap_start = i
+    while i < n and i - wrap_start < _MAX_WRAPPER and text[i] in _WRAPPERS:
+        i += 1
+    wrapper = text[wrap_start:i]
+    if wrapper and len(set(wrapper)) != 1:
+        return _NO, 0, ""
+    open_at = i
+    for expected in "[[":
+        if i >= n:
+            return _PARTIAL, 0, ""
+        if text[i] != expected:
+            return _NO, 0, ""
+        i += 1
+    while i < n and text[i].isspace() and i - open_at < _MAX_TAG_LEN:
+        i += 1
+    for expected in "mood":
+        if i >= n:
+            return _PARTIAL, 0, ""
+        if text[i].lower() != expected:
+            return _NO, 0, ""
+        i += 1
+    if i >= n:
+        return _PARTIAL, 0, ""
+    if text[i].isalnum() or text[i] == "_":
+        return _NO, 0, ""
+    close_at = text.find("]]", i)
+    if close_at == -1:
+        if "[" in text[i:]:
+            return _NO, 0, ""
+        if n - open_at >= _MAX_TAG_LEN:
+            return _NO, 0, ""
+        return _PARTIAL, 0, ""
+    if close_at + 2 - open_at > _MAX_TAG_LEN or "[" in text[i:close_at]:
+        return _NO, 0, ""
+    body = text[open_at + 2 : close_at]
+    end = close_at + 2
+    if wrapper:
+        tail = text[end : end + len(wrapper)]
+        if tail == wrapper:
+            end += len(wrapper)
+        elif wrapper.startswith(tail):
+            if not final:
+                return _PARTIAL, 0, ""
+            end += len(tail)
+    return _MATCH, end, body
+
+
 class MoodStreamFilter:
     """Incremental mood-tag extractor for streamed model output."""
 
@@ -148,154 +222,52 @@ class MoodStreamFilter:
 
     def _drain(self, *, final: bool) -> str:
         out: list[str] = []
-        while True:
-            if not self._decided:
-                if not self._drain_leading(out, final=final):
-                    break
-                continue
-            if not self._drain_body(out, final=final):
-                break
+        if not self._decided and not self._drain_leading(final=final):
+            return ""
+        self._drain_body(out, final=final)
         return "".join(out)
 
-    def _drain_leading(self, out: list[str], *, final: bool) -> bool:
-        """Resolve or hold the leading candidate. Return True to keep looping."""
+    def _drain_leading(self, *, final: bool) -> bool:
+        """Resolve the leading candidate. Return False while it must be held."""
         if not self._pending:
+            return final
+        status, end, body = _scan(self._pending, allow_leading_ws=True, final=final)
+        if status == _PARTIAL and not final:
             return False
-
-        stripped = self._pending.lstrip()
-        if not stripped:
-            if not final:
-                return False
-            self._decided = True
-            return True
-
-        ws_len = len(self._pending) - len(stripped)
-        lower = stripped.lower()
-
-        if len(stripped) <= len(_TAG_PREFIX) and _TAG_PREFIX.startswith(lower):
-            if not final:
-                return False
-            self._decided = True
-            return True
-
-        if not lower.startswith(_TAG_PREFIX):
-            self._decided = True
-            return True
-
-        boundary = stripped[len(_TAG_PREFIX)]
-        if boundary.isalnum() or boundary == "_":
-            self._decided = True
-            return True
-
-        cand_start = ws_len
-        close_idx = self._pending.find("]]", cand_start + 2)
-        if close_idx != -1 and close_idx + 2 - cand_start <= _MAX_TAG_LEN:
-            end = close_idx + 2
-            mood = parse_tag(self._pending[cand_start + 2 : close_idx])
-            if mood is not None:
-                self._mood = mood
+        if status == _MATCH:
+            self._mood = parse_tag(body)
             self._pending = self._pending[end:]
             self._trim_ws = True
-            self._decided = True
-            return True
+        self._decided = True
+        return True
 
-        if close_idx != -1:
-            # Close exists but candidate is longer than the safety cap.
-            self._decided = True
-            return True
-
-        if len(self._pending) - cand_start >= _MAX_TAG_LEN:
-            self._decided = True
-            return True
-
-        if final:
-            self._decided = True
-            return True
-
-        return False
-
-    def _drain_body(self, out: list[str], *, final: bool) -> bool:
-        """Process post-leading text. Return True to keep looping."""
+    def _drain_body(self, out: list[str], *, final: bool) -> None:
+        """Emit post-leading text, deleting every tag and holding partial ones."""
         if self._trim_ws:
-            stripped = self._pending.lstrip()
-            if not stripped:
-                self._pending = ""
-                if not final:
-                    return False
-                self._trim_ws = False
-                return False
-            self._pending = stripped
+            self._pending = self._pending.lstrip()
+            if not self._pending and not final:
+                return
             self._trim_ws = False
-
-        if not self._pending:
-            return False
-
-        lower = self._pending.lower()
-        idx = lower.find("[[")
-        if idx == -1:
-            if final:
+        while self._pending:
+            k = next(
+                (i for i, ch in enumerate(self._pending) if ch in _CANDIDATE_STARTS),
+                -1,
+            )
+            if k == -1:
                 out.append(self._pending)
                 self._pending = ""
-                return False
-            if self._pending.endswith("["):
-                out.append(self._pending[:-1])
-                self._pending = "["
-            else:
-                out.append(self._pending)
-                self._pending = ""
-            return False
-
-        if idx > 0:
-            out.append(self._pending[:idx])
-            self._pending = self._pending[idx:]
-
-        lower = self._pending.lower()
-        if len(self._pending) < len(_TAG_PREFIX):
-            if _TAG_PREFIX.startswith(lower):
-                if final:
-                    out.append(self._pending)
-                    self._pending = ""
-                    return False
-                return False
+                return
+            if k:
+                out.append(self._pending[:k])
+                self._pending = self._pending[k:]
+            status, end, _ = _scan(self._pending, allow_leading_ws=False, final=final)
+            if status == _MATCH:
+                self._pending = self._pending[end:]
+                continue
+            if status == _PARTIAL and not final:
+                return
             out.append(self._pending[0])
             self._pending = self._pending[1:]
-            return True
-
-        if not lower.startswith(_TAG_PREFIX):
-            out.append(self._pending[0])
-            self._pending = self._pending[1:]
-            return True
-
-        if len(self._pending) == len(_TAG_PREFIX):
-            if final:
-                out.append(self._pending)
-                self._pending = ""
-                return False
-            return False
-
-        boundary = self._pending[len(_TAG_PREFIX)]
-        if boundary.isalnum() or boundary == "_":
-            out.append(self._pending[0])
-            self._pending = self._pending[1:]
-            return True
-
-        close_idx = self._pending.find("]]", 2)
-        if close_idx != -1 and close_idx + 2 <= _MAX_TAG_LEN:
-            self._pending = self._pending[close_idx + 2 :]
-            return True
-
-        if close_idx != -1 or len(self._pending) >= _MAX_TAG_LEN:
-            # Not a tag: release the leading bracket and keep scanning.
-            out.append(self._pending[0])
-            self._pending = self._pending[1:]
-            return True
-
-        if final:
-            out.append(self._pending)
-            self._pending = ""
-            return False
-
-        return False
 
 
 def extract_mood(text: str) -> tuple[str, Mood | None]:

@@ -256,6 +256,15 @@ def test_extract_malformed_leading_tag_followed_by_other_brackets() -> None:
         "[[mood\namused\t0.1\t0.2\t0.3]]Hi",
         "Hola [",
         "Hola [[mo",
+        "[[ mood calm ]] Sí, señor.",
+        "**[[mood amused 0.4]]** Lo sospechaba.",
+        "`[[mood calm]]` Hola",
+        "Hola **[[mood alert 1 1 1]]** señor",
+        "**Nota:** sin etiqueta",
+        "*[[mood calm]]",
+        "**[[mood calm]]*",
+        "*_[[mood calm]]_* hola",
+        "Hola *",
     ],
 )
 def test_stream_matches_extract_for_every_chunking(sample: str) -> None:
@@ -402,3 +411,39 @@ def test_parse_tag_accepts_scientific_notation_and_finite_values() -> None:
     assert mood == Mood("calm", 0.1, 0.0, 0.5, "model")
     assert mood is not None
     assert math.isfinite(mood.valence)
+
+
+def test_space_inside_brackets_is_still_a_tag() -> None:
+    clean, mood = extract_mood("[[ mood calm ]] Sí, señor.")
+    assert clean == "Sí, señor."
+    assert mood == Mood("calm", 0.2, 0.15, 0.3, "model")
+
+
+def test_markdown_wrapped_leading_tag_is_stripped_with_its_wrapper() -> None:
+    clean, mood = extract_mood("**[[mood amused 0.4]]** Lo sospechaba.")
+    assert clean == "Lo sospechaba."
+    assert mood == Mood("amused", 0.4, 0.35, 0.4, "model")
+    assert extract_mood("`[[mood calm]]` Hola")[0] == "Hola"
+
+
+def test_markdown_wrapped_midstream_tag_is_removed_and_ignored() -> None:
+    clean, mood = extract_mood("Hola **[[mood alert 1 1 1]]** señor")
+    assert clean == "Hola  señor"
+    assert mood is None
+
+
+def test_wrapped_tag_at_end_of_stream_is_still_removed() -> None:
+    assert extract_mood("**[[mood calm]]*") == ("", Mood("calm", 0.2, 0.15, 0.3, "model"))
+    assert extract_mood("Ok **[[mood calm]]") == ("Ok ", None)
+
+
+def test_mixed_wrappers_are_not_a_tag_wrapper() -> None:
+    clean, mood = extract_mood("*_[[mood calm]]_* hola")
+    assert "[[mood" not in clean
+    assert mood is None
+
+
+def test_markdown_without_tag_is_unchanged_and_not_held() -> None:
+    stream = MoodStreamFilter()
+    assert stream.feed("**Nota:** sin etiqueta") == "**Nota:** sin etiqueta"
+    assert stream.decided is True
