@@ -2,7 +2,7 @@
 
 One-page map for agents (Claude Code, Codex). Read this instead of the whole repo, then open only the files the task touches. Keep it under ~150 lines. Update it in every handoff when the status or the map changes.
 
-_Last updated: 2026-12-14._
+_Last updated: 2026-12-31._
 
 ## What it is
 A personal assistant that runs 24/7 on the owner's Mac (the "Hub"). It has a Python core, a PWA for the iPhone, voice, and a browser it drives (BrowserOS) for the owner's web accounts. It routes between local Ollama and cloud models. Answers are in Spanish, with a MCU butler persona.
@@ -25,6 +25,7 @@ A personal assistant that runs 24/7 on the owner's Mac (the "Hub"). It has a Pyt
   - A generic MCP client, starting with Canvas read-only (`~/uni/canvas-mcp`) and the Klipper 3D printer.
   - Spotify, Outlook, messaging.
   - Ollama's `think` parameter.
+- UI/UX redesign with a hidden mood profile: phase 1 of 6 (core) done on branch `claude/project-thread-jrx97z`. `jarvis_core/mood.py`; opt-in WS events `mood`/`state` (`"mood": true` in the chat message).
 - Latest handoff: `docs/sessions/latest.md`.
 
 ## Map (apps/core/src/jarvis_core)
