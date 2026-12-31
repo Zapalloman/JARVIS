@@ -101,7 +101,7 @@ cd apps/core && echo y | uv run jarvis "envíame un correo de prueba a mí mismo
 
 ## .env relevante (ya configurado en este hub)
 - `JARVIS_SPEAKER_DEVICE=10` (pulse; antes 14 inexistente → audio mudo, ya arreglado).
-- `JARVIS_OWNER_EMAIL=javierfariascarcamo.jfc@gmail.com`.
+- `JARVIS_OWNER_EMAIL=<owner email>`.
 - `JARVIS_STRICT_LOCAL_FOR_PERSONAL=false` (+ consentimiento recordado en `data/consent.json`).
 
 ## Próximos pasos (roadmap)
