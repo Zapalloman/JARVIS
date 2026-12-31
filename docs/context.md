@@ -25,7 +25,7 @@ A personal assistant that runs 24/7 on the owner's Mac (the "Hub"). It has a Pyt
   - A generic MCP client, starting with Canvas read-only (`~/uni/canvas-mcp`) and the Klipper 3D printer.
   - Spotify, Outlook, messaging.
   - Ollama's `think` parameter.
-- UI/UX redesign with a hidden mood profile: phase 1 of 6 (core) done on branch `claude/project-thread-jrx97z`. `jarvis_core/mood.py`; opt-in WS events `mood`/`state` (`"mood": true` in the chat message).
+- UI/UX redesign with a hidden mood profile: phases 1 (core) and 2 (quality battery: minimax-m3 97.5 %, 0 leaks) done. `jarvis_core/mood.py`; opt-in WS events `mood`/`state` (`"mood": true` in the chat message). Next: phase 3, PWA core.
 - Latest handoff: `docs/sessions/latest.md`.
 
 ## Map (apps/core/src/jarvis_core)
