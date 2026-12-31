@@ -227,6 +227,21 @@ class Settings(BaseSettings):
         description="CPU threads for sherpa-onnx inference (ignored on cuda).",
     )
 
+    # ── Desktop observation (read-only, off by default) ───────────────
+    desktop_enabled: bool = Field(
+        default=False,
+        validation_alias="JARVIS_DESKTOP_ENABLED",
+        description="Offer desktop_observe (accessibility tree as text, no screenshots).",
+    )
+    desktop_driver: Path = Field(
+        default=Path.home() / ".local/bin/cua-driver",
+        validation_alias="JARVIS_DESKTOP_DRIVER",
+        description="Cua Driver CLI (MIT). Its MCP server runs as `cua-driver mcp`.",
+    )
+    desktop_timeout_seconds: float = Field(
+        default=20.0, ge=1.0, le=120.0, validation_alias="JARVIS_DESKTOP_TIMEOUT"
+    )
+
     # ── OS tools ──────────────────────────────────────────────────
     workspace: Path = Field(
         # Owner data lives outside the code repo (D10). The folder name is

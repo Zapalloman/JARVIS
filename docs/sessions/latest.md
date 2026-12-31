@@ -1,1 +1,1 @@
-2026-12-18-opencode-worker-generic.md
+2026-12-31-desktop-observe-pilot.md
