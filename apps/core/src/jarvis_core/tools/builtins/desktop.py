@@ -59,6 +59,13 @@ BLOCKED_APP_PATTERNS: tuple[str, ...] = (
     "passwords",
     "authenticator",
     "authy",
+    # Terminals (scrollback can hold keys and tokens)
+    "terminal",
+    "iterm2",
+    "warp",
+    "ghostty",
+    # Private chats
+    "whatsapp",
     # System security
     "system settings",
     "system preferences",

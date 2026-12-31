@@ -399,3 +399,35 @@ async def test_blocked_name_refused_even_when_not_running(
             DesktopObserveArgs(mode="window", app="Ajustes del Sistema"), ToolContext()
         )
     assert [c[1] for c in calls] == ["list_apps"]
+
+
+@pytest.mark.parametrize(
+    ("name", "bundle_id"),
+    [
+        ("Terminal", "com.apple.Terminal"),
+        ("iTerm2", "com.googlecode.iterm2"),
+        ("Warp", "dev.warp.Warp-Stable"),
+        ("Ghostty", "com.mitchellh.ghostty"),
+        ("\u200eWhatsApp", "net.whatsapp.WhatsApp"),
+        ("WhatsApp", ""),
+    ],
+)
+def test_terminals_and_whatsapp_are_blocked(name: str, bundle_id: str) -> None:
+    assert is_blocked_app(name, bundle_id) is True
+
+
+def test_similar_names_not_blocked() -> None:
+    assert is_blocked_app("Warpinator", "") is False
+    assert is_blocked_app("Zed", "dev.zed.Zed") is False
+
+
+@pytest.mark.parametrize("asked", ["Terminal", "terminal", "WhatsApp", "whatsapp", "iTerm2"])
+async def test_terminal_and_whatsapp_refused_by_name(
+    monkeypatch: pytest.MonkeyPatch, asked: str
+) -> None:
+    calls = _install_fake(monkeypatch, responses={"list_apps": APPS_JSON})
+    with pytest.raises(ToolError, match="Por privacidad"):
+        await DesktopObserveTool(SERVER).execute(
+            DesktopObserveArgs(mode="window", app=asked), ToolContext()
+        )
+    assert [c[1] for c in calls] == ["list_apps"]
