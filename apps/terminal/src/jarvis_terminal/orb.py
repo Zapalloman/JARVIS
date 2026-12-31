@@ -164,33 +164,10 @@ def blend(a: OrbParams, b: OrbParams, k: float) -> OrbParams:
 # aspect correction is 1.0.
 _DOT_ASPECT = 1.0
 _RING_SAMPLES_PER_DOT = 6.0
-
-
-def _build_network() -> tuple[tuple[tuple[float, float], ...], tuple[tuple[int, int], ...]]:
-    rng = random.Random(7)
-    nodes: list[tuple[float, float]] = []
-    for _ in range(24):
-        angle = rng.uniform(0.0, math.tau)
-        radius = math.sqrt(rng.uniform(0.38 * 0.38, 0.90 * 0.90))
-        nodes.append((radius * math.cos(angle), radius * math.sin(angle)))
-
-    edge_set: set[tuple[int, int]] = set()
-    for i, (xi, yi) in enumerate(nodes):
-        distances = sorted(
-            (
-                math.hypot(xi - xj, yi - yj),
-                j,
-            )
-            for j, (xj, yj) in enumerate(nodes)
-            if i != j
-        )
-        # Alternate between two and three nearest neighbours per node.
-        for _, j in distances[: 2 + (i % 2)]:
-            edge_set.add((min(i, j), max(i, j)))
-    return tuple(nodes), tuple(sorted(edge_set))
-
-
-_NODES, _EDGES = _build_network()
+_CORE_BASE_RADIUS = 3.5
+_CORE_BREATH = 1.0
+_CORE_HALO_GAP = 2.0
+_MIN_NODE_SEPARATION = 4.0
 
 
 def _plot(
@@ -226,6 +203,148 @@ def _bresenham(x0: int, y0: int, x1: int, y1: int) -> list[tuple[int, int]]:
             error += dx
             y += sy
     return points
+
+
+def _network_nodes(
+    cx: float,
+    cy: float,
+    inner_radius: float,
+    scale: float,
+) -> list[tuple[int, int]]:
+    """Place 24 nodes in two staggered rings, filling the inner ring."""
+    network_radius = max(0.5, inner_radius - 3.0)
+    max_core_radius = _CORE_BASE_RADIUS * scale + _CORE_BREATH
+    min_required = max_core_radius + _CORE_HALO_GAP + 2.0
+    lower = max(0.25 * network_radius, min_required + 0.75)
+    upper = max(0.0, network_radius - 0.75)
+    if lower >= upper:
+        lower = max(0.0, min(lower, upper * 0.6))
+        upper = max(lower, upper)
+
+    rng = random.Random(7)
+    points: list[list[float]] = []
+    for circle_index, fraction in enumerate((0.52, 0.98)):
+        base_radius = min(upper, max(lower, fraction * network_radius))
+        angle_offset = 0.0 if circle_index == 0 else math.pi / 12.0
+        for index in range(12):
+            angle = math.tau * index / 12.0 + angle_offset
+            jitter = 1.0 + rng.uniform(-0.15, 0.15)
+            radius = min(upper, max(lower, base_radius * jitter))
+            points.append(
+                [
+                    cx + radius * math.cos(angle),
+                    cy + radius * math.sin(angle) * _DOT_ASPECT,
+                ]
+            )
+
+    def clamp_to_annulus() -> None:
+        for point in points:
+            dx = point[0] - cx
+            dy = point[1] - cy
+            radius = math.hypot(dx, dy)
+            if radius <= 0:
+                continue
+            target = min(upper, max(lower, radius))
+            factor = target / radius
+            point[0] = cx + dx * factor
+            point[1] = cy + dy * factor
+
+    # Spread overlaps while keeping every centre inside the allowed annulus.
+    for _ in range(80):
+        moved = False
+        for i in range(len(points)):
+            for j in range(i + 1, len(points)):
+                dx = points[j][0] - points[i][0]
+                dy = points[j][1] - points[i][1]
+                distance = math.hypot(dx, dy)
+                if distance >= _MIN_NODE_SEPARATION + 0.4:
+                    continue
+                if distance < 1e-6:
+                    angle = math.tau * ((i * 7 + j * 13) % len(points)) / len(points)
+                    ux, uy = math.cos(angle), math.sin(angle)
+                else:
+                    ux, uy = dx / distance, dy / distance
+                push = (_MIN_NODE_SEPARATION + 0.4 - distance) / 2.0
+                points[i][0] -= ux * push
+                points[i][1] -= uy * push
+                points[j][0] += ux * push
+                points[j][1] += uy * push
+                moved = True
+        clamp_to_annulus()
+        if not moved:
+            break
+
+    # Rounding can shave the gap slightly; verify on integer centres.
+    for _ in range(80):
+        rounded = [(round(point[0]), round(point[1])) for point in points]
+        had_overlap = False
+        for i in range(len(rounded)):
+            for j in range(i + 1, len(rounded)):
+                dx = rounded[j][0] - rounded[i][0]
+                dy = rounded[j][1] - rounded[i][1]
+                distance = math.hypot(dx, dy)
+                if distance >= _MIN_NODE_SEPARATION:
+                    continue
+                had_overlap = True
+                fdx = points[j][0] - points[i][0]
+                fdy = points[j][1] - points[i][1]
+                fdistance = math.hypot(fdx, fdy)
+                if fdistance < 1e-6:
+                    angle = math.tau * ((i * 5 + j * 11) % len(points)) / len(points)
+                    ux, uy = math.cos(angle), math.sin(angle)
+                else:
+                    ux, uy = fdx / fdistance, fdy / fdistance
+                push = (_MIN_NODE_SEPARATION - distance) / 2.0 + 0.3
+                points[i][0] -= ux * push
+                points[i][1] -= uy * push
+                points[j][0] += ux * push
+                points[j][1] += uy * push
+        clamp_to_annulus()
+        if not had_overlap:
+            break
+
+    return [(round(point[0]), round(point[1])) for point in points]
+
+
+def _network_edges(nodes: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    edge_set: set[tuple[int, int]] = set()
+    for i, (xi, yi) in enumerate(nodes):
+        distances = sorted(
+            (
+                math.hypot(xi - xj, yi - yj),
+                j,
+            )
+            for j, (xj, yj) in enumerate(nodes)
+            if i != j
+        )
+        # Alternate between two and three nearest neighbours per node.
+        for _, j in distances[: 2 + (i % 2)]:
+            edge_set.add((min(i, j), max(i, j)))
+    return sorted(edge_set)
+
+
+def _spoke_nodes(
+    nodes: list[tuple[int, int]],
+    cx: float,
+    cy: float,
+) -> list[int]:
+    """Pick the four nodes closest to the cardinal directions for spokes."""
+    chosen: list[int] = []
+    targets = (0.0, math.pi / 2.0, math.pi, 3.0 * math.pi / 2.0)
+    for target in targets:
+        best_index = -1
+        best_difference = math.inf
+        for index, (x, y) in enumerate(nodes):
+            if index in chosen:
+                continue
+            angle = math.atan2((y - cy) / _DOT_ASPECT, x - cx)
+            difference = abs((angle - target + math.pi) % math.tau - math.pi)
+            if difference < best_difference:
+                best_difference = difference
+                best_index = index
+        if best_index >= 0:
+            chosen.append(best_index)
+    return chosen
 
 
 def _trace_ring_points(
@@ -287,21 +406,36 @@ def _ring_radii(outer_radius: float) -> tuple[float, float, float]:
     return outer_radius, outer_radius - gap, outer_radius - 2.0 * gap
 
 
+def _orb_geometry(
+    width_cells: int,
+    height_cells: int,
+) -> tuple[float, float, tuple[float, float, float]]:
+    dot_width = width_cells * 2
+    dot_height = height_cells * 4
+    cx = (dot_width - 1) / 2.0
+    cy = (dot_height - 1) / 2.0
+    outer_radius = min(dot_width, dot_height) * 0.45
+    return cx, cy, _ring_radii(outer_radius)
+
+
+def _core_radius(params: OrbParams, time_s: float) -> float:
+    breath = (
+        math.sin(math.tau * time_s / params.pulse)
+        if math.isfinite(params.pulse) and params.pulse > 0
+        else 0.0
+    )
+    return max(1.0, _CORE_BASE_RADIUS * params.scale + _CORE_BREATH * breath)
+
+
 def _draw_core(
     canvas: BrailleCanvas,
     colors: dict[tuple[int, int], str],
     cx: float,
     cy: float,
     params: OrbParams,
-    time_s: float,
+    core_radius: float,
 ) -> None:
-    breath = (
-        math.sin(math.tau * time_s / params.pulse)
-        if math.isfinite(params.pulse) and params.pulse > 0
-        else 0.0
-    )
-    core_radius = max(1.0, 3.5 * params.scale + breath)
-    halo_radius = core_radius + 2.0
+    halo_radius = core_radius + _CORE_HALO_GAP
 
     min_x = max(0, math.floor(cx - core_radius))
     max_x = min(canvas.width_cells * 2 - 1, math.ceil(cx + core_radius))
@@ -335,32 +469,39 @@ def render_orb(
     canvas = BrailleCanvas(width_cells, height_cells)
     colors: dict[tuple[int, int], str] = {}
 
-    dot_width = width_cells * 2
-    dot_height = height_cells * 4
-    cx = (dot_width - 1) / 2.0
-    cy = (dot_height - 1) / 2.0
-    outer_radius = min(dot_width, dot_height) * 0.45
-    ring_radii = _ring_radii(outer_radius)
+    cx, cy, ring_radii = _orb_geometry(width_cells, height_cells)
     inner_radius = ring_radii[2]
+    core_radius = _core_radius(params, t)
+    halo_radius = core_radius + _CORE_HALO_GAP
 
     # 1. Neural network inside the inner ring (lowest colour priority).
-    node_limit = max(0.5, inner_radius - 4.5)
-    node_positions = [
-        (
-            round(cx + nx * node_limit),
-            round(cy + ny * node_limit * _DOT_ASPECT),
-        )
-        for nx, ny in _NODES
-    ]
+    node_positions = _network_nodes(cx, cy, inner_radius, params.scale)
+    edges = _network_edges(node_positions)
     frame = math.floor(t * 4)
-    for edge_index, (i, j) in enumerate(_EDGES):
-        digest = hashlib.sha256(f"{edge_index}:{frame}".encode()).digest()
+
+    def edge_is_lit(index: int) -> bool:
+        digest = hashlib.sha256(f"{index}:{frame}".encode()).digest()
         ratio = int.from_bytes(digest[:4], "big") / 0x100000000
-        if ratio < params.net:
-            x0, y0 = node_positions[i]
-            x1, y1 = node_positions[j]
-            for x, y in _bresenham(x0, y0, x1, y1):
-                _plot(canvas, colors, x, y, params.accent)
+        return ratio < params.net
+
+    for edge_index, (i, j) in enumerate(edges):
+        if not edge_is_lit(edge_index):
+            continue
+        x0, y0 = node_positions[i]
+        x1, y1 = node_positions[j]
+        for x, y in _bresenham(x0, y0, x1, y1):
+            _plot(canvas, colors, x, y, params.accent)
+
+    for spoke_index, node_index in enumerate(_spoke_nodes(node_positions, cx, cy)):
+        if not edge_is_lit(len(edges) + spoke_index):
+            continue
+        nx, ny = node_positions[node_index]
+        angle = math.atan2((ny - cy) / _DOT_ASPECT, nx - cx)
+        sx = round(cx + halo_radius * math.cos(angle))
+        sy = round(cy + halo_radius * math.sin(angle) * _DOT_ASPECT)
+        for x, y in _bresenham(sx, sy, nx, ny):
+            _plot(canvas, colors, x, y, params.accent)
+
     for x, y in node_positions:
         for dx in (0, 1):
             for dy in (0, 1):
@@ -376,7 +517,7 @@ def render_orb(
         _draw_ring(canvas, colors, cx, cy, radius, color, period, t, dashes, duty)
 
     # 3. Core disc and halo (highest colour priority).
-    _draw_core(canvas, colors, cx, cy, params, t)
+    _draw_core(canvas, colors, cx, cy, params, core_radius)
 
     braille_rows = canvas.rows()
     result: list[list[tuple[str, str]]] = []

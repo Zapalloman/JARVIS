@@ -3,10 +3,14 @@ from __future__ import annotations
 import math
 
 from jarvis_terminal.orb import (
+    _CORE_HALO_GAP,
     _DOT_ASPECT,
     MOODS,
     BrailleCanvas,
     OrbParams,
+    _core_radius,
+    _network_nodes,
+    _orb_geometry,
     _trace_ring_points,
     blend,
     orb_params,
@@ -54,6 +58,35 @@ def test_ring_tracing_is_continuous_without_dashes() -> None:
         assert any(math.hypot(x - target_x, y - target_y) <= 1.0 for x, y in points), (
             f"gap at angle {angle}"
         )
+
+
+def test_network_fills_inner_ring_and_stays_outside_halo() -> None:
+    params = MOODS["calm"]
+    cx, cy, radii = _orb_geometry(42, 22)
+    inner_radius = radii[2]
+    nodes = _network_nodes(cx, cy, inner_radius, params.scale)
+    assert len(nodes) == 24
+
+    distances = [math.hypot(x - cx, (y - cy) / _DOT_ASPECT) for x, y in nodes]
+    assert max(distances) > 0.7 * inner_radius
+    assert inner_radius - max(distances) >= 3.0 - 1e-6
+    assert min(distances) >= 0.25 * (inner_radius - 3.0)
+
+    max_halo_radius = (
+        max(_core_radius(params, params.pulse * fraction) for fraction in (0.0, 0.25, 0.5, 0.75))
+        + _CORE_HALO_GAP
+    )
+    assert min(distances) >= max_halo_radius + 2.0 - 1e-6
+
+    for i in range(len(nodes)):
+        for j in range(i + 1, len(nodes)):
+            assert (
+                math.hypot(
+                    nodes[i][0] - nodes[j][0],
+                    nodes[i][1] - nodes[j][1],
+                )
+                >= 4.0
+            )
 
 
 def test_all_moods_are_defined() -> None:
