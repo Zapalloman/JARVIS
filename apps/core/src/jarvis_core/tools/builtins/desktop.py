@@ -21,12 +21,14 @@ import logging
 import re
 import unicodedata
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
 from jarvis_core.config import Settings
 from jarvis_core.mcp_client import McpCallError, McpServerConfig, call_read_only
+from jarvis_core.redact.secrets import env_secret_values, mask_secrets
 from jarvis_core.tools.base import Tool, ToolContext, ToolError
 
 logger = logging.getLogger(__name__)
@@ -59,11 +61,6 @@ BLOCKED_APP_PATTERNS: tuple[str, ...] = (
     "passwords",
     "authenticator",
     "authy",
-    # Terminals (scrollback can hold keys and tokens)
-    "terminal",
-    "iterm2",
-    "warp",
-    "ghostty",
     # Private chats
     "whatsapp",
     # System security
@@ -279,8 +276,10 @@ class DesktopObserveTool(Tool[DesktopObserveArgs, dict[str, Any]]):
     args_schema = DesktopObserveArgs
     sensitivity = "safe"
 
-    def __init__(self, server: McpServerConfig) -> None:
+    def __init__(self, server: McpServerConfig, env_file: Path | None = None) -> None:
         self._server = server
+        # Literal values of Jarvis' own .env are masked if a window shows them.
+        self._env_file = env_file
 
     async def _call(self, tool: str, arguments: dict[str, Any], *, structured: bool) -> str:
         try:
@@ -345,7 +344,11 @@ class DesktopObserveTool(Tool[DesktopObserveArgs, dict[str, Any]]):
         if args.query:
             state["query"] = args.query
         tree = await self._call("get_window_state", state, structured=False)
-        return self._wrap(f"App: {app.name}\n{tree}")
+        known = env_secret_values(self._env_file) if self._env_file else []
+        masked, count = mask_secrets(tree, known)
+        result = self._wrap(f"App: {app.name}\n{masked}")
+        result["secrets_masked"] = count
+        return result
 
 
 def desktop_server(settings: Settings) -> McpServerConfig | None:

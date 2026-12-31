@@ -403,31 +403,53 @@ async def test_blocked_name_refused_even_when_not_running(
 
 @pytest.mark.parametrize(
     ("name", "bundle_id"),
+    [("\u200eWhatsApp", "net.whatsapp.WhatsApp"), ("WhatsApp", "")],
+)
+def test_whatsapp_is_blocked(name: str, bundle_id: str) -> None:
+    assert is_blocked_app(name, bundle_id) is True
+
+
+@pytest.mark.parametrize(
+    ("name", "bundle_id"),
     [
         ("Terminal", "com.apple.Terminal"),
         ("iTerm2", "com.googlecode.iterm2"),
         ("Warp", "dev.warp.Warp-Stable"),
         ("Ghostty", "com.mitchellh.ghostty"),
-        ("\u200eWhatsApp", "net.whatsapp.WhatsApp"),
-        ("WhatsApp", ""),
+        ("Zed", "dev.zed.Zed"),
     ],
 )
-def test_terminals_and_whatsapp_are_blocked(name: str, bundle_id: str) -> None:
-    assert is_blocked_app(name, bundle_id) is True
+def test_terminals_are_readable(name: str, bundle_id: str) -> None:
+    # The owner wants Jarvis to read terminals; secrets are masked instead.
+    assert is_blocked_app(name, bundle_id) is False
 
 
-def test_similar_names_not_blocked() -> None:
-    assert is_blocked_app("Warpinator", "") is False
-    assert is_blocked_app("Zed", "dev.zed.Zed") is False
-
-
-@pytest.mark.parametrize("asked", ["Terminal", "terminal", "WhatsApp", "whatsapp", "iTerm2"])
-async def test_terminal_and_whatsapp_refused_by_name(
-    monkeypatch: pytest.MonkeyPatch, asked: str
-) -> None:
+@pytest.mark.parametrize("asked", ["WhatsApp", "whatsapp"])
+async def test_whatsapp_refused_by_name(monkeypatch: pytest.MonkeyPatch, asked: str) -> None:
     calls = _install_fake(monkeypatch, responses={"list_apps": APPS_JSON})
     with pytest.raises(ToolError, match="Por privacidad"):
         await DesktopObserveTool(SERVER).execute(
             DesktopObserveArgs(mode="window", app=asked), ToolContext()
         )
     assert [c[1] for c in calls] == ["list_apps"]
+
+
+async def test_window_secrets_are_masked(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    env = tmp_path / ".env"
+    env.write_text("OPENCODE_API_KEY=synthetic-env-value-123456\nJARVIS_DESKTOP_ENABLED=true\n")
+    tree = (
+        'AXTextArea = "$ echo $OPENCODE_API_KEY\nsynthetic-env-value-123456\n'
+        'export GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123\nhola mundo"'
+    )
+    _install_fake(
+        monkeypatch,
+        responses={"list_apps": APPS_JSON, "list_windows": WINDOWS_JSON, "get_window_state": tree},
+    )
+    out = await DesktopObserveTool(SERVER, env_file=env).execute(
+        DesktopObserveArgs(mode="window", app="Notas"), ToolContext()
+    )
+    inner = _inner(out["content"])
+    assert "synthetic-env-value-123456" not in inner
+    assert "ghp_abcdefghijklmnopqrstuvwxyz0123" not in inner
+    assert "hola mundo" in inner
+    assert out["secrets_masked"] >= 2

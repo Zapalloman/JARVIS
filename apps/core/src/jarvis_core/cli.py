@@ -179,7 +179,7 @@ def _build_dispatcher(confirm_provider: ConfirmationProvider | None) -> ToolDisp
     # Desktop observation (accessibility tree as text), off unless enabled in .env.
     desktop = desktop_server(settings)
     if desktop is not None:
-        d.register(DesktopObserveTool(desktop))
+        d.register(DesktopObserveTool(desktop, env_file=ENV_FILE))
     # Google integrations (Calendar/Gmail/Drive) — DEPRECATED 2026-08:
     # All personal-account actions now go through the supervised BrowserOS
     # browser (browser-first, D4). The API clients are kept in
