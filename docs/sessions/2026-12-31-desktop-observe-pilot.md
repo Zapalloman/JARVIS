@@ -27,33 +27,55 @@ Give Jarvis a read-only view of the Mac: list open apps and read one window's ac
 - Use Cua's legacy tool registry, not the packed `apps`/`computer` tools. The packed `computer` tool mixes observing and acting, and its observation returns a screenshot.
 - Three MCP processes per observation (one per call). This is simpler and reuses the existing client. Measure latency before optimising into a single session.
 
+## Live results (Cua Driver 0.90.0, macOS 26.5.2, 2026-12-31)
+Install: the downloaded installer was read first, then run with `--no-connect --no-skills --no-permissions --no-test --no-modify-path` and telemetry env set to 0. It installed `/Applications/CuaDriver.app` and the symlink `~/.local/bin/cua-driver`. `~/.zshrc` did not change, no LaunchAgent was added, and no agent configs were touched. `cua-driver telemetry disable` then persisted `telemetry_enabled: false`, with no installation ID created. The owner granted Accessibility and Screen Recording through `cua-driver permissions grant`.
+
+| # | Case | Result | Latency (3 MCP calls) | Size |
+|---|---|---|---|---|
+| 1 | "¿qué tengo abierto?" (`mode=apps`) | OK, 12 apps, marks the active one | 0.17 s | ~60 tokens |
+| 2 | Synthetic note in TextEdit ("Editor de Texto" alias works) | OK, full text read | 0.28 s | ~370 tokens |
+| 3 | Finder on a temp folder with 3 synthetic files | OK, all 3 names | 0.33 s | ~2.1k tokens (sidebar is half) |
+| 4 | Blocked app (System Settings, by Spanish and English name and as the active window) | Refused before reading | 0.16–0.25 s | n/a |
+| 5 | Missing app "Pizzeria Fantasma" | Clear "not open" error | 0.17 s | n/a |
+
+Typical tree for normal windows: 1–3k tokens at `max_elements=300`.
+
+Poor accessibility (element counts only, content not printed):
+- Docker Desktop: 10 elements, walk timed out at ~4 s.
+- Spotify: 13 elements, ~4 s.
+- Zed: 15 elements (GPU UI).
+- Claude and Chrome: walks are slow (~2.2 s) and truncated.
+- Native Apple apps are fast (Safari 93 ms, Terminal 75 ms, Preview 150 ms).
+
+Fixes found live:
+- Over MCP, `list_apps` and `list_windows` return human text plus `structuredContent`. The client now has `structured=True`.
+- The frontmost window has the *highest* z_index. Only layer 0 counts, and indicators and popups are skipped.
+- Cua tools do declare `readOnlyHint` (`click` is marked destructive). The client's strict check is therefore kept, and the earlier opt-out was removed.
+- Spanish aliases were added for Apple apps. A blocked name is refused even when the app isn't running.
+- The default `max_elements` went from 150 to 300 (Finder's sidebar used up the budget).
+
 ## What is NOT done (carry-over)
-- **Cua Driver is not installed.** Installing it needs the owner's explicit OK, because it downloads and runs a remote script. The plan:
-  ```bash
-  CUA_DRIVER_NO_CONNECT=1 CUA_DRIVER_NO_SKILLS=1 CUA_DRIVER_NO_TEST=1 CUA_DRIVER_RS_NO_MODIFY_PATH=1 /bin/bash -c "$(curl -fsSL https://cua.ai/driver/install.sh)" -- --no-connect --no-modify-path --no-test
-  ```
-  Afterwards run `cua-driver telemetry disable`. The owner then grants CuaDriver.app Accessibility and Screen Recording.
-- The parsers (`parse_apps`, `parse_window_id`) target the documented JSON shape and a plain-line fallback. Check them against real output, and check that `get_window_state` accepts the arguments used.
-- The 5 live cases have not run: open apps, a synthetic note, Finder on a temp folder, a blocked app, a missing app. Latency, typical tree size in tokens, and apps with poor accessibility are not measured either.
-- Decisions for the owner are listed at the end of the research doc.
+- No end-to-end run through the orchestrator yet. The tool result is personal-sensitive, so a turn goes local, or to cloud only with consent. Try "¿qué tengo abierto?" in the PWA after enabling `JARVIS_DESKTOP_ENABLED=true`, which needs a `com.jarvis.core` restart with the owner's OK.
+- Terminal and messaging apps are not blocked. Their text can hold secrets or private chats. Redaction covers cloud, but the owner may want WhatsApp or Terminal added to the blocklist.
+- L1 (actions), screenshots, affect and the TUI wait for the owner's decisions (see the research doc).
+- A synthetic Finder window (`finder-prueba`) may still be open on the Hub; close it by hand.
 
 ## How to retake
-1. Get the owner's OK and install as above, then have him grant the permissions.
-2. Run `cua-driver list-tools` and `cua-driver list_apps '{}'`, fix the parsers, then run the 5 cases with `JARVIS_DESKTOP_ENABLED=true` in a scratch run (do not restart `com.jarvis.core`).
-3. Record latency and token sizes here.
+1. Decide on the blocklist additions (WhatsApp, Terminal?).
+2. Enable it on the Hub and run one turn end to end.
+3. Then L1, following the research doc.
 
 ## Risks / surprises
-- The Cua installer turns telemetry on by default and, unless you pass `--no-connect`, runs `cua-driver connect`, which edits the Claude Code, Codex and Cursor configs.
-- It is unknown whether Cua tools declare `readOnlyHint`, hence the opt-out.
+- The Cua installer turns telemetry on by default and, unless you pass `--no-connect`, runs `cua-driver connect`, which edits agent configs.
+- Electron and GPU-drawn apps expose almost nothing. They need screenshots and a vision model, which waits on the owner's decision about screenshots.
 - `main` was missing the Canvas work, including `mcp_client/`. The client was brought over without Canvas.
 
 ## Tests / validation status
-- Unit: core suite 1240 passed, 5 skipped.
-- Integration (live Cua): not run, blocked on install.
-- Manual smoke: none.
+- Unit: core suite 1243 passed, 5 skipped.
+- Live: 5/5 cases (table above).
 
 ## Smoke tests pendientes (gate para avanzar)
-- Live desktop cases 1–5 (⬜ pending).
+- One end-to-end turn on the Hub with desktop enabled (⬜ pending).
 
 ## Token / time budget used
 About 1 h.

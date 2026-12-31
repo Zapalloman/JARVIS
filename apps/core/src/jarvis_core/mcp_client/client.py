@@ -10,6 +10,7 @@ because it looks for `.env` in the parent folders, and would find Jarvis' own.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 from typing import Any, TextIO
 
@@ -49,13 +50,12 @@ async def call_read_only(
     arguments: dict[str, Any],
     *,
     allowed: frozenset[str],
-    require_read_only_hint: bool = True,
+    structured: bool = False,
 ) -> str:
     """Call an allowed read-only tool on a local MCP server and return its text.
 
-    ``require_read_only_hint=False`` is only for servers whose tools do not
-    annotate themselves; the caller must then pin the allowlist to tools known
-    to be read-only and fix the arguments that could make them mutate.
+    With ``structured=True`` the tool's ``structuredContent`` is returned as
+    JSON when the server sends one (falling back to the text blocks).
     """
     if tool not in allowed:
         raise McpCallError(
@@ -99,8 +99,6 @@ async def call_read_only(
                                 if listed.name != tool:
                                     continue
                                 annotations = listed.annotations
-                                if not require_read_only_hint:
-                                    break
                                 if annotations is not None and annotations.readOnlyHint is True:
                                     break
                                 raise McpCallError(
@@ -130,6 +128,8 @@ async def call_read_only(
                                 f"El servidor MCP '{server.name}' devolvió un error "
                                 "en la herramienta."
                             )
+                        if structured and isinstance(result.structuredContent, dict):
+                            return json.dumps(result.structuredContent, ensure_ascii=False)
                         texts: list[str] = []
                         for block in result.content:
                             if getattr(block, "type", None) == "text":
