@@ -81,7 +81,7 @@ confirmación, Docker) y hacer el smoke test live que nunca se hizo.
   4.2.3 (screenshots browser→PWA), 4.2.4 (icono mic).
 
 ## Risks / surprises
-- **El gateway escucha SOLO en la IP de Tailscale** (`JARVIS_HOST=100.100.149.17`,
+- **El gateway escucha SOLO en la IP de Tailscale** (`JARVIS_HOST=<tailscale-ip>`,
   .env) — smoke contra 127.0.0.1 falla con ConnectError. Recordarlo para
   futuros e2e (y es la causa de KI-41 al boot).
 - El default viejo de `allowed_apps` incluía `browser` sin mapping y alias

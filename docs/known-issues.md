@@ -60,7 +60,7 @@ respuesta? ¿histéresis de idioma por sesión?). Baja prioridad mientras el pin
 
 ### KI-41 — jarvis-core muere al boot si arranca antes que Tailscale asigne la IP ✅ RESUELTO (2026-07-06, pendiente validar en un boot real)
 **Síntoma (logs 2026-07-05 10:07):** `[Errno 99] cannot assign requested address` al bindear
-`100.100.149.17:8765` → el servicio caía al arrancar el PC y systemd lo relevantaba después.
+`<tailscale-ip>:8765` → el servicio caía al arrancar el PC y systemd lo relevantaba después.
 **Fix (2026-07-06):** el candidato `After=tailscaled.service` NO aplica — la unit es *user* y no
 puede ordenarse contra units del sistema. En su lugar, `ExecStartPre=scripts/systemd/
 wait-for-host-ip.sh` espera (≤90s) a que la IP de `JARVIS_HOST` exista en alguna interfaz antes

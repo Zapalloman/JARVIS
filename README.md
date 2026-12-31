@@ -1,32 +1,24 @@
+<p align="center">
+  <img src="docs/assets/jarvis-banner.png" alt="Jarvis — personal AI butler, open source" width="100%">
+</p>
+
 # Jarvis
-LET TECH BE ACCESSIBLE FOR EVERYONE
+
+**LET TECH BE ACCESSIBLE FOR EVERYONE**
+
 > Personal AI butler — a sovereign, multi-LLM, multi-device assistant with memory, voice, and the ability to improve itself.
 >
 > Mayordomo personal con IA — un asistente soberano, multi-LLM y multi-dispositivo con memoria, voz, y capacidad de mejorarse a sí mismo.
 
-![Jarvis TUI — neural orb + live HUD](docs/assets/tui-neural-orb.png)
+## What it does today
 
-> **2026-09-14 implementation:** [persistent preferences](docs/memory-preferences.md)
-> now support explicit save, automatic reuse, correction and forgetting, with a
-> shared execution policy. Run `make test-all` for the Python apps. Restart Jarvis
-> to load the code changes. [Semantic conversation history](docs/memory-history.md)
-> now adds local ES/EN retrieval, validated backup and resumable indexing.
-> **2026-09-15:** [conversation-owned browser tasks](docs/browser-tasks.md) add selected
-> references, isolated tabs, scoped confirmations and bounded verified execution.
-> **2026-09-21:** stronger browser postconditions and direct grounded follow-ups
-> pass live fixture checks. The local planner diagnostic still fails; real-account/voice
-> validation and durable autonomy remain pending. [Jev routing research](docs/research/2026-09-21-jev-routing.md)
-> proposes a shadow pilot; no new provider is active.
->
-> **2026-09-05 code audit:** the current implementation has confirmed gaps in conversational
-> memory, client parity, routing policy and browser task execution. Start with the
-> [audit](docs/reviews/2026-09-05-audit.md), [memory-first recovery plan](docs/reviews/2026-09-05-recovery-plan.md)
-> and [project index](docs/project-index.md). The milestone summary below is historical;
-> it is not a guarantee that every end-to-end path is currently functional.
+- **Talks and listens** — Spanish/English voice loop with wake word, local speaker recognition (it only obeys its owner) and local or cloud speech-to-text.
+- **Remembers** — encrypted local memory: preferences, semantic conversation history and a personal knowledge base.
+- **Routes every request** — picks a local model (Ollama) or a cloud model per task; personal data follows a privacy policy with PII redaction.
+- **Acts on the web** — drives a real browser (BrowserOS) for mail, calendar and other accounts, and asks before anything that sends, submits or pays.
+- **Runs on your devices** — a Python core on your own machine (the "Hub"), a Terminal UI, and a PWA for the phone, including guided sign-in to the services you use (Conexiones) and reminders.
 
-> The Terminal UI on the Hub: animated neural orb at rest, live system/routing/tools HUD on the right, persona-aware conversation pane. This is the primary local interface (ADR 0009 / Phase 1.7).
-
-**Status:** Phases 0–3 substantially complete. Brain core (orchestrator + memory + router + polished TUI), full voice layer (STT, TTS, wake word, speaker ID, voice loop, ambient/meeting mode), and capabilities (OS control, browser automation via BrowserOS-MCP, sandboxed code execution, personal-knowledge ingest, real-time data via CLI delegation, Google Calendar + Gmail) are functional — browsing Gmail/YouTube and reading mail by voice are validated live. In progress: voice quality & latency (local neural TTS via Kokoro, turn-taking — Silero VAD + Smart Turn v3 — and fully local STT via Parakeet-TDT/sherpa-onnx; all shipped, pending Hub validation) — see [`docs/research/voice-stack-2026.md`](docs/research/voice-stack-2026.md). Next: multi-device ecosystem (Phase 4). See [`docs/roadmap.md`](docs/roadmap.md) for the full breakdown.
+**Status:** early and personal. It runs on its author's Mac and has more than 1,100 automated tests and a scenario battery, but it has not been validated on other machines or with many real accounts yet. See [`docs/roadmap.md`](docs/roadmap.md) and [`PROGRESS.md`](PROGRESS.md) for the detail.
 
 - Design: [`docs/architecture.md`](docs/architecture.md)
 - Decisions (ADRs): [`docs/decisions/`](docs/decisions/)
