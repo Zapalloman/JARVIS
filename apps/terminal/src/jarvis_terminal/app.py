@@ -555,7 +555,9 @@ class JarvisTerminal(App[int | None]):
             self._add_widget(Text(f"usando {event.tool}…", style="dim #6b7f94"), "tool")
         elif isinstance(event, Done):
             self._session_id = event.session_id
-            self.query_one("#provider", Static).update(Text(f"{event.provider}/{event.model}"))
+            self.query_one("#provider", Static).update(
+                Text(f"{event.provider}/{event.model}" if event.model else event.provider)
+            )
             self._current_reply = None
             self._current_reply_text = None
             self._set_busy(False)
@@ -579,6 +581,12 @@ class JarvisTerminal(App[int | None]):
                 self.query_one("#input", Input).focus()
         elif isinstance(event, StateEvent):
             self._set_state(event.state)
+            if event.state == "idle" and self._busy:
+                # The server only goes idle once the turn is over: never leave
+                # the input locked if the matching done/error was unreadable.
+                self._current_reply = None
+                self._current_reply_text = None
+                self._set_busy(False)
         elif isinstance(event, MoodEvent):
             self.query_one("#core", Core).set_mood(event.emotion)
 

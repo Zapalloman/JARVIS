@@ -47,7 +47,7 @@ class ToolCall:
 class Done:
     session_id: str
     provider: str
-    model: str
+    model: str | None  # null when the provider's default model was used
 
 
 @dataclass(frozen=True)
@@ -144,10 +144,12 @@ def parse_event(raw: str) -> Event | None:
     if kind == "done":
         session_id = _required_str(data, "session_id")
         provider = _required_str(data, "provider")
-        model = _required_str(data, "model")
-        if session_id is None or provider is None or model is None:
+        raw_model = data.get("model", ...)
+        if session_id is None or provider is None:
             return None
-        return Done(session_id, provider, model)
+        if raw_model is not None and not isinstance(raw_model, str):
+            return None
+        return Done(session_id, provider, raw_model)
 
     if kind == "attachment":
         attachment_kind = _required_str(data, "kind")

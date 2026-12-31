@@ -444,3 +444,31 @@ async def test_ctrl_l_clears_transcript() -> None:
         assert transcript_text(app) != ""
         await pilot.press("ctrl+l")
         await wait_until(pilot, lambda: transcript_text(app) == "")
+
+
+async def test_done_with_null_model_reenables_input_and_hides_none() -> None:
+    fake = FakeClient()
+    app = JarvisTerminal(lambda: fake, animate=False)
+    async with app.run_test(size=(100, 30)) as pilot:
+        await _started(pilot, app, fake)
+        await pilot.press(*"hola")
+        await pilot.press("enter")
+        await wait_until(pilot, lambda: len(fake.sent) == 1)
+        fake.inbox.put_nowait(Token("ok"))
+        fake.inbox.put_nowait(Done("s1", "opencode-fast", None))
+        await wait_until(pilot, lambda: not app.query_one("#input", Input).disabled)
+        assert "opencode-fast" in screen_text(app)
+        assert "None" not in screen_text(app)
+
+
+async def test_idle_state_unlocks_input_even_without_done() -> None:
+    fake = FakeClient()
+    app = JarvisTerminal(lambda: fake, animate=False)
+    async with app.run_test(size=(100, 30)) as pilot:
+        await _started(pilot, app, fake)
+        await pilot.press(*"hola")
+        await pilot.press("enter")
+        await wait_until(pilot, lambda: len(fake.sent) == 1)
+        fake.inbox.put_nowait(Token("ok"))
+        fake.inbox.put_nowait(StateEvent("idle"))
+        await wait_until(pilot, lambda: not app.query_one("#input", Input).disabled)

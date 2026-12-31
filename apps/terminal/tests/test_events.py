@@ -147,3 +147,10 @@ def test_confirm_request_non_dict_args_becomes_empty() -> None:
             )
         )
         assert event == ConfirmRequest("c1", "run_shell", "dangerous", {})
+
+
+def test_done_accepts_null_model_but_requires_the_key() -> None:
+    assert parse_event(_frame(type="done", session_id="s", provider="p", model=None)) == Done(
+        "s", "p", None
+    )
+    assert parse_event(_frame(type="done", session_id="s", provider="p", model=3)) is None
