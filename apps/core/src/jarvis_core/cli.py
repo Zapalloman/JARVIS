@@ -76,6 +76,7 @@ from jarvis_core.tools.builtins import (
     WebFetchTool,
     WebSearchTool,
 )
+from jarvis_core.tools.builtins.desktop import DesktopObserveTool, desktop_server
 from jarvis_core.tools.dispatcher import ToolDispatcher
 from jarvis_core.tools.session_consent import SessionConsentCache
 
@@ -175,6 +176,10 @@ def _build_dispatcher(confirm_provider: ConfirmationProvider | None) -> ToolDisp
     d.register(CodingAgentTool())
     d.register(CodingAgentStatusTool())
     d.register(ListCodingBackendsTool())
+    # Desktop observation (accessibility tree as text), off unless enabled in .env.
+    desktop = desktop_server(settings)
+    if desktop is not None:
+        d.register(DesktopObserveTool(desktop))
     # Google integrations (Calendar/Gmail/Drive) — DEPRECATED 2026-08:
     # All personal-account actions now go through the supervised BrowserOS
     # browser (browser-first, D4). The API clients are kept in
