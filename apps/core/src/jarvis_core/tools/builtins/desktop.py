@@ -3,8 +3,9 @@
 `desktop_observe` lists the running apps or returns the accessibility tree of
 one window as compact text. It never clicks, types, presses keys or takes
 screenshots: the server runs with `--text-only`, the allowlist holds only the
-three observation tools, and the arguments that could ask for an image are
-fixed here, not chosen by the model.
+three observation tools (each must also declare `readOnlyHint`, which Cua
+Driver does), and the arguments that could ask for an image are fixed here,
+not chosen by the model.
 
 What the tree shows is untrusted (D11): it is wrapped in `<untrusted>`, and
 the orchestrator tags every result of this tool as personal-sensitive, so it
@@ -30,8 +31,8 @@ from jarvis_core.tools.base import Tool, ToolContext, ToolError
 
 logger = logging.getLogger(__name__)
 
-MAX_CONTENT_CHARS = 8_000
-DEFAULT_MAX_ELEMENTS = 150
+MAX_CONTENT_CHARS = 12_000
+DEFAULT_MAX_ELEMENTS = 300
 
 # Cua Driver tools (legacy registry) that only read. Nothing else may be called.
 DESKTOP_READ_TOOLS: frozenset[str] = frozenset({"list_apps", "list_windows", "get_window_state"})
@@ -40,18 +41,64 @@ DESKTOP_READ_TOOLS: frozenset[str] = frozenset({"list_apps", "list_windows", "ge
 # model cannot widen it, and a miss here is a privacy leak, so it errs wide.
 BLOCKED_APP_PATTERNS: tuple[str, ...] = (
     # Password managers and secret stores
-    "1password", "bitwarden", "lastpass", "dashlane", "keepass", "keeper",
-    "enpass", "nordpass", "proton pass", "protonpass", "roboform",
-    "keychain", "llavero", "com.apple.passwords", "contrasenas", "passwords",
-    "authenticator", "authy",
+    "1password",
+    "bitwarden",
+    "lastpass",
+    "dashlane",
+    "keepass",
+    "keeper",
+    "enpass",
+    "nordpass",
+    "proton pass",
+    "protonpass",
+    "roboform",
+    "keychain",
+    "llavero",
+    "com.apple.passwords",
+    "contrasenas",
+    "passwords",
+    "authenticator",
+    "authy",
+    # Terminals (scrollback can hold keys and tokens)
+    "terminal",
+    "iterm2",
+    "warp",
+    "ghostty",
+    # Private chats
+    "whatsapp",
     # System security
-    "system settings", "system preferences", "ajustes del sistema",
-    "preferencias del sistema", "com.apple.systempreferences", "com.apple.settings",
+    "system settings",
+    "system preferences",
+    "ajustes del sistema",
+    "preferencias del sistema",
+    "com.apple.systempreferences",
+    "com.apple.settings",
     # Banking, payments and crypto
-    "bank", "banco", "bci", "santander", "scotiabank", "itau", "bancoestado",
-    "banco estado", "falabella", "mercado pago", "mercadopago", "tenpo", "mach",
-    "paypal", "wise", "revolut", "venmo", "cash app", "coinbase", "binance",
-    "kraken", "ledger", "metamask", "exodus", "wallet",
+    "bank",
+    "banco",
+    "bci",
+    "santander",
+    "scotiabank",
+    "itau",
+    "bancoestado",
+    "banco estado",
+    "falabella",
+    "mercado pago",
+    "mercadopago",
+    "tenpo",
+    "mach",
+    "paypal",
+    "wise",
+    "revolut",
+    "venmo",
+    "cash app",
+    "coinbase",
+    "binance",
+    "kraken",
+    "ledger",
+    "metamask",
+    "exodus",
+    "wallet",
 )
 
 _UNTRUSTED_PATTERN = re.compile(r"<\s*/?\s*untrusted", re.IGNORECASE)
@@ -139,11 +186,19 @@ def parse_apps(text: str) -> list[DesktopApp]:
 
 
 def parse_window_id(text: str) -> int | None:
-    """The front window of `list_windows` output (lowest z_index, else first)."""
+    """The front window of `list_windows` output.
+
+    Cua Driver puts the frontmost window at the *highest* z_index (null means
+    unknown, so it ranks last). Only normal windows (layer 0) count, and the
+    capture indicator and passive popups are skipped.
+    """
     windows = [
         w
         for w in _as_list(_load_json(text), "windows")
-        if isinstance(w, dict) and isinstance(w.get("window_id", w.get("id")), int)
+        if isinstance(w, dict)
+        and isinstance(w.get("window_id", w.get("id")), int)
+        and w.get("layer", 0) == 0
+        and w.get("kind") not in {"window_sharing_indicator", "passive_popup"}
     ]
     if windows:
         visible = [w for w in windows if w.get("is_on_screen", w.get("on_screen", True))]
@@ -151,21 +206,44 @@ def parse_window_id(text: str) -> int | None:
 
         def z(w: dict[str, Any]) -> int:
             value = w.get("z_index")
-            return value if isinstance(value, int) else 1_000_000
+            return value if isinstance(value, int) else -1_000_000
 
-        best = min(pool, key=z)
+        best = max(pool, key=z)
         return int(best.get("window_id", best.get("id")))
     match = re.search(r"window[_ ]?id[\"':=\s]*(\d+)", text, re.I)
     return int(match.group(1)) if match else None
+
+
+# Spanish names of Apple apps -> the name Cua Driver reports (bundle name).
+APP_ALIASES: dict[str, str] = {
+    "notas": "notes",
+    "editor de texto": "textedit",
+    "calendario": "calendar",
+    "recordatorios": "reminders",
+    "vista previa": "preview",
+    "fotos": "photos",
+    "musica": "music",
+    "mapas": "maps",
+    "contactos": "contacts",
+    "mensajes": "messages",
+    "correo": "mail",
+    "calculadora": "calculator",
+    "ajustes del sistema": "system settings",
+    "preferencias del sistema": "system preferences",
+    "acceso a llaveros": "keychain access",
+    "contrasenas": "passwords",
+}
 
 
 def _pick_app(apps: list[DesktopApp], wanted: str | None) -> DesktopApp | None:
     if wanted is None:
         return next((a for a in apps if a.active), None)
     target = _fold(wanted)
-    exact = [a for a in apps if _fold(a.name) == target]
-    if exact:
-        return exact[0]
+    alias = APP_ALIASES.get(target)
+    for name in (target, alias):
+        exact = [a for a in apps if name is not None and _fold(a.name) == name]
+        if exact:
+            return exact[0]
     partial = [a for a in apps if target in _fold(a.name) or _fold(a.name) in target]
     return partial[0] if len(partial) == 1 else None
 
@@ -204,14 +282,14 @@ class DesktopObserveTool(Tool[DesktopObserveArgs, dict[str, Any]]):
     def __init__(self, server: McpServerConfig) -> None:
         self._server = server
 
-    async def _call(self, tool: str, arguments: dict[str, Any]) -> str:
+    async def _call(self, tool: str, arguments: dict[str, Any], *, structured: bool) -> str:
         try:
             return await call_read_only(
                 self._server,
                 tool,
                 arguments,
                 allowed=DESKTOP_READ_TOOLS,
-                require_read_only_hint=False,
+                structured=structured,
             )
         except McpCallError as exc:
             raise ToolError(str(exc)) from exc
@@ -229,7 +307,7 @@ class DesktopObserveTool(Tool[DesktopObserveArgs, dict[str, Any]]):
 
     async def execute(self, args: DesktopObserveArgs, ctx: ToolContext) -> dict[str, Any]:
         del ctx
-        apps = parse_apps(await self._call("list_apps", {}))
+        apps = parse_apps(await self._call("list_apps", {}, structured=True))
         if args.mode == "apps":
             names = sorted({a.name for a in apps}, key=_fold)
             if not names:
@@ -238,6 +316,10 @@ class DesktopObserveTool(Tool[DesktopObserveArgs, dict[str, Any]]):
             lines = [f"- {n}" + (" (activa)" if n == front else "") for n in names]
             return self._wrap("Apps abiertas:\n" + "\n".join(lines))
 
+        if args.app is not None and is_blocked_app(args.app):
+            raise ToolError(
+                f"Por privacidad no leo '{args.app}': está en la lista de apps bloqueadas."
+            )
         app = _pick_app(apps, args.app)
         if app is None:
             if args.app is None:
@@ -247,7 +329,9 @@ class DesktopObserveTool(Tool[DesktopObserveArgs, dict[str, Any]]):
             raise ToolError(
                 f"Por privacidad no leo '{app.name}': está en la lista de apps bloqueadas."
             )
-        window_id = parse_window_id(await self._call("list_windows", {"pid": app.pid}))
+        window_id = parse_window_id(
+            await self._call("list_windows", {"pid": app.pid}, structured=True)
+        )
         if window_id is None:
             raise ToolError(f"'{app.name}' no tiene ventanas visibles.")
         state: dict[str, Any] = {
@@ -260,7 +344,7 @@ class DesktopObserveTool(Tool[DesktopObserveArgs, dict[str, Any]]):
         }
         if args.query:
             state["query"] = args.query
-        tree = await self._call("get_window_state", state)
+        tree = await self._call("get_window_state", state, structured=False)
         return self._wrap(f"App: {app.name}\n{tree}")
 
 

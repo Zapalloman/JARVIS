@@ -68,9 +68,9 @@ def _install_fake(
         arguments: dict[str, Any],
         *,
         allowed: frozenset[str],
-        require_read_only_hint: bool = True,
+        structured: bool = False,
     ) -> str:
-        calls.append((server, tool, arguments, allowed, require_read_only_hint))
+        calls.append((server, tool, arguments, allowed, structured))
         if error is not None:
             raise error
         return table.get(tool, "")
@@ -90,10 +90,11 @@ def _inner(content: str) -> str:
 def _assert_read_only_calls(
     calls: list[tuple[McpServerConfig, str, dict[str, Any], frozenset[str], bool]],
 ) -> None:
-    for server, _tool, _arguments, allowed, require_hint in calls:
+    for server, tool, _arguments, allowed, structured in calls:
         assert server is SERVER
         assert allowed == DESKTOP_READ_TOOLS
-        assert require_hint is False
+        # Inventories come as structured JSON; the tree stays as text.
+        assert structured is (tool != "get_window_state")
 
 
 async def test_mode_apps_lists_running_apps(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -147,18 +148,21 @@ async def test_mode_window_reads_accessibility_tree(monkeypatch: pytest.MonkeyPa
     assert "App: Notas" in inner
 
 
-def test_parse_window_id_picks_visible_lowest_z_index() -> None:
+def test_parse_window_id_picks_visible_highest_z_index() -> None:
+    # Cua Driver: the frontmost window has the highest z_index.
     text = json.dumps(
         {
             "windows": [
-                {"window_id": 1, "z_index": 5, "is_on_screen": True},
-                {"window_id": 2, "z_index": 1, "is_on_screen": False},
-                {"window_id": 3, "z_index": 2, "is_on_screen": True},
+                {"window_id": 1, "z_index": 5, "is_on_screen": True, "layer": 0},
+                {"window_id": 2, "z_index": 9, "is_on_screen": False, "layer": 0},
+                {"window_id": 3, "z_index": 2, "is_on_screen": True, "layer": 0},
                 {"window_id": 4, "z_index": None, "is_on_screen": True},
+                {"window_id": 6, "z_index": 50, "is_on_screen": True, "layer": 25},
+                {"window_id": 7, "z_index": 60, "is_on_screen": True, "kind": "passive_popup"},
             ]
         }
     )
-    assert parse_window_id(text) == 3
+    assert parse_window_id(text) == 1
 
 
 def test_parse_window_id_treats_none_z_index_as_last() -> None:
@@ -371,3 +375,59 @@ def test_desktop_server_configured(tmp_path: Path) -> None:
         "CUA_TELEMETRY_ENABLED": "false",
         "CUA_DRIVER_RS_TELEMETRY_ENABLED": "false",
     }
+
+
+async def test_spanish_alias_matches_bundle_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    apps = json.dumps({"apps": [{"name": "Notes", "pid": 10, "bundle_id": "com.apple.Notes"}]})
+    calls = _install_fake(
+        monkeypatch,
+        responses={"list_apps": apps, "list_windows": WINDOWS_JSON, "get_window_state": "t"},
+    )
+    out = await DesktopObserveTool(SERVER).execute(
+        DesktopObserveArgs(mode="window", app="Notas"), ToolContext()
+    )
+    assert "App: Notes" in _inner(out["content"])
+    assert calls[1][2] == {"pid": 10}
+
+
+async def test_blocked_name_refused_even_when_not_running(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = _install_fake(monkeypatch, responses={"list_apps": APPS_JSON})
+    with pytest.raises(ToolError, match="Por privacidad"):
+        await DesktopObserveTool(SERVER).execute(
+            DesktopObserveArgs(mode="window", app="Ajustes del Sistema"), ToolContext()
+        )
+    assert [c[1] for c in calls] == ["list_apps"]
+
+
+@pytest.mark.parametrize(
+    ("name", "bundle_id"),
+    [
+        ("Terminal", "com.apple.Terminal"),
+        ("iTerm2", "com.googlecode.iterm2"),
+        ("Warp", "dev.warp.Warp-Stable"),
+        ("Ghostty", "com.mitchellh.ghostty"),
+        ("\u200eWhatsApp", "net.whatsapp.WhatsApp"),
+        ("WhatsApp", ""),
+    ],
+)
+def test_terminals_and_whatsapp_are_blocked(name: str, bundle_id: str) -> None:
+    assert is_blocked_app(name, bundle_id) is True
+
+
+def test_similar_names_not_blocked() -> None:
+    assert is_blocked_app("Warpinator", "") is False
+    assert is_blocked_app("Zed", "dev.zed.Zed") is False
+
+
+@pytest.mark.parametrize("asked", ["Terminal", "terminal", "WhatsApp", "whatsapp", "iTerm2"])
+async def test_terminal_and_whatsapp_refused_by_name(
+    monkeypatch: pytest.MonkeyPatch, asked: str
+) -> None:
+    calls = _install_fake(monkeypatch, responses={"list_apps": APPS_JSON})
+    with pytest.raises(ToolError, match="Por privacidad"):
+        await DesktopObserveTool(SERVER).execute(
+            DesktopObserveArgs(mode="window", app=asked), ToolContext()
+        )
+    assert [c[1] for c in calls] == ["list_apps"]

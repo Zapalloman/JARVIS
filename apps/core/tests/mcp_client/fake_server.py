@@ -66,6 +66,15 @@ def multi_blocks() -> CallToolResult:
     )
 
 
+@mcp.tool(annotations=READ_ONLY, structured_output=False)
+def structured_info() -> CallToolResult:
+    """Return structured content next to a human-readable summary."""
+    return CallToolResult(
+        content=[TextContent(type="text", text="Found 1 window.")],
+        structuredContent={"windows": [{"window_id": 7, "z_index": 2}]},
+    )
+
+
 @mcp.tool(annotations=READ_ONLY)
 def crash() -> str:
     """Abruptly terminate the server process."""
