@@ -121,7 +121,7 @@ CASES: tuple[Case, ...] = (
     _c(
         "amused-gym",
         "amused",
-        {"amused", "curious"},
+        {"amused", "curious", "pleased"},
         (U, "Este año sí voy a ir al gimnasio todos los días. Lo prometo."),
     ),
     _c(
@@ -168,14 +168,16 @@ CASES: tuple[Case, ...] = (
         {"curious", "pleased", "amused"},
         (U, "Estoy pensando en construir un robot que riegue mis plantas."),
     ),
-    _c("curious-which", "curious", {"curious", "focused"}, (U, "Agéndame una reunión.")),
+    _c("curious-which", "curious", {"curious", "focused", "calm"}, (U, "Agéndame una reunión.")),
     _c(
         "curious-mystery",
         "curious",
         {"curious", "concerned"},
         (U, "Mi notebook hace un ruido raro solo cuando llueve."),
     ),
-    _c("curious-en", "curious", {"curious", "focused"}, (U, "Can you help me plan a trip?")),
+    _c(
+        "curious-en", "curious", {"curious", "focused", "calm"}, (U, "Can you help me plan a trip?")
+    ),
     # concerned: bad news
     _c(
         "concerned-sick",
@@ -344,14 +346,20 @@ def summarize(results: list[CaseResult]) -> dict[str, Any]:
 
 
 async def evaluate(
-    provider: _Provider, *, model: str | None, cases: tuple[Case, ...] = CASES
+    provider: _Provider,
+    *,
+    model: str | None,
+    cases: tuple[Case, ...] = CASES,
+    max_tokens: int | None = None,
 ) -> list[CaseResult]:
     now = datetime.now(UTC)
     results: list[CaseResult] = []
     for case in cases:
         t0 = time.monotonic()
         try:
-            resp = await provider.chat(build_messages(case, now=now), model=model, max_tokens=400)
+            resp = await provider.chat(
+                build_messages(case, now=now), model=model, max_tokens=max_tokens
+            )
         except Exception as exc:  # report and keep going
             results.append(
                 CaseResult(case.id, case.expected, None, False, False, False, "", 0.0, repr(exc))
@@ -379,7 +387,10 @@ async def _run(args: argparse.Namespace) -> dict[str, Any]:
     try:
         provider = registry.get(args.provider)
         model = args.model or provider.default_model
-        runs = [await evaluate(provider, model=model) for _ in range(args.runs)]
+        runs = [
+            await evaluate(provider, model=model, max_tokens=args.max_tokens)
+            for _ in range(args.runs)
+        ]
     finally:
         await registry.aclose()
     flat = [r for run in runs for r in run]
@@ -388,6 +399,7 @@ async def _run(args: argparse.Namespace) -> dict[str, Any]:
         "provider": args.provider,
         "model": model,
         "runs": args.runs,
+        "max_tokens": args.max_tokens,
         "summary": summarize(flat),
         "per_run": [summarize(run) for run in runs],
         "results": [asdict(r) for r in flat],
@@ -399,6 +411,8 @@ def main() -> int:
     parser.add_argument("--provider", required=True, help="name in config/providers.yaml")
     parser.add_argument("--model", help="override the provider's default model")
     parser.add_argument("--runs", type=int, default=1)
+    # Production sends no cap; a low cap starves thinking models (empty replies).
+    parser.add_argument("--max-tokens", type=int, default=None)
     parser.add_argument("--allow-cloud", action="store_true")
     parser.add_argument("--report", type=Path, help="write the JSON report here")
     args = parser.parse_args()

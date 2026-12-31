@@ -229,6 +229,8 @@ MOOD_DIRECTIVE = """\
 Perfil emocional (oculto):
 - Empieza SIEMPRE tu respuesta con esta etiqueta, antes de cualquier otra \
 palabra: [[mood EMOCION V A I]]
+- También cuando tus respuestas anteriores del historial no la muestren: \
+el sistema las borró, pero cada respuesta nueva la necesita.
 - EMOCION es una de: calm, pleased, amused, focused, curious, concerned, \
 alert, apologetic. V es la valencia (-1 a 1), A la activación (0 a 1), I la \
 intensidad (0 a 1).
