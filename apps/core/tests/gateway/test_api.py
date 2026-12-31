@@ -504,3 +504,86 @@ async def test_confirm_provider_denies_without_channel() -> None:
         SimpleNamespace(),  # type: ignore[arg-type]
     )
     assert approved is False
+
+
+# ── mood / state events (UI/UX redesign phase 1) ──────────────────────
+
+
+class _MoodHandle(_FakeHandle):
+    def __init__(self, chunks: list[str], mood: Any) -> None:
+        super().__init__(chunks)
+        self.mood = mood
+
+
+class _MoodOrchestrator(_FakeOrchestrator):
+    def __init__(self, mood: Any) -> None:
+        super().__init__()
+        self._mood = mood
+
+    async def begin_stream(self, text: str, **kwargs: Any) -> _FakeHandle:
+        return _MoodHandle(self.chunks, self._mood)
+
+
+def _mood_client(gateway_env: Path, mood: Any) -> Iterator[tuple[TestClient, str]]:
+    app = create_app()
+    app.state.orchestrator = _MoodOrchestrator(mood)
+    with TestClient(app) as c:
+        _, token = app.state.device_store.create("test-node")
+        yield c, token
+
+
+def test_chat_ws_mood_events_opt_in(gateway_env: Path) -> None:
+    from jarvis_core.mood import Mood
+
+    mood = Mood("amused", 0.4, 0.3, 0.5, "model")
+    for client, token in _mood_client(gateway_env, mood):
+        with client.websocket_connect(
+            "/v1/chat", headers={"Authorization": f"Bearer {token}"}
+        ) as ws:
+            ws.send_json({"type": "chat", "text": "hola", "mood": True})
+            types = []
+            while True:
+                event = ws.receive_json()
+                types.append(event["type"])
+                if event["type"] == "mood":
+                    assert event == {
+                        "type": "mood",
+                        "emotion": "amused",
+                        "valence": 0.4,
+                        "arousal": 0.3,
+                        "intensity": 0.5,
+                        "source": "model",
+                    }
+                if event == {"type": "state", "state": "idle"}:
+                    break
+    # Mood comes before the first token and is not repeated when unchanged.
+    assert types == ["session", "state", "mood", "token", "token", "done", "state"]
+
+
+def test_chat_ws_mood_falls_back_to_rules(gateway_env: Path) -> None:
+    for client, token in _mood_client(gateway_env, None):
+        with client.websocket_connect(
+            "/v1/chat", headers={"Authorization": f"Bearer {token}"}
+        ) as ws:
+            ws.send_json({"type": "chat", "text": "hola", "mood": True})
+            events = []
+            while not events or events[-1] != {"type": "state", "state": "idle"}:
+                events.append(ws.receive_json())
+    moods = [e for e in events if e["type"] == "mood"]
+    assert len(moods) == 1
+    assert moods[0]["emotion"] == "calm"
+    assert moods[0]["source"] == "rules"
+
+
+def test_chat_ws_no_mood_events_without_opt_in(gateway_env: Path) -> None:
+    from jarvis_core.mood import Mood
+
+    for client, token in _mood_client(gateway_env, Mood("calm", 0.2, 0.15, 0.3, "model")):
+        with client.websocket_connect(
+            "/v1/chat", headers={"Authorization": f"Bearer {token}"}
+        ) as ws:
+            ws.send_json({"type": "chat", "text": "hola"})
+            assert ws.receive_json()["type"] == "session"
+            assert ws.receive_json()["type"] == "token"
+            assert ws.receive_json()["type"] == "token"
+            assert ws.receive_json()["type"] == "done"

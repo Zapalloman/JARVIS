@@ -354,7 +354,9 @@ async def _run(
                 print(f"[bridge] heavy falló: {e}", file=sys.stderr)
             else:
                 print("\n--- respuesta extendida ---")
-                print(heavy.content)
+                from jarvis_core.mood import extract_mood
+
+                print(extract_mood(heavy.content)[0])
                 await orch.persist_heavy_response(out.session_id, heavy)
 
         return 0

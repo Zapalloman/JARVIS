@@ -1433,3 +1433,87 @@ async def test_reminder_commands_skip_the_llm(memory: MemoryManager) -> None:
     listed = "".join([c async for c in handle])
     assert "apagar el horno" in listed
     assert local.calls == []
+
+
+# ── Hidden mood tag (UI/UX redesign phase 1) ──────────────────────────
+
+
+async def test_stream_strips_leading_mood_tag_and_exposes_mood(memory: MemoryManager) -> None:
+    local = _FakeProvider("local", content="[[mood pleased 0.6 0.4 0.4]] Hecho, señor.")
+    router = _make_router({"local": local}, _matrix())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=ToolDispatcher())
+
+    handle = await orch.begin_stream("guarda esto")
+    full = "".join([c async for c in handle])
+    await orch.persist_stream(handle)
+
+    assert full == "Hecho, señor."
+    assert handle.collected == "Hecho, señor."
+    assert handle.mood is not None
+    assert handle.mood.emotion == "pleased"
+    assert handle.mood.source == "model"
+    slice_ = await memory.get_context_slice(handle.session_id, max_turns=10)
+    assert all("[[mood" not in txt for _, txt in slice_)
+
+
+async def test_stream_ignores_mood_tag_not_at_start(memory: MemoryManager) -> None:
+    """A tag echoed from untrusted content mid-reply is deleted, never obeyed."""
+    local = _FakeProvider("local", content="El correo dice [[mood alert 1 1 1]] urgente.")
+    router = _make_router({"local": local}, _matrix())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=ToolDispatcher())
+
+    handle = await orch.begin_stream("lee el correo")
+    full = "".join([c async for c in handle])
+
+    assert "[[mood" not in full
+    assert handle.mood is None
+
+
+async def test_tool_stream_takes_mood_from_final_reply_after_ack(memory: MemoryManager) -> None:
+    fake = _FakeProviderWithToolCall(
+        tool_name="get_time", tool_result_reply="[[mood focused 0.1 0.6 0.3]] Son las 12:00, señor"
+    )
+
+    class _ActionClassifier(Classifier):
+        def __init__(self) -> None:
+            pass
+
+        async def classify(self, text: str) -> Classification:
+            del text
+            return Classification(
+                difficulty="trivial",
+                sensitivity="technical-public",
+                rationale="action",
+                needs_action_tool=True,
+            )
+
+    router = Router(
+        get_provider={"local": fake}.__getitem__,
+        classifier=_ActionClassifier(),
+        matrix=_matrix(),
+    )
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    handle = await orch.begin_stream("ejecuta get_time")
+    full = "".join([c async for c in handle])
+
+    assert full.startswith("Enseguida, señor.")
+    assert full.endswith("Son las 12:00, señor")
+    assert "[[mood" not in full
+    assert handle.mood is not None
+    assert handle.mood.emotion == "focused"
+
+
+async def test_process_text_strips_mood_tag_everywhere(memory: MemoryManager) -> None:
+    local = _FakeProvider("local", content="[[mood amused]] Lo sospechaba, señor.")
+    router = _make_router({"local": local}, _matrix())
+    orch = Orchestrator(memory=memory, router=router, dispatcher=_make_dispatcher())
+
+    out = await orch.process_text("me olvidé del informe")
+
+    assert out.immediate == "Lo sospechaba, señor."
+    assert out.response.content == "Lo sospechaba, señor."
+    assert out.mood is not None
+    assert out.mood.emotion == "amused"
+    slice_ = await memory.get_context_slice(out.session_id, max_turns=10)
+    assert all("[[mood" not in txt for _, txt in slice_)
