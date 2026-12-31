@@ -91,15 +91,29 @@ class Orb(Widget):
         self._to_params: OrbParams = initial
         self._blend_start: float | None = None
         self._timer: Timer | None = None
+        self._active = True
 
     def on_mount(self) -> None:
         if self._animate_enabled:
             self._timer = self.set_interval(self.FRAME_INTERVAL, self._tick)
+            if not self._active:
+                self._timer.pause()
 
     def on_unmount(self) -> None:
         if self._timer is not None:
             self._timer.stop()
             self._timer = None
+
+    def set_active(self, active: bool) -> None:
+        """Pause/resume the animation timer when the widget is hidden/shown."""
+        self._active = active
+        if self._timer is not None:
+            if active:
+                self._timer.resume()
+            else:
+                self._timer.pause()
+        if active:
+            self.refresh()
 
     def _target_params(self) -> OrbParams:
         return orb_params(self._emotion, self._state, connected=self._connected)
@@ -188,7 +202,7 @@ class ConfirmScreen(ModalScreen[bool]):
         text-style: bold;
         margin-bottom: 1;
     }
-    #confirm-tool, #confirm-sensitivity {
+    #confirm-sensitivity {
         color: #e6f1ff;
     }
     #confirm-args {
@@ -244,11 +258,6 @@ class ConfirmScreen(ModalScreen[bool]):
                     self.request.tool,
                 ),
                 id="confirm-title",
-                markup=False,
-            )
-            yield Static(
-                Text.assemble(("Herramienta: ", "bold #4fd1ff"), self.request.tool),
-                id="confirm-tool",
                 markup=False,
             )
             yield Static(
@@ -423,7 +432,9 @@ class JarvisTerminal(App[int | None]):
 
     def _sync_core_panel(self, width: int | None = None) -> None:
         screen_width = self.size.width if width is None else width
-        self.query_one("#core-panel").display = screen_width >= 90
+        visible = screen_width >= 90
+        self.query_one("#core-panel").display = visible
+        self.query_one("#core", Orb).set_active(visible)
 
     async def on_unmount(self) -> None:
         self._stopping = True

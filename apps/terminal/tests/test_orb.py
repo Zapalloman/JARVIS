@@ -3,9 +3,11 @@ from __future__ import annotations
 import math
 
 from jarvis_terminal.orb import (
+    _DOT_ASPECT,
     MOODS,
     BrailleCanvas,
     OrbParams,
+    _trace_ring_points,
     blend,
     orb_params,
     render_orb,
@@ -40,6 +42,18 @@ def test_braille_canvas_dot_mapping_and_bounds() -> None:
     for x, y in [(-1, 0), (0, -1), (4, 0), (0, 8)]:
         canvas.set(x, y)
     assert canvas.rows() == ["\u2800\u2800", "\u2800\u2800"]
+
+
+def test_ring_tracing_is_continuous_without_dashes() -> None:
+    cx, cy, radius = 27.0, 22.0, 15.0
+    points = set(_trace_ring_points(cx, cy, radius, duty=1.0))
+    for step in range(721):
+        angle = math.tau * step / 720
+        target_x = cx + radius * math.cos(angle)
+        target_y = cy + radius * math.sin(angle) * _DOT_ASPECT
+        assert any(math.hypot(x - target_x, y - target_y) <= 1.0 for x, y in points), (
+            f"gap at angle {angle}"
+        )
 
 
 def test_all_moods_are_defined() -> None:

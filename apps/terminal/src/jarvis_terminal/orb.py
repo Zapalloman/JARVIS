@@ -159,12 +159,19 @@ def blend(a: OrbParams, b: OrbParams, k: float) -> OrbParams:
     )
 
 
+# Braille cells are 2 dots wide and 4 dots tall. In a terminal cell (roughly
+# twice as tall as wide) the dot grid is already square, so the vertical dot
+# aspect correction is 1.0.
+_DOT_ASPECT = 1.0
+_RING_SAMPLES_PER_DOT = 6.0
+
+
 def _build_network() -> tuple[tuple[tuple[float, float], ...], tuple[tuple[int, int], ...]]:
     rng = random.Random(7)
     nodes: list[tuple[float, float]] = []
     for _ in range(24):
         angle = rng.uniform(0.0, math.tau)
-        radius = math.sqrt(rng.uniform(0.0, 1.0)) * 0.78
+        radius = math.sqrt(rng.uniform(0.38 * 0.38, 0.90 * 0.90))
         nodes.append((radius * math.cos(angle), radius * math.sin(angle)))
 
     edge_set: set[tuple[int, int]] = set()
@@ -177,9 +184,9 @@ def _build_network() -> tuple[tuple[tuple[float, float], ...], tuple[tuple[int, 
             for j, (xj, yj) in enumerate(nodes)
             if i != j
         )
-        for distance, j in distances[:3]:
-            if distance <= 0.62:
-                edge_set.add((min(i, j), max(i, j)))
+        # Alternate between two and three nearest neighbours per node.
+        for _, j in distances[: 2 + (i % 2)]:
+            edge_set.add((min(i, j), max(i, j)))
     return tuple(nodes), tuple(sorted(edge_set))
 
 
@@ -199,24 +206,55 @@ def _plot(
     colors[(x // 2, y // 4)] = color
 
 
-def _draw_line(
-    canvas: BrailleCanvas,
-    colors: dict[tuple[int, int], str],
-    x0: int,
-    y0: int,
-    x1: int,
-    y1: int,
-    color: str,
-) -> None:
-    steps = max(abs(x1 - x0), abs(y1 - y0))
-    if steps == 0:
-        _plot(canvas, colors, x0, y0, color)
-        return
-    for step in range(steps + 1):
-        t = step / steps
-        x = round(x0 + (x1 - x0) * t)
-        y = round(y0 + (y1 - y0) * t)
-        _plot(canvas, colors, x, y, color)
+def _bresenham(x0: int, y0: int, x1: int, y1: int) -> list[tuple[int, int]]:
+    points: list[tuple[int, int]] = []
+    dx = abs(x1 - x0)
+    sx = 1 if x0 < x1 else -1
+    dy = -abs(y1 - y0)
+    sy = 1 if y0 < y1 else -1
+    error = dx + dy
+    x, y = x0, y0
+    while True:
+        points.append((x, y))
+        if x == x1 and y == y1:
+            break
+        doubled = 2 * error
+        if doubled >= dy:
+            error += dy
+            x += sx
+        if doubled <= dx:
+            error += dx
+            y += sy
+    return points
+
+
+def _trace_ring_points(
+    cx: float,
+    cy: float,
+    radius: float,
+    *,
+    aspect: float = _DOT_ASPECT,
+    dashes: int = 1,
+    duty: float = 1.0,
+    phase: float = 0.0,
+) -> list[tuple[int, int]]:
+    """Trace a ring by angle, with at least four samples per dot length."""
+    if radius <= 0:
+        return []
+    circumference = math.tau * max(radius, radius * abs(aspect))
+    samples = max(64, math.ceil(circumference * _RING_SAMPLES_PER_DOT))
+    points: list[tuple[int, int]] = []
+    for index in range(samples):
+        angle = math.tau * index / samples
+        if duty < 1.0:
+            fraction = (angle / math.tau - phase) % 1.0
+            dash_position = (fraction * max(1, dashes)) % 1.0
+            if dash_position >= duty:
+                continue
+        x = round(cx + radius * math.cos(angle))
+        y = round(cy + radius * math.sin(angle) * aspect)
+        points.append((x, y))
+    return points
 
 
 def _draw_ring(
@@ -232,21 +270,53 @@ def _draw_ring(
     duty: float,
 ) -> None:
     phase = time_s / period if math.isfinite(period) and period > 0 else 0.0
-    min_x = max(0, math.floor(cx - radius - 1))
-    max_x = min(canvas.width_cells * 2 - 1, math.ceil(cx + radius + 1))
-    min_y = max(0, math.floor(cy - radius - 1))
-    max_y = min(canvas.height_cells * 4 - 1, math.ceil(cy + radius + 1))
+    for x, y in _trace_ring_points(
+        cx,
+        cy,
+        radius,
+        dashes=dashes,
+        duty=duty,
+        phase=phase,
+    ):
+        _plot(canvas, colors, x, y, color)
+
+
+def _ring_radii(outer_radius: float) -> tuple[float, float, float]:
+    gap = max(4.5, outer_radius * 0.22)
+    gap = min(gap, max(1.0, (outer_radius - 2.0) / 2.0))
+    return outer_radius, outer_radius - gap, outer_radius - 2.0 * gap
+
+
+def _draw_core(
+    canvas: BrailleCanvas,
+    colors: dict[tuple[int, int], str],
+    cx: float,
+    cy: float,
+    params: OrbParams,
+    time_s: float,
+) -> None:
+    breath = (
+        math.sin(math.tau * time_s / params.pulse)
+        if math.isfinite(params.pulse) and params.pulse > 0
+        else 0.0
+    )
+    core_radius = max(1.0, 3.5 * params.scale + breath)
+    halo_radius = core_radius + 2.0
+
+    min_x = max(0, math.floor(cx - core_radius))
+    max_x = min(canvas.width_cells * 2 - 1, math.ceil(cx + core_radius))
+    min_y = max(0, math.floor(cy - core_radius * _DOT_ASPECT))
+    max_y = min(
+        canvas.height_cells * 4 - 1,
+        math.ceil(cy + core_radius * _DOT_ASPECT),
+    )
     for y in range(min_y, max_y + 1):
         for x in range(min_x, max_x + 1):
-            dx = x - cx
-            dy = y - cy
-            distance = math.hypot(dx, dy)
-            if abs(distance - radius) > 0.62:
-                continue
-            angle = math.atan2(dy, dx) / math.tau
-            dash_pos = ((angle - phase) * dashes) % 1.0
-            if dash_pos < duty:
-                _plot(canvas, colors, x, y, color)
+            if math.hypot(x - cx, (y - cy) / _DOT_ASPECT) <= core_radius:
+                _plot(canvas, colors, x, y, params.accent)
+
+    for x, y in _trace_ring_points(cx, cy, halo_radius, duty=1.0):
+        _plot(canvas, colors, x, y, params.accent)
 
 
 def render_orb(
@@ -269,15 +339,16 @@ def render_orb(
     dot_height = height_cells * 4
     cx = (dot_width - 1) / 2.0
     cy = (dot_height - 1) / 2.0
-    outer_radius = min(dot_width, dot_height) * 0.46
-    ring_radii = (outer_radius, outer_radius * 0.78, outer_radius * 0.56)
-
-    # Neural network inside the inner ring.
+    outer_radius = min(dot_width, dot_height) * 0.45
+    ring_radii = _ring_radii(outer_radius)
     inner_radius = ring_radii[2]
+
+    # 1. Neural network inside the inner ring (lowest colour priority).
+    node_limit = max(0.5, inner_radius - 4.5)
     node_positions = [
         (
-            round(cx + nx * inner_radius),
-            round(cy + ny * inner_radius),
+            round(cx + nx * node_limit),
+            round(cy + ny * node_limit * _DOT_ASPECT),
         )
         for nx, ny in _NODES
     ]
@@ -288,34 +359,24 @@ def render_orb(
         if ratio < params.net:
             x0, y0 = node_positions[i]
             x1, y1 = node_positions[j]
-            _draw_line(canvas, colors, x0, y0, x1, y1, params.accent)
+            for x, y in _bresenham(x0, y0, x1, y1):
+                _plot(canvas, colors, x, y, params.accent)
     for x, y in node_positions:
-        _plot(canvas, colors, x, y, params.accent)
+        for dx in (0, 1):
+            for dy in (0, 1):
+                _plot(canvas, colors, x + dx, y + dy, params.accent)
 
-    # Three concentric dashed rings; outer and inner rings use their colours.
+    # 2. Three concentric dashed rings (over the network).
     ring_specs = (
-        (ring_radii[0], params.outer, params.ring_periods[0], 28, 0.56),
-        (ring_radii[1], params.accent, params.ring_periods[1], 20, 0.54),
-        (ring_radii[2], params.accent, params.ring_periods[2], 14, 0.52),
+        (ring_radii[0], params.outer, params.ring_periods[0], 12, 0.70),
+        (ring_radii[1], params.accent, params.ring_periods[1], 3, 0.80),
+        (ring_radii[2], params.accent, params.ring_periods[2], 1, 0.85),
     )
     for radius, color, period, dashes, duty in ring_specs:
         _draw_ring(canvas, colors, cx, cy, radius, color, period, t, dashes, duty)
 
-    # Breathing core cluster.
-    breath = (
-        math.sin(math.tau * t / params.pulse)
-        if math.isfinite(params.pulse) and params.pulse > 0
-        else 0.0
-    )
-    core_radius = max(0.5, outer_radius * 0.085 * params.scale * (1.0 + 0.28 * breath))
-    min_x = max(0, math.floor(cx - core_radius))
-    max_x = min(dot_width - 1, math.ceil(cx + core_radius))
-    min_y = max(0, math.floor(cy - core_radius))
-    max_y = min(dot_height - 1, math.ceil(cy + core_radius))
-    for y in range(min_y, max_y + 1):
-        for x in range(min_x, max_x + 1):
-            if math.hypot(x - cx, y - cy) <= core_radius:
-                _plot(canvas, colors, x, y, params.accent)
+    # 3. Core disc and halo (highest colour priority).
+    _draw_core(canvas, colors, cx, cy, params, t)
 
     braille_rows = canvas.rows()
     result: list[list[tuple[str, str]]] = []
