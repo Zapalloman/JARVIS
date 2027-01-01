@@ -14,8 +14,9 @@ export default function Home() {
   useEffect(() => {
     const hasToken = getToken() !== null;
     // Already paired: drop an unused pairing link from the address bar.
-    if (hasToken && window.location.hash.startsWith("#pair=")) {
-      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    const { search, hash } = window.location;
+    if (hasToken && (hash.startsWith("#pair=") || new URLSearchParams(search).has("pair"))) {
+      window.history.replaceState(null, "", window.location.pathname);
     }
     setPaired(hasToken);
   }, []);
