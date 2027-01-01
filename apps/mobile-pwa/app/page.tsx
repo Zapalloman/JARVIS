@@ -12,7 +12,12 @@ export default function Home() {
   const [view, setView] = useState<"chat" | "connections">("chat");
 
   useEffect(() => {
-    setPaired(getToken() !== null);
+    const hasToken = getToken() !== null;
+    // Already paired: drop an unused pairing link from the address bar.
+    if (hasToken && window.location.hash.startsWith("#pair=")) {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+    setPaired(hasToken);
   }, []);
 
   if (paired === null) return null;

@@ -270,3 +270,18 @@ export function chatWsUrl(token: string): string {
 export function mediaUrl(path: string, token: string): string {
   return `${path}?token=${encodeURIComponent(token)}`;
 }
+
+/** Default device name for the pairing form, guessed from the user agent. */
+export function defaultDeviceName(userAgent: string): string {
+  if (/iPhone/.test(userAgent)) return "iPhone";
+  if (/iPad/.test(userAgent)) return "iPad";
+  if (/Android/.test(userAgent)) return "Android";
+  if (/Macintosh|Mac OS X/.test(userAgent)) return "Mac";
+  if (/Windows/.test(userAgent)) return "Windows";
+  return "navegador";
+}
+
+/** True when the page is opened on the Hub itself (loopback). */
+export function isLoopbackHost(hostname: string): boolean {
+  return hostname === "127.0.0.1" || hostname === "localhost" || hostname === "[::1]";
+}

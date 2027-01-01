@@ -1,11 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { pairDevice, readPairCode, setToken } from "@/lib/gateway";
+import {
+  defaultDeviceName,
+  isLoopbackHost,
+  pairDevice,
+  readPairCode,
+  setToken,
+} from "@/lib/gateway";
 
 export default function Pairing({ onPaired }: { onPaired: () => void }) {
   const [code, setCode] = useState("");
-  const [name, setName] = useState("iphone");
+  const [name, setName] = useState("");
+  const [onHub, setOnHub] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const autoTriedRef = useRef(false);
@@ -26,12 +33,14 @@ export default function Pairing({ onPaired }: { onPaired: () => void }) {
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    void pairWith(code.trim(), name.trim() || "movil");
+    void pairWith(code.trim(), name.trim() || defaultDeviceName(navigator.userAgent));
   }
 
   useEffect(() => {
     if (autoTriedRef.current) return;
     autoTriedRef.current = true;
+    setName(defaultDeviceName(navigator.userAgent));
+    setOnHub(isLoopbackHost(window.location.hostname));
     const linkCode = readPairCode(window.location.hash);
     if (!linkCode) return;
     window.history.replaceState(
@@ -47,9 +56,16 @@ export default function Pairing({ onPaired }: { onPaired: () => void }) {
   return (
     <main style={styles.wrap}>
       <h1 style={styles.title}>Jarvis</h1>
-      <p style={styles.hint}>
-        Corre <code>jarvis pair</code> en el Hub e ingresa el código.
-      </p>
+      {onHub ? (
+        <p style={styles.hint}>
+          En este Mac abre el ícono <strong>Jarvis</strong> (o corre <code>jarvis app</code>) y
+          entrarás ya emparejado. No hace falta código.
+        </p>
+      ) : (
+        <p style={styles.hint}>
+          En tu Mac corre <code>jarvis pair</code> e ingresa aquí el código.
+        </p>
+      )}
       <form onSubmit={submit} style={styles.form}>
         <input
           style={styles.input}
