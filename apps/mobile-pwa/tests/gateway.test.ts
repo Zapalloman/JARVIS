@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   chatPayload,
+  defaultDeviceName,
+  isLoopbackHost,
   parseServerEvent,
   readPairCode,
 } from "../lib/gateway";
@@ -236,5 +238,24 @@ describe("chatPayload", () => {
       language: null,
       mood: true,
     });
+  });
+});
+
+describe("defaultDeviceName", () => {
+  it("names the device from the user agent", () => {
+    const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15";
+    const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15";
+    expect(defaultDeviceName(mac)).toBe("Mac");
+    expect(defaultDeviceName(iphone)).toBe("iPhone");
+    expect(defaultDeviceName("Mozilla/5.0 (Linux; Android 15)")).toBe("Android");
+    expect(defaultDeviceName("curl/8")).toBe("navegador");
+  });
+});
+
+describe("isLoopbackHost", () => {
+  it("is true only on the Hub itself", () => {
+    expect(isLoopbackHost("127.0.0.1")).toBe(true);
+    expect(isLoopbackHost("localhost")).toBe(true);
+    expect(isLoopbackHost("my-mac.tailnet.ts.net")).toBe(false);
   });
 });

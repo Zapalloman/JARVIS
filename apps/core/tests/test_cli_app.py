@@ -57,3 +57,21 @@ def test_app_refuses_when_the_pwa_is_not_built(hub: Path) -> None:
     assert result.exit_code == 1
     assert "npm run build" in result.output
     assert not (hub / "pairing_code.json").exists()
+
+
+def test_install_creates_a_double_click_launcher(
+    hub: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    monkeypatch.setattr("webbrowser.open", lambda url: pytest.fail("must not open"))
+    result = CliRunner().invoke(cli.app, ["app", "--install"])
+    assert result.exit_code == 0, result.output
+    launcher = home / "Applications" / "Jarvis.app" / "Contents" / "MacOS" / "Jarvis"
+    assert launcher.stat().st_mode & 0o111
+    script = launcher.read_text()
+    assert script.startswith("#!/bin/sh\n")
+    assert script.rstrip().endswith(" app")
+    plist = (home / "Applications" / "Jarvis.app" / "Contents" / "Info.plist").read_text()
+    assert "<string>Jarvis</string>" in plist
+    assert not (hub / "pairing_code.json").exists()

@@ -452,6 +452,13 @@ def open_app(
     no_browser: Annotated[
         bool, typer.Option("--no-browser", help="Solo imprime el enlace, no abre el navegador.")
     ] = False,
+    install: Annotated[
+        bool,
+        typer.Option(
+            "--install",
+            help="Crea ~/Applications/Jarvis.app: un ícono que abre la app con doble clic.",
+        ),
+    ] = False,
 ) -> None:
     """Abre la app web de Jarvis en este Mac, ya emparejada (un solo uso, 5 min).
 
@@ -463,6 +470,14 @@ def open_app(
 
     from jarvis_core.gateway.devices import PairingCodes
 
+    if install:
+        bundle = _install_app_bundle(Path.home() / "Applications")
+        print(
+            f"Listo: {bundle}\n"
+            "Ábrelo con doble clic o desde Spotlight (Jarvis); puedes arrastrarlo al Dock.",
+            file=sys.stderr,
+        )
+        return
     settings = get_settings()
     pwa_dir = REPO_ROOT / "apps" / "mobile-pwa" / "out"
     if not pwa_dir.is_dir():
@@ -484,6 +499,38 @@ def open_app(
         print(f"Abre en el navegador de este equipo:\n  {url}", file=sys.stderr)
     else:
         print("Abriendo Jarvis en el navegador…", file=sys.stderr)
+
+
+_APP_INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" \
+"http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Jarvis</string>
+  <key>CFBundleIdentifier</key><string>local.jarvis.app-launcher</string>
+  <key>CFBundleExecutable</key><string>Jarvis</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>1</string>
+</dict>
+</plist>
+"""
+
+
+def _install_app_bundle(apps_dir: Path) -> Path:
+    """Write a minimal macOS .app that runs `jarvis app` from this checkout."""
+    import shlex
+
+    jarvis_bin = Path(sys.argv[0]).resolve()
+    if jarvis_bin.name != "jarvis":
+        jarvis_bin = REPO_ROOT / "apps" / "core" / ".venv" / "bin" / "jarvis"
+    contents = apps_dir / "Jarvis.app" / "Contents"
+    macos = contents / "MacOS"
+    macos.mkdir(parents=True, exist_ok=True)
+    (contents / "Info.plist").write_text(_APP_INFO_PLIST, encoding="utf-8")
+    launcher = macos / "Jarvis"
+    launcher.write_text(f"#!/bin/sh\nexec {shlex.quote(str(jarvis_bin))} app\n", encoding="utf-8")
+    launcher.chmod(0o755)
+    return apps_dir / "Jarvis.app"
 
 
 devices_app = typer.Typer(add_completion=False, no_args_is_help=True)
