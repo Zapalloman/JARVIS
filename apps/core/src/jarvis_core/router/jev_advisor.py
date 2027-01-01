@@ -115,6 +115,7 @@ class JevDecision:
     model: str | None = None
     input_tokens: int | None = None
     error: str | None = None
+    status_code: int | None = None
 
 
 def build_payload(
@@ -182,6 +183,8 @@ class JevAdvisor:
             )
             response.raise_for_status()
             decision = parse_response(response.json())
+        except httpx.HTTPStatusError as exc:
+            decision = JevDecision(error=type(exc).__name__, status_code=exc.response.status_code)
         except (httpx.HTTPError, ValueError) as exc:
             decision = JevDecision(error=type(exc).__name__)
         decision.latency_ms = round((time.monotonic() - started) * 1000, 1)
@@ -338,13 +341,47 @@ class JevRouter:
 
     advisor: JevAdvisor
     min_confidence: float = 0.5
+    # A rejected key (401/403) will not fix itself mid-run; transport errors
+    # usually pass. While paused, callers get None at once instead of paying
+    # a failing round-trip (up to the 2 s timeout) before every owner turn.
+    auth_pause_s: float = 900.0
+    error_pause_s: float = 60.0
+    errors_before_pause: int = 2
+    clock: Callable[[], float] = time.monotonic
     _cache: dict[tuple[str, str], JevDecision | None] = field(default_factory=dict)
+    _paused_until: float = 0.0
+    _consecutive_errors: int = 0
+
+    def _note_outcome(self, decision: JevDecision) -> None:
+        if decision.error is None:
+            self._consecutive_errors = 0
+            return
+        self._consecutive_errors += 1
+        if decision.status_code in (401, 403):
+            self._paused_until = self.clock() + self.auth_pause_s
+            _log.warning(
+                "jev endpoint rejected the API key (HTTP %s); using the local "
+                "browser-intent detector for %.0f min — renew the key",
+                decision.status_code,
+                self.auth_pause_s / 60,
+            )
+        elif self._consecutive_errors >= self.errors_before_pause:
+            self._paused_until = self.clock() + self.error_pause_s
+            self._consecutive_errors = 0
+            _log.warning(
+                "jev endpoint failing (%s); pausing it for %.0f s",
+                decision.error,
+                self.error_pause_s,
+            )
 
     async def decide(self, text: str, state: TurnState, *, session_id: str) -> JevDecision | None:
         key = (session_id, text)
         if key in self._cache:
             return self._cache[key]
+        if self.clock() < self._paused_until:
+            return None
         decision = await self.advisor.decide(text, state)
+        self._note_outcome(decision)
         usable = (
             decision.error is None
             and decision.operation is not None

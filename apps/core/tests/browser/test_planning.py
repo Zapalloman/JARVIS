@@ -7,6 +7,7 @@ import json
 
 import pytest
 
+from jarvis_core.router.turn_intent import resolve_turn_intent
 from jarvis_core.tools.base import ToolContext, ToolError
 from jarvis_core.tools.builtins.browser import (
     BrowserClickTool,
@@ -121,3 +122,9 @@ def test_compound_inspection_is_not_terminal_after_selection() -> None:
     assert not actor.selecting
     assert not actor.selection_reply()
     assert actor.finish("Done").startswith("No pude verificar")
+
+
+def test_filling_a_form_on_a_named_page_is_a_browser_task() -> None:
+    text = "Rellena el formulario de https://example.com/form con nombre Ana. No lo envíes."
+    assert resolve_turn_intent(text).operation == "browse"
+    assert resolve_turn_intent("llena la página de ideas").operation == "chat"

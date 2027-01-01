@@ -219,17 +219,27 @@ def make_semantic_classifier(
         )
         return None
     from jarvis_core.memory.embedder import make_embedder
+    from jarvis_core.memory.episodic import SharedModelEmbedder
 
-    try:
-        return SemanticClassifier(
-            make_embedder(),
-            top_k=top_k,
-            difficulty_threshold=difficulty_threshold,
-            flag_threshold=flag_threshold,
-        )
-    except Exception:  # pragma: no cover - never break routing on a seed/model error
-        log.exception("failed to build semantic classifier; falling back to rules")
-        return None
+    # Multilingual model shared with history recall first: the English-only
+    # default flagged Spanish chit-chat ("te amo", "me voy a dormir") as tool
+    # actions. The default embedder stays as the fallback.
+    for embedder in (SharedModelEmbedder(), make_embedder()):
+        try:
+            return SemanticClassifier(
+                embedder,
+                top_k=top_k,
+                difficulty_threshold=difficulty_threshold,
+                flag_threshold=flag_threshold,
+            )
+        except Exception:  # pragma: no cover - never break routing on a seed/model error
+            log.warning(
+                "semantic classifier unavailable with %s",
+                type(embedder).__name__,
+                exc_info=True,
+            )
+    log.error("failed to build semantic classifier; falling back to rules")
+    return None
 
 
 # The rule-miss bucket: the plain default classification keyword rules produce
@@ -278,9 +288,7 @@ class HybridClassifier:
         pred = await asyncio.to_thread(self._semantic.predict, text)
         return self._combine(rule_cls, pred)
 
-    def _combine(
-        self, rule_cls: Classification, pred: SemanticPrediction
-    ) -> Classification:
+    def _combine(self, rule_cls: Classification, pred: SemanticPrediction) -> Classification:
         """Merge kNN into the rule default, gated per axis by confidence."""
         difficulty = (
             pred.difficulty

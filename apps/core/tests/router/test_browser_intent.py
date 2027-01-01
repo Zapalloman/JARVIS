@@ -98,3 +98,13 @@ def test_real_model_separates_browser_from_other() -> None:
     assert not detector.predict("cuánto está el dólar").is_browser
     assert not detector.predict("cómo estás hoy").is_browser
     assert not detector.predict("refactoriza este módulo").is_browser
+
+
+@pytest.mark.skipif(not _HAS_ST, reason="sentence_transformers not installed")
+def test_real_model_keeps_spanish_chit_chat_out_of_the_browser() -> None:
+    """Owner report 2026-12-31: "te amo" became a browser task when Jev was down."""
+    detector = make_browser_intent_detector()
+    assert detector is not None
+    chat = ("te amo", "te quiero mucho", "me voy a dormir", "tengo hambre", "te echo de menos")
+    for text in chat:
+        assert not detector.predict(text).is_browser, text

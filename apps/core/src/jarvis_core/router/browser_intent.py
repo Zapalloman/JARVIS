@@ -144,9 +144,19 @@ def make_browser_intent_detector(
         )
         return None
     from jarvis_core.memory.embedder import make_embedder
+    from jarvis_core.memory.episodic import SharedModelEmbedder
 
-    try:
-        return BrowserIntentDetector(make_embedder(), threshold=threshold)
-    except Exception:  # pragma: no cover - never break routing on a seed/model error
-        log.exception("failed to build browser-intent detector; falling back to cues")
-        return None
+    # The multilingual model (shared with history recall) understands Spanish;
+    # the English-only default put chit-chat such as "te amo" next to browser
+    # phrasings. It is only used when already in the local cache.
+    for embedder in (SharedModelEmbedder(), make_embedder()):
+        try:
+            return BrowserIntentDetector(embedder, threshold=threshold)
+        except Exception:  # pragma: no cover - never break routing on a seed/model error
+            log.warning(
+                "browser-intent detector unavailable with %s",
+                type(embedder).__name__,
+                exc_info=True,
+            )
+    log.error("failed to build browser-intent detector; falling back to cues")
+    return None

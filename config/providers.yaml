@@ -58,11 +58,18 @@ providers:
   # thinking (~1.3s, 13 reasoning tokens). NOTE: deepseek-v4-flash was the first
   # pick but it is a *thinking* model that can't be turned off (reasoning_effort
   # rejected, thinking:false ignored) → too slow for voice, kept only as fallback.
+  # 2026-12-31: with the full persona prompt minimax-m3 now writes a hidden
+  # <think> block of 2-5k chars before any visible text on longer questions
+  # (5-10 s to first token). `thinking: disabled` removes it: 0.8 s to first
+  # token on the same question. reasoning_effort low/minimal did not help.
   opencode-fast:
     kind: openai_compatible
     base_url: https://opencode.ai/zen/go/v1
     api_key_env: OPENCODE_API_KEY
     default_model: minimax-m3
+    extra_body:
+      thinking:
+        type: disabled
 
   # Reasoning + tool-using turns. kimi-k2.7-code emits clean tool_calls (re-
   # benchmarked 2026-08-28 over all 33 Go models: 2.2s first tool round).

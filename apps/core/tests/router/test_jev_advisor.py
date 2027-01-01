@@ -241,3 +241,47 @@ def test_wants_tools_only_for_non_browser_tool_operations(operation: str, tools:
     from jarvis_core.router.jev_advisor import JevRouter
 
     assert JevRouter.wants_tools(parse_response(_answer(operation, 0.9))) is tools
+
+
+async def test_router_pauses_after_a_rejected_key() -> None:
+    from jarvis_core.router.jev_advisor import JevRouter
+
+    calls = []
+    now = [100.0]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(401, json={"error": {"message": "User not found."}})
+
+    router = JevRouter(advisor=_advisor(handler), clock=lambda: now[0])
+    assert await router.decide("hola", TurnState(), session_id="s") is None
+    assert await router.decide("te amo", TurnState(), session_id="s") is None
+    assert len(calls) == 1  # paused: no failing round-trip before every turn
+    now[0] += router.auth_pause_s + 1
+    assert await router.decide("gracias", TurnState(), session_id="s") is None
+    assert len(calls) == 2
+    await router.aclose()
+
+
+async def test_router_pauses_briefly_after_repeated_errors_then_recovers() -> None:
+    from jarvis_core.router.jev_advisor import JevRouter
+
+    responses = [httpx.Response(500), httpx.Response(500)]
+    now = [0.0]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return (
+            responses.pop(0)
+            if responses
+            else httpx.Response(200, json=_answer("browser_open", 0.9))
+        )
+
+    router = JevRouter(advisor=_advisor(handler), clock=lambda: now[0])
+    assert await router.decide("a", TurnState(), session_id="s") is None
+    assert await router.decide("b", TurnState(), session_id="s") is None
+    assert await router.decide("c", TurnState(), session_id="s") is None  # paused
+    now[0] += router.error_pause_s + 1
+    decision = await router.decide("abre youtube", TurnState(), session_id="s")
+    assert decision is not None
+    assert JevRouter.wants_browser(decision)
+    await router.aclose()
