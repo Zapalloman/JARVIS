@@ -153,11 +153,20 @@ class ToolDispatcher:
         ctx: ToolContext,
         consent_granted: bool | None,
     ) -> None:
-        if tool.sensitivity == "safe":
+        sensitivity = tool.sensitivity_for(args, ctx)
+        if sensitivity == "safe":
             return
+        # What the confirmation shows: this call's sensitivity and, when the
+        # tool can say it, what it will do in plain words.
+        ctx.extras["confirm_sensitivity"] = sensitivity
+        summary = tool.describe_call(args, ctx)
+        if summary:
+            ctx.extras["confirm_summary"] = summary
+        else:
+            ctx.extras.pop("confirm_summary", None)
         if consent_granted is False:
             raise ToolConsentDeniedError(
-                f"{tool.sensitivity!r} tool {tool.name!r} requires consent; caller refused"
+                f"{sensitivity!r} tool {tool.name!r} requires consent; caller refused"
             )
         if consent_granted is True:
             return
@@ -205,7 +214,7 @@ class ToolDispatcher:
             result_json = json.dumps(result, default=str) if result is not None else None
         except Exception:
             result_json = json.dumps({"_unserializable": str(type(result).__name__)})
-        if tool.name.startswith("browser_"):
+        if tool.name.startswith(("browser_", "desktop_")):
             import hashlib
 
             args_json = json.dumps({"sha256": hashlib.sha256(args_json.encode()).hexdigest()})

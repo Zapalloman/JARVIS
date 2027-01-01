@@ -5,7 +5,8 @@ call (autonomy preference): the first "yes" for e.g. `shell_run` is
 remembered for the rest of the session; later calls run without a prompt.
 
 Scope rules:
-- Only `confirm` tools are cached. `dangerous` tools always re-prompt —
+- Only `confirm` tools are cached, and not those with `per_call_consent`
+  (desktop actions ask on every step). `dangerous` tools always re-prompt —
   their blast radius justifies per-call consent (CLAUDE.md rule 2).
 - A "no" is never cached: denying one call must not lock the tool for the
   whole session.
@@ -30,7 +31,8 @@ class SessionConsentCache:
 
     def wrap(self, provider: ConfirmationProvider) -> ConfirmationProvider:
         async def _cached(tool: Tool[Any, Any], args: BaseModel, ctx: ToolContext) -> bool:
-            if tool.sensitivity != "confirm":
+            effective = getattr(ctx, "extras", {}).get("confirm_sensitivity", tool.sensitivity)
+            if effective != "confirm" or getattr(tool, "per_call_consent", False):
                 return await provider(tool, args, ctx)
             if tool.name in self._granted:
                 return True

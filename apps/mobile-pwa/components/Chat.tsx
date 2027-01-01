@@ -39,6 +39,7 @@ interface ConfirmRequest {
   tool: string;
   sensitivity: string;
   args: Record<string, unknown>;
+  summary?: string | null;
 }
 
 type Status = "connecting" | "online" | "offline";
@@ -440,6 +441,7 @@ export default function Chat({
             Confirmación requerida: <b>{confirm.tool}</b>{" "}
             <span style={{ color: "var(--danger)" }}>({confirm.sensitivity})</span>
           </p>
+          {confirm.summary ? <div>{confirm.summary}</div> : null}
           <pre style={styles.confirmArgs}>{JSON.stringify(confirm.args, null, 2)}</pre>
           <div style={styles.confirmActions}>
             <button style={styles.denyBtn} onClick={() => answerConfirm(false)}>

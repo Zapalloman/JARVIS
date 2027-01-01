@@ -6,6 +6,7 @@ import json
 import logging
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -240,6 +241,22 @@ class Settings(BaseSettings):
     )
     desktop_timeout_seconds: float = Field(
         default=20.0, ge=1.0, le=120.0, validation_alias="JARVIS_DESKTOP_TIMEOUT"
+    )
+    desktop_actions_enabled: bool = Field(
+        default=False,
+        validation_alias="JARVIS_DESKTOP_ACTIONS_ENABLED",
+        description="Offer the desktop_* action tools (click, type, keys, windows, apps).",
+    )
+    desktop_autonomy: Literal["step", "autonomous"] = Field(
+        default="step",
+        validation_alias="JARVIS_DESKTOP_AUTONOMY",
+        description=(
+            "step: the owner confirms every desktop action. autonomous: normal actions "
+            "run without asking; dangerous ones (send, delete, pay…) still ask."
+        ),
+    )
+    desktop_max_steps: int = Field(
+        default=30, ge=1, le=200, validation_alias="JARVIS_DESKTOP_MAX_STEPS"
     )
 
     # ── OS tools ──────────────────────────────────────────────────

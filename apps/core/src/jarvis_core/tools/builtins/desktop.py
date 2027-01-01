@@ -30,6 +30,12 @@ from jarvis_core.config import Settings
 from jarvis_core.mcp_client import McpCallError, McpServerConfig, call_read_only
 from jarvis_core.redact.secrets import env_secret_values, mask_secrets
 from jarvis_core.tools.base import Tool, ToolContext, ToolError
+from jarvis_core.tools.builtins.desktop_state import (
+    OBSERVATIONS,
+    Observation,
+    parse_elements,
+    touches_secret_files,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -305,7 +311,6 @@ class DesktopObserveTool(Tool[DesktopObserveArgs, dict[str, Any]]):
         }
 
     async def execute(self, args: DesktopObserveArgs, ctx: ToolContext) -> dict[str, Any]:
-        del ctx
         apps = parse_apps(await self._call("list_apps", {}, structured=True))
         if args.mode == "apps":
             names = sorted({a.name for a in apps}, key=_fold)
@@ -338,15 +343,41 @@ class DesktopObserveTool(Tool[DesktopObserveArgs, dict[str, Any]]):
             "window_id": window_id,
             "include_screenshot": False,
             "include_accessibility_tree": True,
-            "tree_format": "markdown",
+            "tree_format": "both",
             "max_elements": DEFAULT_MAX_ELEMENTS,
         }
         if args.query:
             state["query"] = args.query
-        tree = await self._call("get_window_state", state, structured=False)
+        raw = await self._call("get_window_state", state, structured=True)
+        data = _load_json(raw)
+        if isinstance(data, dict):
+            tree = str(data.get("tree_markdown") or "")
+            title = str(data.get("window_title") or "")
+            elements = parse_elements(data.get("elements"))
+        else:  # a server without structured content: text only, no element ids
+            tree, title, elements = raw, "", []
+        if touches_secret_files(title):
+            raise ToolError("Por privacidad no leo esa ventana: muestra archivos de claves.")
+        OBSERVATIONS.put(
+            ctx.session_id,
+            Observation(
+                app=app.name,
+                bundle_id=app.bundle_id,
+                pid=app.pid,
+                window_id=window_id,
+                window_title=title,
+                elements={e.index: e for e in elements},
+            ),
+        )
         known = env_secret_values(self._env_file) if self._env_file else []
         masked, count = mask_secrets(tree, known)
-        result = self._wrap(f"App: {app.name}\n{masked}")
+        hint = (
+            "\n(Para actuar, use el número [N] de un elemento como `element` en las "
+            "herramientas desktop_*.)"
+            if elements
+            else ""
+        )
+        result = self._wrap(f"App: {app.name}\n{masked}{hint}")
         result["secrets_masked"] = count
         return result
 

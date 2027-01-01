@@ -90,11 +90,11 @@ def _inner(content: str) -> str:
 def _assert_read_only_calls(
     calls: list[tuple[McpServerConfig, str, dict[str, Any], frozenset[str], bool]],
 ) -> None:
-    for server, tool, _arguments, allowed, structured in calls:
+    for server, _tool, _arguments, allowed, structured in calls:
         assert server is SERVER
         assert allowed == DESKTOP_READ_TOOLS
-        # Inventories come as structured JSON; the tree stays as text.
-        assert structured is (tool != "get_window_state")
+        # Every read asks for structured JSON (the tree comes with element rows).
+        assert structured is True
 
 
 async def test_mode_apps_lists_running_apps(monkeypatch: pytest.MonkeyPatch) -> None:

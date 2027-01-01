@@ -77,6 +77,8 @@ from jarvis_core.tools.builtins import (
     WebSearchTool,
 )
 from jarvis_core.tools.builtins.desktop import DesktopObserveTool, desktop_server
+from jarvis_core.tools.builtins.desktop_actions import build_desktop_action_tools
+from jarvis_core.tools.builtins.desktop_state import GUARD
 from jarvis_core.tools.dispatcher import ToolDispatcher
 from jarvis_core.tools.session_consent import SessionConsentCache
 
@@ -101,10 +103,13 @@ def make_cli_confirm(
     out_stream: TextIO = stream_out if stream_out is not None else sys.stderr
 
     async def _confirm(tool: Tool[Any, Any], args: BaseModel, ctx: ToolContext) -> bool:
-        del ctx  # initiator already gated upstream by the dispatcher
+        # Initiator is already gated upstream by the dispatcher.
+        sensitivity = getattr(ctx, "extras", {}).get("confirm_sensitivity", tool.sensitivity)
+        summary = getattr(ctx, "extras", {}).get("confirm_summary")
+        detail = f"  {summary}\n" if summary else ""
         prompt = (
             f"\n[confirmación requerida] herramienta {tool.name!r} "
-            f"({tool.sensitivity}) con args:\n  {args.model_dump_json()}\n"
+            f"({sensitivity}) con args:\n  {args.model_dump_json()}\n{detail}"
             "  ¿autorizar? [y/N]: "
         )
         # Print to stderr so stdout stays clean for the assistant text.
@@ -180,6 +185,15 @@ def _build_dispatcher(confirm_provider: ConfirmationProvider | None) -> ToolDisp
     desktop = desktop_server(settings)
     if desktop is not None:
         d.register(DesktopObserveTool(desktop, env_file=ENV_FILE))
+        if settings.desktop_actions_enabled:
+            GUARD.max_steps = settings.desktop_max_steps
+            for action in build_desktop_action_tools(
+                desktop,
+                autonomy=settings.desktop_autonomy,
+                env_file=ENV_FILE,
+                log_path=settings.data_dir / "desktop_actions.jsonl",
+            ):
+                d.register(action)
     # Google integrations (Calendar/Gmail/Drive) — DEPRECATED 2026-08:
     # All personal-account actions now go through the supervised BrowserOS
     # browser (browser-first, D4). The API clients are kept in
