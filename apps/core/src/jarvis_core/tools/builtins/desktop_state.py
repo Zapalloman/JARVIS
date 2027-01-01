@@ -124,6 +124,11 @@ class ActionGuard:
         self._halted.discard(key)
         return False
 
+    def halted_reason(self, session_id: str | None) -> str | None:
+        if (session_id or "") in self._halted:
+            return "Detenido: no hago más acciones en el escritorio hasta su próxima orden."
+        return None
+
     def halt(self, session_id: str | None) -> None:
         self._halted.add(session_id or "")
 

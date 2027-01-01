@@ -268,7 +268,28 @@ class _DesktopActionTool[ArgsT: BaseModel](Tool[ArgsT, dict[str, Any]]):
         del args, ctx
         return "confirm"
 
+    def precheck(self, args: ArgsT, ctx: ToolContext) -> None:
+        """Refusals that need no driver call, raised before the owner is asked."""
+        halted = GUARD.halted_reason(ctx.session_id)
+        if halted:
+            raise ToolError(halted)
+        app = getattr(args, "app", None) or getattr(args, "name", None)
+        if isinstance(app, str):
+            self._check_app(app)
+        elif (obs := OBSERVATIONS.get(ctx.session_id)) is not None:
+            self._check_app(obs.app, obs.bundle_id)
+        obs = OBSERVATIONS.get(ctx.session_id)
+        if obs is not None:
+            for field_name in ("element", "from_element", "to_element"):
+                index = getattr(args, field_name, None)
+                element = obs.elements.get(index) if isinstance(index, int) else None
+                if element is not None and is_secure_field(element):
+                    raise ToolError("Por privacidad no toco campos de contraseña.")
+
     def sensitivity_for(self, args: ArgsT, ctx: ToolContext) -> Sensitivity:
+        # Privacy refusals come first, so the owner is never asked to approve
+        # something that will be refused anyway.
+        self.precheck(args, ctx)
         risk = self.risk(args, ctx)
         if risk == "dangerous":
             return "dangerous"
@@ -442,6 +463,11 @@ class DesktopClickTool(_DesktopActionTool[ClickArgs]):
     )
     args_schema = ClickArgs
 
+    def precheck(self, args: ClickArgs, ctx: ToolContext) -> None:
+        super().precheck(args, ctx)
+        if args.element is None and (args.x is None or args.y is None):
+            raise ToolError("Indique el elemento [N] o las coordenadas x e y.")
+
     def risk(self, args: ClickArgs, ctx: ToolContext) -> Sensitivity:
         if args.element is None:
             return "dangerous"  # a blind click: nobody knows what is there
@@ -524,9 +550,16 @@ class DesktopTypeTool(_DesktopActionTool[TypeArgs]):
         )
         return f"Escribir «{shown}» en {where} de {app}"
 
-    async def execute(self, args: TypeArgs, ctx: ToolContext) -> dict[str, Any]:
+    def precheck(self, args: TypeArgs, ctx: ToolContext) -> None:
+        super().precheck(args, ctx)
         if looks_like_secret(args.text, self._known_secrets()):
             raise ToolError("Por privacidad no escribo claves ni tokens.")
+        app = args.app or (obs.app if (obs := OBSERVATIONS.get(ctx.session_id)) else "")
+        if app and is_terminal_app(app):
+            raise ToolError("En la Terminal no escribo: para comandos uso shell_run.")
+
+    async def execute(self, args: TypeArgs, ctx: ToolContext) -> dict[str, Any]:
+        self.precheck(args, ctx)
 
         async def body(call: CallFn) -> dict[str, Any]:
             target = await self._target_app(call, args.app, ctx)

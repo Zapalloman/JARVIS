@@ -90,7 +90,7 @@ def _inner(content: str) -> str:
 def _assert_read_only_calls(
     calls: list[tuple[McpServerConfig, str, dict[str, Any], frozenset[str], bool]],
 ) -> None:
-    for server, tool, _arguments, allowed, structured in calls:
+    for server, _tool, _arguments, allowed, structured in calls:
         assert server is SERVER
         assert allowed == DESKTOP_READ_TOOLS
         # Every read asks for structured JSON (the tree comes with element rows).

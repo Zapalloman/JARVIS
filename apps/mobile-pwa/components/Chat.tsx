@@ -36,6 +36,7 @@ interface ConfirmRequest {
   tool: string;
   sensitivity: string;
   args: Record<string, unknown>;
+  summary?: string | null;
 }
 
 type Status = "connecting" | "online" | "offline";
