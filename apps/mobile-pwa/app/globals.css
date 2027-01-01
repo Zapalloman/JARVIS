@@ -114,7 +114,61 @@ input {
 .jv-spin { animation: jv-spin 1s linear infinite; }
 .jv-pulse { animation: jv-pulse 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .jv-bg *, .jv-spin, .jv-pulse { animation: none !important; }
+  .jv-bg *, .jv-spin, .jv-pulse, .jv-core, .jv-core * { animation: none !important; }
+}
+
+/* ── Jarvis core (Chat) ──────────────────────────────────────────────── */
+.jv-core {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  aspect-ratio: 1 / 1;
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 0 10px rgba(79, 209, 255, 0.28));
+}
+.jv-core-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes jv-core-turn {
+  to { transform: rotate(360deg); }
+}
+@keyframes jv-core-flicker {
+  0%, 100% { opacity: 0.18; }
+  50% { opacity: 0.82; }
+}
+@keyframes jv-core-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+
+.jv-chat-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(circle at 50% 25%, #08111c 0%, #05070d 72%);
+}
+.jv-core-panel {
+  flex: 0 0 auto;
+  align-self: center;
+  width: min(100%, 240px);
+  padding: 0.75rem 0 0.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+@media (min-width: 900px) {
+  .jv-chat-body {
+    flex-direction: row;
+  }
+  .jv-core-panel {
+    width: clamp(240px, 30vw, 420px);
+    align-self: stretch;
+    padding: 1.5rem;
+    border-right: 1px solid var(--border);
+  }
 }
 
 /* Glass panels over the network. */
