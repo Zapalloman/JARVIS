@@ -14,6 +14,8 @@ from collections.abc import AsyncIterator
 
 from fastapi import Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
+from starlette.responses import Response
+from starlette.types import Scope
 
 from jarvis_core import __version__, health
 from jarvis_core.config import REPO_ROOT, get_settings
@@ -93,8 +95,25 @@ def create_app() -> FastAPI:
     # every API call the shell makes still requires a device token.
     pwa_dir = REPO_ROOT / "apps" / "mobile-pwa" / "out"
     if pwa_dir.is_dir():
-        app.mount("/app", StaticFiles(directory=pwa_dir, html=True), name="pwa")
+        app.mount("/app", PwaStaticFiles(directory=pwa_dir, html=True), name="pwa")
     return app
+
+
+class PwaStaticFiles(StaticFiles):
+    """StaticFiles with cache headers so a rebuilt PWA shows up on next load.
+
+    Without Cache-Control, Safari applies heuristic freshness to index.html
+    (10 % of its age) and keeps serving an old build for days. Content-hashed
+    Next.js assets never change, so they can be cached forever.
+    """
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        if path.startswith("_next/static/"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 app = create_app()

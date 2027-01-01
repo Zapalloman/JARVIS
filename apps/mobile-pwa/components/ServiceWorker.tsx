@@ -8,7 +8,7 @@ export default function ServiceWorker() {
   useEffect(() => {
     if (process.env.NODE_ENV !== "production") return;
     if (!("serviceWorker" in navigator)) return;
-    navigator.serviceWorker.register("/app/sw.js", { scope: "/app/" }).catch(() => {
+    navigator.serviceWorker.register("/app/sw.js", { scope: "/app/", updateViaCache: "none" }).catch(() => {
       // Non-fatal: the app works fully without offline support.
     });
   }, []);
