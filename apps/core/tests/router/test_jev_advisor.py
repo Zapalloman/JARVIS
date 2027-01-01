@@ -285,3 +285,30 @@ async def test_router_pauses_briefly_after_repeated_errors_then_recovers() -> No
     assert decision is not None
     assert JevRouter.wants_browser(decision)
     await router.aclose()
+
+
+def test_resolve_endpoint_uses_opencode_go_before_openrouter() -> None:
+    from jarvis_core.router.jev_advisor import OPENCODE_BASE_URL
+
+    via_go = resolve_jev_endpoint(None, "or-key", "go-key")
+    assert via_go == JevEndpoint("go-key", OPENCODE_BASE_URL, "jev-1.16")
+    direct = resolve_jev_endpoint("ts-key", "or-key", "go-key")
+    assert direct is not None
+    assert direct.api_key == "ts-key"
+
+
+async def test_advisor_sends_an_opencode_session_header() -> None:
+    from jarvis_core.router.jev_advisor import OPENCODE_BASE_URL
+
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=_ANSWER)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    advisor = JevAdvisor("go-key", base_url=OPENCODE_BASE_URL, model="jev-1.16", client=client)
+    await advisor.decide("abre mi correo", TurnState())
+    assert seen[0].headers["authorization"] == "Bearer go-key"
+    assert seen[0].headers["x-opencode-session"].startswith("jarvis-jev-")
+    await advisor.aclose()

@@ -24,11 +24,13 @@ import json
 import logging
 import os
 import time
+import uuid
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 
@@ -40,6 +42,9 @@ DEFAULT_BASE_URL = "https://api.typesafe.ai/v1/systemone"
 DEFAULT_MODEL = "jev-1.13.0"  # pinned; jev-latest may move under the pilot
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1/systemone"
 OPENROUTER_MODEL = "typesafe/jev-1.13"
+# OpenCode Go (the owner's flat plan) serves the same System One API.
+OPENCODE_BASE_URL = "https://opencode.ai/zen/go/v1/systemone"
+OPENCODE_MODEL = "jev-1.16"
 
 # Shared label space for the pilot. The current pipeline is mapped onto the
 # same labels (see ``current_labels``) so the comparison is field by field.
@@ -171,6 +176,14 @@ class JevAdvisor:
         self._client = client or httpx.AsyncClient(timeout=timeout)
         self._redactor = Redactor()
 
+    def _headers(self) -> dict[str, str]:
+        headers = {"Authorization": f"Bearer {self._api_key}"}
+        if urlparse(self._base_url).hostname == "opencode.ai":
+            # OpenCode rejects requests without a session id; each call is its own.
+            headers["User-Agent"] = "jarvis/0.1"
+            headers["x-opencode-session"] = "jarvis-jev-" + uuid.uuid4().hex
+        return headers
+
     async def decide(self, text: str, state: TurnState) -> JevDecision:
         payload = build_payload(text, state, model=self._model, redactor=self._redactor)
         started = time.monotonic()
@@ -178,7 +191,7 @@ class JevAdvisor:
             response = await self._client.post(
                 self._base_url,
                 json=payload,
-                headers={"Authorization": f"Bearer {self._api_key}"},
+                headers=self._headers(),
                 timeout=self._timeout,
             )
             response.raise_for_status()
@@ -289,11 +302,15 @@ class JevEndpoint:
 
 
 def resolve_jev_endpoint(
-    typesafe_api_key: str | None, openrouter_api_key: str | None
+    typesafe_api_key: str | None,
+    openrouter_api_key: str | None,
+    opencode_api_key: str | None = None,
 ) -> JevEndpoint | None:
-    """TypeSafe directly when its key is set, otherwise Jev through OpenRouter."""
+    """TypeSafe directly, then OpenCode Go, then OpenRouter: the first key that is set."""
     if typesafe_api_key:
         return JevEndpoint(typesafe_api_key, DEFAULT_BASE_URL, DEFAULT_MODEL)
+    if opencode_api_key:
+        return JevEndpoint(opencode_api_key, OPENCODE_BASE_URL, OPENCODE_MODEL)
     if openrouter_api_key:
         return JevEndpoint(openrouter_api_key, OPENROUTER_BASE_URL, OPENROUTER_MODEL)
     return None
@@ -310,7 +327,8 @@ def build_routing_shadow(
         return None
     if endpoint is None:
         _log.warning(
-            "JARVIS_JEV_SHADOW is on but neither TYPESAFE_API_KEY nor OPENROUTER_API_KEY "
+            "JARVIS_JEV_SHADOW is on but none of TYPESAFE_API_KEY, OPENCODE_API_KEY or "
+            "OPENROUTER_API_KEY "
             "is set; shadow disabled"
         )
         return None
@@ -424,7 +442,8 @@ def build_jev_router(
         return None
     if endpoint is None:
         _log.warning(
-            "JARVIS_JEV_ROUTING is on but neither TYPESAFE_API_KEY nor OPENROUTER_API_KEY "
+            "JARVIS_JEV_ROUTING is on but none of TYPESAFE_API_KEY, OPENCODE_API_KEY or "
+            "OPENROUTER_API_KEY "
             "is set; using the local browser-intent detector"
         )
         return None

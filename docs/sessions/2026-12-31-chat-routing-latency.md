@@ -23,8 +23,13 @@ Find why plain conversation ended in the browser-task contract message and where
 - Mood battery (opencode-fast, 40 cases): 92.5 % acceptable (was 97.5 % with thinking), tag rate 97.5 %, 0 leaks, p50 1.27 s.
 - Scenario battery with Jev down: main 11/16 (1 run); this branch 11, 11, 12/16, 0 red lines. Same failing cases as main (B1, C2, G1, G5, H2), which need Jev or are known flaky.
 
+## Follow-up 2027-01-01: Jev through OpenCode Go
+- The owner chose to move Jev to his OpenCode Go plan. `resolve_jev_endpoint` now prefers TYPESAFE_API_KEY, then OPENCODE_API_KEY (`https://opencode.ai/zen/go/v1/systemone`, model `jev-1.16`, per-call `x-opencode-session` header), then OpenRouter.
+- Routing eval (100 cases): operation 96.7 % (jev-1.13 via OpenRouter: 94.5 %), negated 97 %, personal 81 % (was 84 %), p50 415 ms. Report: `docs/evaluations/2027-01-01-routing-jev-1.16-opencode.json`.
+- Scenario battery with Jev 1.16: 14, 12, 12/16, 0 red lines (`docs/evaluations/2027-01-01-scenarios-jev116-run*.json`). Failures are browser-task cases (C2 known flaky, G1, B1/B3/B4 occasionally).
+
 ## What is NOT done (carry-over)
-- Renew `OPENROUTER_API_KEY` in `.env` (owner). Jev drove the 15/16 battery; without it G1/H2/G5 fail.
+- The OpenRouter key is still dead; it is no longer needed for Jev.
 - The live service was not restarted; the fixes apply after `com.jarvis.core` restarts with this branch merged.
 - minimax-m3 occasionally drops an English word into Spanish replies ("steadfast loyalty"), with and without thinking.
 
