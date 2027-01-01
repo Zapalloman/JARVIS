@@ -94,7 +94,9 @@ async def main(args: argparse.Namespace) -> None:
     else:
         classifier = RuleBasedClassifier()
     settings = get_settings()  # reads .env as well as the process environment
-    endpoint = resolve_jev_endpoint(settings.typesafe_api_key, settings.openrouter_api_key)
+    endpoint = resolve_jev_endpoint(
+        settings.typesafe_api_key, settings.openrouter_api_key, settings.opencode_api_key
+    )
     advisor = (
         JevAdvisor(
             endpoint.api_key,

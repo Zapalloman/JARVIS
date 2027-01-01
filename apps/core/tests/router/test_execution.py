@@ -238,3 +238,45 @@ async def test_native_stream_only_falls_back_before_output(partial: bool) -> Non
         output = [chunk async for chunk in stream]
         assert output == ["public question"]
         assert len(providers["local"].calls) == 1
+
+
+def test_placeholder_restorer_holds_split_placeholders() -> None:
+    from jarvis_core.router.execution import PlaceholderRestorer
+
+    restorer = PlaceholderRestorer(Redactor(), {"[EMAIL_1]": "ana@example.test"})
+    out = [restorer.feed(c) for c in ("Escríbale a [EM", "AIL_", "1] hoy. [nota] y [", "x")]
+    out.append(restorer.flush())
+    assert out == ["Escríbale a ", "", "ana@example.test hoy. [nota] y ", "[x", ""]
+    assert "".join(out) == "Escríbale a ana@example.test hoy. [nota] y [x"
+
+
+async def test_redacted_stream_is_not_buffered_into_one_chunk(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("jarvis_core.redact.detector.detect_ner", lambda *args, **kwargs: [])
+    router, providers = runtime(strict=False, chat_chain=("cloud", "local"))
+
+    async def chunked(
+        messages: list[ChatMessage],
+        *,
+        model: str | None = None,
+        max_tokens: int | None = None,
+        temperature: float | None = None,
+        usage_sink: list[Usage] | None = None,
+    ) -> AsyncGenerator[str, None]:
+        placeholder = messages[-1].content
+        assert "@" not in placeholder
+        for part in ("Hola, ", "su correo es ", placeholder[:3], placeholder[3:], "."):
+            yield part
+
+    providers["cloud"].chat_stream = chunked  # type: ignore[method-assign]
+    messages = [ChatMessage("user", "ana@example.test")]
+    decision, _ = await router.classify_and_route(messages, consent_granted=True)
+    chunks = [
+        c
+        async for c in router.execution_provider(decision, consent_granted=True).chat_stream(
+            messages
+        )
+    ]
+    assert len(chunks) > 1
+    assert "".join(chunks) == "Hola, su correo es ana@example.test."

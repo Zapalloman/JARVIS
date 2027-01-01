@@ -90,7 +90,9 @@ def make_jev_router(settings: Settings) -> JevRouter | None:
     """Jev as live routing signal; ``None`` unless JARVIS_JEV_ROUTING and a key are set."""
     return build_jev_router(
         enabled=settings.jev_routing_enabled,
-        endpoint=resolve_jev_endpoint(settings.typesafe_api_key, settings.openrouter_api_key),
+        endpoint=resolve_jev_endpoint(
+            settings.typesafe_api_key, settings.openrouter_api_key, settings.opencode_api_key
+        ),
         min_confidence=settings.jev_min_confidence,
     )
 
@@ -99,6 +101,8 @@ def make_routing_shadow(settings: Settings) -> RoutingShadow | None:
     """Jev shadow pilot; ``None`` unless JARVIS_JEV_SHADOW and a key are set."""
     return build_routing_shadow(
         enabled=settings.jev_shadow_enabled,
-        endpoint=resolve_jev_endpoint(settings.typesafe_api_key, settings.openrouter_api_key),
+        endpoint=resolve_jev_endpoint(
+            settings.typesafe_api_key, settings.openrouter_api_key, settings.opencode_api_key
+        ),
         log_path=settings.jev_shadow_log,
     )

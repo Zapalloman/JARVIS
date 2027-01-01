@@ -24,11 +24,13 @@ import json
 import logging
 import os
 import time
+import uuid
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 
@@ -40,6 +42,9 @@ DEFAULT_BASE_URL = "https://api.typesafe.ai/v1/systemone"
 DEFAULT_MODEL = "jev-1.13.0"  # pinned; jev-latest may move under the pilot
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1/systemone"
 OPENROUTER_MODEL = "typesafe/jev-1.13"
+# OpenCode Go (the owner's flat plan) serves the same System One API.
+OPENCODE_BASE_URL = "https://opencode.ai/zen/go/v1/systemone"
+OPENCODE_MODEL = "jev-1.16"
 
 # Shared label space for the pilot. The current pipeline is mapped onto the
 # same labels (see ``current_labels``) so the comparison is field by field.
@@ -115,6 +120,7 @@ class JevDecision:
     model: str | None = None
     input_tokens: int | None = None
     error: str | None = None
+    status_code: int | None = None
 
 
 def build_payload(
@@ -170,6 +176,14 @@ class JevAdvisor:
         self._client = client or httpx.AsyncClient(timeout=timeout)
         self._redactor = Redactor()
 
+    def _headers(self) -> dict[str, str]:
+        headers = {"Authorization": f"Bearer {self._api_key}"}
+        if urlparse(self._base_url).hostname == "opencode.ai":
+            # OpenCode rejects requests without a session id; each call is its own.
+            headers["User-Agent"] = "jarvis/0.1"
+            headers["x-opencode-session"] = "jarvis-jev-" + uuid.uuid4().hex
+        return headers
+
     async def decide(self, text: str, state: TurnState) -> JevDecision:
         payload = build_payload(text, state, model=self._model, redactor=self._redactor)
         started = time.monotonic()
@@ -177,11 +191,13 @@ class JevAdvisor:
             response = await self._client.post(
                 self._base_url,
                 json=payload,
-                headers={"Authorization": f"Bearer {self._api_key}"},
+                headers=self._headers(),
                 timeout=self._timeout,
             )
             response.raise_for_status()
             decision = parse_response(response.json())
+        except httpx.HTTPStatusError as exc:
+            decision = JevDecision(error=type(exc).__name__, status_code=exc.response.status_code)
         except (httpx.HTTPError, ValueError) as exc:
             decision = JevDecision(error=type(exc).__name__)
         decision.latency_ms = round((time.monotonic() - started) * 1000, 1)
@@ -286,11 +302,15 @@ class JevEndpoint:
 
 
 def resolve_jev_endpoint(
-    typesafe_api_key: str | None, openrouter_api_key: str | None
+    typesafe_api_key: str | None,
+    openrouter_api_key: str | None,
+    opencode_api_key: str | None = None,
 ) -> JevEndpoint | None:
-    """TypeSafe directly when its key is set, otherwise Jev through OpenRouter."""
+    """TypeSafe directly, then OpenCode Go, then OpenRouter: the first key that is set."""
     if typesafe_api_key:
         return JevEndpoint(typesafe_api_key, DEFAULT_BASE_URL, DEFAULT_MODEL)
+    if opencode_api_key:
+        return JevEndpoint(opencode_api_key, OPENCODE_BASE_URL, OPENCODE_MODEL)
     if openrouter_api_key:
         return JevEndpoint(openrouter_api_key, OPENROUTER_BASE_URL, OPENROUTER_MODEL)
     return None
@@ -307,7 +327,8 @@ def build_routing_shadow(
         return None
     if endpoint is None:
         _log.warning(
-            "JARVIS_JEV_SHADOW is on but neither TYPESAFE_API_KEY nor OPENROUTER_API_KEY "
+            "JARVIS_JEV_SHADOW is on but none of TYPESAFE_API_KEY, OPENCODE_API_KEY or "
+            "OPENROUTER_API_KEY "
             "is set; shadow disabled"
         )
         return None
@@ -338,13 +359,63 @@ class JevRouter:
 
     advisor: JevAdvisor
     min_confidence: float = 0.5
+    # A rejected key (401/403) will not fix itself mid-run; transport errors
+    # usually pass. While paused, callers get None at once instead of paying
+    # a failing round-trip (up to the 2 s timeout) before every owner turn.
+    auth_pause_s: float = 900.0
+    error_pause_s: float = 60.0
+    errors_before_pause: int = 2
+    clock: Callable[[], float] = time.monotonic
     _cache: dict[tuple[str, str], JevDecision | None] = field(default_factory=dict)
+    _paused_until: float = 0.0
+    _inflight: dict[tuple[str, str], asyncio.Future[JevDecision | None]] = field(
+        default_factory=dict
+    )
+    _consecutive_errors: int = 0
+
+    def _note_outcome(self, decision: JevDecision) -> None:
+        if decision.error is None:
+            self._consecutive_errors = 0
+            return
+        self._consecutive_errors += 1
+        if decision.status_code in (401, 403):
+            self._paused_until = self.clock() + self.auth_pause_s
+            _log.warning(
+                "jev endpoint rejected the API key (HTTP %s); using the local "
+                "browser-intent detector for %.0f min — renew the key",
+                decision.status_code,
+                self.auth_pause_s / 60,
+            )
+        elif self._consecutive_errors >= self.errors_before_pause:
+            self._paused_until = self.clock() + self.error_pause_s
+            self._consecutive_errors = 0
+            _log.warning(
+                "jev endpoint failing (%s); pausing it for %.0f s",
+                decision.error,
+                self.error_pause_s,
+            )
 
     async def decide(self, text: str, state: TurnState, *, session_id: str) -> JevDecision | None:
         key = (session_id, text)
         if key in self._cache:
             return self._cache[key]
+        if self.clock() < self._paused_until:
+            return None
+        # The orchestrator prefetches the decision while it loads context; a
+        # second caller for the same turn waits for that call instead of
+        # paying another round-trip.
+        task = self._inflight.get(key)
+        if task is None:
+            task = asyncio.ensure_future(self._decide_uncached(key, text, state))
+            self._inflight[key] = task
+            task.add_done_callback(lambda _: self._inflight.pop(key, None))
+        return await asyncio.shield(task)
+
+    async def _decide_uncached(
+        self, key: tuple[str, str], text: str, state: TurnState
+    ) -> JevDecision | None:
         decision = await self.advisor.decide(text, state)
+        self._note_outcome(decision)
         usable = (
             decision.error is None
             and decision.operation is not None
@@ -387,7 +458,8 @@ def build_jev_router(
         return None
     if endpoint is None:
         _log.warning(
-            "JARVIS_JEV_ROUTING is on but neither TYPESAFE_API_KEY nor OPENROUTER_API_KEY "
+            "JARVIS_JEV_ROUTING is on but none of TYPESAFE_API_KEY, OPENCODE_API_KEY or "
+            "OPENROUTER_API_KEY "
             "is set; using the local browser-intent detector"
         )
         return None

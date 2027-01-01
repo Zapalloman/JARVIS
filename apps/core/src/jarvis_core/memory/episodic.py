@@ -59,6 +59,43 @@ async def _thread(fn: Callable[[], T]) -> T:  # noqa: UP047 - Python 3.11 suppor
         raise
 
 
+_MODEL_LOCK = threading.Lock()
+_SHARED_MODEL: Any = None
+
+
+def _shared_model() -> Any:
+    """The pinned multilingual model, loaded once per process. Caller holds _MODEL_LOCK.
+
+    History recall and the browser-intent detector share this one instance, so
+    the startup prewarm that builds the detector also warms history search
+    (otherwise the first turn's search times out while the model loads).
+    """
+    global _SHARED_MODEL
+    if _SHARED_MODEL is None:
+        from sentence_transformers import SentenceTransformer
+
+        model = SentenceTransformer(MODEL, revision=REVISION, device="cpu", local_files_only=True)
+        dimension = getattr(model, "get_embedding_dimension", None)
+        dimension = dimension or model.get_sentence_embedding_dimension
+        if dimension() != LocalHistoryEmbedder.dim:
+            raise ValueError("History embedding dimension mismatch")
+        _SHARED_MODEL = model
+    return _SHARED_MODEL
+
+
+class SharedModelEmbedder:
+    """Plain one-text ``Embedder`` over the shared pinned model (semantic routing)."""
+
+    dim = 384
+
+    def embed(self, text: str) -> list[float]:
+        with _MODEL_LOCK:
+            vector = _shared_model().encode(
+                [text], normalize_embeddings=True, show_progress_bar=False
+            )[0]
+        return [float(v) for v in vector]
+
+
 class LocalHistoryEmbedder:
     """Pinned CPU model; runtime never downloads or silently substitutes a hash."""
 
@@ -67,23 +104,11 @@ class LocalHistoryEmbedder:
 
     def __init__(self) -> None:
         self._model: Any = None
-        self._lock = threading.Lock()
 
     def encode(self, texts: list[str]) -> list[list[float]]:
-        with self._lock:
+        with _MODEL_LOCK:
             if self._model is None:
-                from sentence_transformers import SentenceTransformer
-
-                self._model = SentenceTransformer(
-                    MODEL,
-                    revision=REVISION,
-                    device="cpu",
-                    local_files_only=True,
-                )
-                dimension = getattr(self._model, "get_embedding_dimension", None)
-                dimension = dimension or self._model.get_sentence_embedding_dimension
-                if dimension() != self.dim:
-                    raise ValueError("History embedding dimension mismatch")
+                self._model = _shared_model()
             # Preserve token-dense code/URLs too: the model otherwise silently
             # truncates to its configured sequence length. Pool bounded windows.
             tokenizer = self._model.tokenizer

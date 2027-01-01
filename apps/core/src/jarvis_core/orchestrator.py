@@ -429,6 +429,14 @@ class Orchestrator:
             session_id=session_id,
         )
 
+    def _prefetch_jev(self, text: str, session_id: str) -> asyncio.Task[Any] | None:
+        """Start Jev's decision for this turn in the background; errors stay silent."""
+        if self._jev_router is None:
+            return None
+        task = asyncio.create_task(self._jev_decision(text, session_id))
+        task.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
+        return task
+
     def _desktop_turn(self, text: str) -> bool:
         """The owner asks to look at the desktop and desktop_observe is on."""
         if not asks_about_desktop(text):
@@ -922,6 +930,9 @@ class Orchestrator:
                 _usage_sink=[conn_response.usage],
                 memory_operation=True,  # a deterministic reply, stored like memory ones
             )
+        # Jev's decision is needed only after context and classification; start
+        # its round-trip now so it overlaps them (the router dedupes the call).
+        self._prefetch_jev(override.cleaned_text, sid)
         prior = await self._memory.get_context_slice(sid, max_turns=self._max_context_turns)
         _t_context = _time.monotonic()
 

@@ -151,6 +151,12 @@ def resolve_turn_intent(
             )
         if re.search(r"\b(?:abre\w*|abrir|open|muestra\w*|entra|navigate|go to)\b", folded):
             return TurnIntent("open", target=text, expected_url=expected_url)
-        if semantic_browser or re.search(r"\b(?:busca|search|find|revisa|check)\b", folded):
+        # Filling a form on a named page/URL is a browser task even when the
+        # semantic vote abstains ("rellena el formulario de <url> …").
+        if (
+            semantic_browser
+            or re.search(r"\b(?:busca|search|find|revisa|check)\b", folded)
+            or re.search(r"\b(?:rellena|llena|completa|fill)\b.*\b(?:formulario|form)\b", folded)
+        ):
             return TurnIntent("browse", target=text)
     return TurnIntent("chat")

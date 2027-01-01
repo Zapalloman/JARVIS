@@ -241,3 +241,96 @@ def test_wants_tools_only_for_non_browser_tool_operations(operation: str, tools:
     from jarvis_core.router.jev_advisor import JevRouter
 
     assert JevRouter.wants_tools(parse_response(_answer(operation, 0.9))) is tools
+
+
+async def test_router_pauses_after_a_rejected_key() -> None:
+    from jarvis_core.router.jev_advisor import JevRouter
+
+    calls = []
+    now = [100.0]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(401, json={"error": {"message": "User not found."}})
+
+    router = JevRouter(advisor=_advisor(handler), clock=lambda: now[0])
+    assert await router.decide("hola", TurnState(), session_id="s") is None
+    assert await router.decide("te amo", TurnState(), session_id="s") is None
+    assert len(calls) == 1  # paused: no failing round-trip before every turn
+    now[0] += router.auth_pause_s + 1
+    assert await router.decide("gracias", TurnState(), session_id="s") is None
+    assert len(calls) == 2
+    await router.aclose()
+
+
+async def test_router_pauses_briefly_after_repeated_errors_then_recovers() -> None:
+    from jarvis_core.router.jev_advisor import JevRouter
+
+    responses = [httpx.Response(500), httpx.Response(500)]
+    now = [0.0]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return (
+            responses.pop(0)
+            if responses
+            else httpx.Response(200, json=_answer("browser_open", 0.9))
+        )
+
+    router = JevRouter(advisor=_advisor(handler), clock=lambda: now[0])
+    assert await router.decide("a", TurnState(), session_id="s") is None
+    assert await router.decide("b", TurnState(), session_id="s") is None
+    assert await router.decide("c", TurnState(), session_id="s") is None  # paused
+    now[0] += router.error_pause_s + 1
+    decision = await router.decide("abre youtube", TurnState(), session_id="s")
+    assert decision is not None
+    assert JevRouter.wants_browser(decision)
+    await router.aclose()
+
+
+def test_resolve_endpoint_uses_opencode_go_before_openrouter() -> None:
+    from jarvis_core.router.jev_advisor import OPENCODE_BASE_URL
+
+    via_go = resolve_jev_endpoint(None, "or-key", "go-key")
+    assert via_go == JevEndpoint("go-key", OPENCODE_BASE_URL, "jev-1.16")
+    direct = resolve_jev_endpoint("ts-key", "or-key", "go-key")
+    assert direct is not None
+    assert direct.api_key == "ts-key"
+
+
+async def test_advisor_sends_an_opencode_session_header() -> None:
+    from jarvis_core.router.jev_advisor import OPENCODE_BASE_URL
+
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=_ANSWER)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    advisor = JevAdvisor("go-key", base_url=OPENCODE_BASE_URL, model="jev-1.16", client=client)
+    await advisor.decide("abre mi correo", TurnState())
+    assert seen[0].headers["authorization"] == "Bearer go-key"
+    assert seen[0].headers["x-opencode-session"].startswith("jarvis-jev-")
+    await advisor.aclose()
+
+
+async def test_concurrent_decisions_for_one_turn_share_a_call() -> None:
+    import asyncio
+
+    from jarvis_core.router.jev_advisor import JevRouter
+
+    calls = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        await asyncio.sleep(0.01)
+        return httpx.Response(200, json=_answer("chat", 0.9))
+
+    router = JevRouter(advisor=_advisor(handler))
+    first, second = await asyncio.gather(
+        router.decide("te amo", TurnState(), session_id="s"),
+        router.decide("te amo", TurnState(), session_id="s"),
+    )
+    assert first is second
+    assert len(calls) == 1
+    await router.aclose()

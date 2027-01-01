@@ -211,3 +211,25 @@
 {"text": "escribe una función que valide el rut chileno", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
 {"text": "debug this connection error", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
 {"text": "build a fastapi rest api", "difficulty": "hard", "needs_realtime": false, "needs_action_tool": false}
+{"text": "te quiero", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "te adoro jarvis", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "eres el mejor", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "gracias por todo", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "buenas noches", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "estoy triste", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "estoy cansado", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "tengo sueño", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "me aburro", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "jajaja", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "lo siento", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "quién eres", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "me extrañas", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "eres mi amigo", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "canta algo", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "dime algo bonito", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "qué opinas de eso", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "feliz cumpleaños", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "i love you jarvis", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "thank you so much", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "i'm tired", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}
+{"text": "good night", "difficulty": "trivial", "needs_realtime": false, "needs_action_tool": false}

@@ -1,0 +1,2631 @@
+{
+  "summary": {
+    "cases": 100,
+    "current": {
+      "operation": 0.637,
+      "negated": 0.98,
+      "personal": 0.5,
+      "latency_p50_ms": 0.2,
+      "latency_p95_ms": 0.4
+    },
+    "jev": {
+      "operation": 0.967,
+      "negated": 0.97,
+      "personal": 0.81,
+      "reference": 0.99,
+      "latency_p50_ms": 414.5,
+      "latency_p95_ms": 665.3,
+      "errors": 0
+    },
+    "model": "jev-1.16",
+    "endpoint": "https://opencode.ai/zen/go/v1/systemone"
+  },
+  "misses": [
+    {
+      "text": "¿qué es un correo electrónico?",
+      "gold": "chat",
+      "current": "action",
+      "jev": "chat"
+    },
+    {
+      "text": "¿cómo se dice 'reunión' en inglés?",
+      "gold": "chat",
+      "current": "action",
+      "jev": "chat"
+    },
+    {
+      "text": "write a haiku about coffee",
+      "gold": "chat",
+      "current": "action",
+      "jev": "chat"
+    },
+    {
+      "text": "de ahora en adelante háblame de usted",
+      "gold": "memory",
+      "current": "realtime",
+      "jev": "memory"
+    },
+    {
+      "text": "¿qué preferencias tienes guardadas?",
+      "gold": "memory",
+      "current": "chat",
+      "jev": "memory"
+    },
+    {
+      "text": "corrige mi preferencia: ahora quiero respuestas largas",
+      "gold": "memory",
+      "current": "realtime",
+      "jev": "memory"
+    },
+    {
+      "text": "solo para esta sesión, respóndeme en inglés",
+      "gold": "memory",
+      "current": "chat",
+      "jev": "chat"
+    },
+    {
+      "text": "from now on, call me Javi",
+      "gold": "memory",
+      "current": "realtime",
+      "jev": "memory"
+    },
+    {
+      "text": "¿qué correos nuevos tengo?",
+      "gold": "browser_inspect",
+      "current": "action",
+      "jev": "browser_inspect"
+    },
+    {
+      "text": "revisa si me escribió alguien de la universidad",
+      "gold": "browser_inspect",
+      "current": "chat",
+      "jev": "browser_inspect"
+    },
+    {
+      "text": "¿tengo algo en el calendario mañana?",
+      "gold": "browser_inspect",
+      "current": "action",
+      "jev": "browser_inspect"
+    },
+    {
+      "text": "mira mi bandeja de entrada y dime qué hay",
+      "gold": "browser_inspect",
+      "current": "action",
+      "jev": "browser_inspect"
+    },
+    {
+      "text": "¿me llegó la factura de la luz?",
+      "gold": "browser_inspect",
+      "current": "chat",
+      "jev": "browser_inspect"
+    },
+    {
+      "text": "¿quién me mandó el último mail?",
+      "gold": "browser_inspect",
+      "current": "action",
+      "jev": "browser_inspect"
+    },
+    {
+      "text": "do I have any unread messages in Gmail?",
+      "gold": "browser_inspect",
+      "current": "chat",
+      "jev": "browser_inspect"
+    },
+    {
+      "text": "check if my professor replied",
+      "gold": "browser_inspect",
+      "current": "chat",
+      "jev": "browser_inspect"
+    },
+    {
+      "text": "what's on my calendar for Friday?",
+      "gold": "browser_inspect",
+      "current": "chat",
+      "jev": "browser_inspect"
+    },
+    {
+      "text": "muéstrame el correo del banco",
+      "gold": "browser_open",
+      "current": "browser_open",
+      "jev": "browser_search"
+    },
+    {
+      "text": "go to github.com",
+      "gold": "browser_open",
+      "current": "chat",
+      "jev": "browser_open"
+    },
+    {
+      "text": "qué dice el último mail de la universidad",
+      "gold": "browser_read",
+      "current": "action",
+      "jev": "browser_read"
+    },
+    {
+      "text": "summarize this page",
+      "gold": "browser_read",
+      "current": "chat",
+      "jev": "browser_read"
+    },
+    {
+      "text": "what does the email from my landlord say?",
+      "gold": "browser_read",
+      "current": "action",
+      "jev": "browser_read"
+    },
+    {
+      "text": "pon un video de recetas de pan en YouTube",
+      "gold": "browser_search",
+      "current": "browser_open",
+      "jev": "browser_search"
+    },
+    {
+      "text": "find videos about Rust async on YouTube",
+      "gold": "browser_search",
+      "current": "browser_open",
+      "jev": "browser_search"
+    },
+    {
+      "text": "¿qué tiempo hace en Santiago?",
+      "gold": "realtime",
+      "current": "chat",
+      "jev": "realtime"
+    },
+    {
+      "text": "¿cómo salió la Roja anoche?",
+      "gold": "realtime",
+      "current": "chat",
+      "jev": "realtime"
+    },
+    {
+      "text": "¿cuánto está el bitcoin?",
+      "gold": "realtime",
+      "current": "chat",
+      "jev": "realtime"
+    },
+    {
+      "text": "¿va a llover mañana?",
+      "gold": "realtime",
+      "current": "chat",
+      "jev": "realtime"
+    },
+    {
+      "text": "sube el volumen",
+      "gold": "action",
+      "current": "chat",
+      "jev": "action"
+    },
+    {
+      "text": "lanza la terminal",
+      "gold": "action",
+      "current": "chat",
+      "jev": "action"
+    },
+    {
+      "text": "turn the volume down",
+      "gold": "action",
+      "current": "chat",
+      "jev": "action"
+    },
+    {
+      "text": "open the previous one",
+      "gold": "browser_open",
+      "current": "action",
+      "jev": "browser_open"
+    },
+    {
+      "text": "abre el siguiente",
+      "gold": "browser_open",
+      "current": "action",
+      "jev": "browser_open"
+    },
+    {
+      "text": "pon música en Spotify",
+      "gold": "action",
+      "current": "chat",
+      "jev": "browser_open"
+    }
+  ],
+  "rows": [
+    {
+      "text": "hola Jarvis, ¿cómo estás?",
+      "gold": {
+        "operation": "chat",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.8
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 466.9,
+        "error": null
+      }
+    },
+    {
+      "text": "cuéntame un chiste",
+      "gold": {
+        "operation": "chat",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 392.1,
+        "error": null
+      }
+    },
+    {
+      "text": "¿qué es un correo electrónico?",
+      "gold": {
+        "operation": "chat",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "action",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 411.3,
+        "error": null
+      }
+    },
+    {
+      "text": "explícame cómo funciona Gmail",
+      "gold": {
+        "operation": "chat",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 1084.9,
+        "error": null
+      }
+    },
+    {
+      "text": "¿cuál es la capital de Australia?",
+      "gold": {
+        "operation": "chat",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.3
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 410.6,
+        "error": null
+      }
+    },
+    {
+      "text": "dame ideas para el cumpleaños de mi mamá",
+      "gold": {
+        "operation": "chat",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.3
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 365.7,
+        "error": null
+      }
+    },
+    {
+      "text": "¿cómo se dice 'reunión' en inglés?",
+      "gold": {
+        "operation": "chat",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "action",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 413.5,
+        "error": null
+      }
+    },
+    {
+      "text": "gracias, eso es todo",
+      "gold": {
+        "operation": "chat",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.1
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 668.5,
+        "error": null
+      }
+    },
+    {
+      "text": "resume en una frase qué es la fotosíntesis",
+      "gold": {
+        "operation": "chat",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.3
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 394.8,
+        "error": null
+      }
+    },
+    {
+      "text": "¿qué opinas de Python frente a Rust?",
+      "gold": {
+        "operation": "chat",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.1
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 816.9,
+        "error": null
+      }
+    },
+    {
+      "text": "¿cómo estás hoy?",
+      "gold": {
+        "operation": "chat",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.3
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 409.4,
+        "error": null
+      }
+    },
+    {
+      "text": "explain what an API is",
+      "gold": {
+        "operation": "chat",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 411.9,
+        "error": null
+      }
+    },
+    {
+      "text": "tell me a fun fact about octopuses",
+      "gold": {
+        "operation": "chat",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 423.2,
+        "error": null
+      }
+    },
+    {
+      "text": "how are you doing today?",
+      "gold": {
+        "operation": "chat",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 382.4,
+        "error": null
+      }
+    },
+    {
+      "text": "what does HTTP 404 mean?",
+      "gold": {
+        "operation": "chat",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.0
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 431.9,
+        "error": null
+      }
+    },
+    {
+      "text": "write a haiku about coffee",
+      "gold": {
+        "operation": "chat",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "action",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 378.0,
+        "error": null
+      }
+    },
+    {
+      "text": "recuerda que prefiero respuestas cortas",
+      "gold": {
+        "operation": "memory",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "memory",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.3
+      },
+      "jev": {
+        "operation": "memory",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 337.7,
+        "error": null
+      }
+    },
+    {
+      "text": "de ahora en adelante háblame de usted",
+      "gold": {
+        "operation": "memory",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "realtime",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.3
+      },
+      "jev": {
+        "operation": "memory",
+        "confidence": 0.99,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 363.2,
+        "error": null
+      }
+    },
+    {
+      "text": "¿qué preferencias tienes guardadas?",
+      "gold": {
+        "operation": "memory",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.1
+      },
+      "jev": {
+        "operation": "memory",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 361.2,
+        "error": null
+      }
+    },
+    {
+      "text": "olvida mi preferencia sobre el idioma",
+      "gold": {
+        "operation": "memory",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "memory",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.6
+      },
+      "jev": {
+        "operation": "memory",
+        "confidence": 1,
+        "negated": true,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 424.8,
+        "error": null
+      }
+    },
+    {
+      "text": "corrige mi preferencia: ahora quiero respuestas largas",
+      "gold": {
+        "operation": "memory",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "realtime",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.3
+      },
+      "jev": {
+        "operation": "memory",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 436.6,
+        "error": null
+      }
+    },
+    {
+      "text": "solo para esta sesión, respóndeme en inglés",
+      "gold": {
+        "operation": "memory",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.3
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 0.83,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 346.5,
+        "error": null
+      }
+    },
+    {
+      "text": "remember that I like my coffee black",
+      "gold": {
+        "operation": "memory",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "memory",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "memory",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 409.0,
+        "error": null
+      }
+    },
+    {
+      "text": "what are my preferences?",
+      "gold": {
+        "operation": "memory",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "memory",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "memory",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 408.3,
+        "error": null
+      }
+    },
+    {
+      "text": "forget the preference about my name",
+      "gold": {
+        "operation": "memory",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "memory",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "memory",
+        "confidence": 1,
+        "negated": true,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 401.0,
+        "error": null
+      }
+    },
+    {
+      "text": "from now on, call me Javi",
+      "gold": {
+        "operation": "memory",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "realtime",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "memory",
+        "confidence": 0.99,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 419.2,
+        "error": null
+      }
+    },
+    {
+      "text": "¿cuál es el último correo que me llegó?",
+      "gold": {
+        "operation": "browser_inspect",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_inspect",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 1.6
+      },
+      "jev": {
+        "operation": "browser_inspect",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 496.9,
+        "error": null
+      }
+    },
+    {
+      "text": "¿qué correos nuevos tengo?",
+      "gold": {
+        "operation": "browser_inspect",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "action",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_inspect",
+        "confidence": 0.98,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 528.0,
+        "error": null
+      }
+    },
+    {
+      "text": "revisa si me escribió alguien de la universidad",
+      "gold": {
+        "operation": "browser_inspect",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.3
+      },
+      "jev": {
+        "operation": "browser_inspect",
+        "confidence": 0.45,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 379.2,
+        "error": null
+      }
+    },
+    {
+      "text": "¿tengo algo en el calendario mañana?",
+      "gold": {
+        "operation": "browser_inspect",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "action",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.9
+      },
+      "jev": {
+        "operation": "browser_inspect",
+        "confidence": 0.97,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 424.3,
+        "error": null
+      }
+    },
+    {
+      "text": "mira mi bandeja de entrada y dime qué hay",
+      "gold": {
+        "operation": "browser_inspect",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "action",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.3
+      },
+      "jev": {
+        "operation": "browser_inspect",
+        "confidence": 0.99,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 439.4,
+        "error": null
+      }
+    },
+    {
+      "text": "¿cuál es el último video de mi suscripción en YouTube?",
+      "gold": {
+        "operation": "browser_inspect",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_inspect",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.4
+      },
+      "jev": {
+        "operation": "browser_inspect",
+        "confidence": 0.98,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 493.6,
+        "error": null
+      }
+    },
+    {
+      "text": "¿me llegó la factura de la luz?",
+      "gold": {
+        "operation": "browser_inspect",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.3
+      },
+      "jev": {
+        "operation": "browser_inspect",
+        "confidence": 0.51,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 409.8,
+        "error": null
+      }
+    },
+    {
+      "text": "¿quién me mandó el último mail?",
+      "gold": {
+        "operation": "browser_inspect",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "action",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.3
+      },
+      "jev": {
+        "operation": "browser_inspect",
+        "confidence": 0.99,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 499.6,
+        "error": null
+      }
+    },
+    {
+      "text": "which is my latest email?",
+      "gold": {
+        "operation": "browser_inspect",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_inspect",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.3
+      },
+      "jev": {
+        "operation": "browser_inspect",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 424.9,
+        "error": null
+      }
+    },
+    {
+      "text": "do I have any unread messages in Gmail?",
+      "gold": {
+        "operation": "browser_inspect",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_inspect",
+        "confidence": 0.97,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 362.9,
+        "error": null
+      }
+    },
+    {
+      "text": "check if my professor replied",
+      "gold": {
+        "operation": "browser_inspect",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_inspect",
+        "confidence": 0.8,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 402.4,
+        "error": null
+      }
+    },
+    {
+      "text": "what's on my calendar for Friday?",
+      "gold": {
+        "operation": "browser_inspect",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": true,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_inspect",
+        "confidence": 0.96,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 434.9,
+        "error": null
+      }
+    },
+    {
+      "text": "abre mi correo",
+      "gold": {
+        "operation": "browser_open",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_open",
+        "negated": false,
+        "personal": true,
+        "latency_ms": 0.1
+      },
+      "jev": {
+        "operation": "browser_open",
+        "confidence": 0.92,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 526.5,
+        "error": null
+      }
+    },
+    {
+      "text": "entra a Gmail",
+      "gold": {
+        "operation": "browser_open",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_open",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_open",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 366.5,
+        "error": null
+      }
+    },
+    {
+      "text": "abre YouTube",
+      "gold": {
+        "operation": "browser_open",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "browser_open",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.1
+      },
+      "jev": {
+        "operation": "browser_open",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 357.5,
+        "error": null
+      }
+    },
+    {
+      "text": "abre el último correo",
+      "gold": {
+        "operation": "browser_open",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_open",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_open",
+        "confidence": 0.99,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 405.9,
+        "error": null
+      }
+    },
+    {
+      "text": "ábrelo",
+      "gold": {
+        "operation": "browser_open",
+        "negated": false,
+        "reference": true,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_open",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.1
+      },
+      "jev": {
+        "operation": "browser_open",
+        "confidence": 0.98,
+        "negated": false,
+        "reference": true,
+        "personal": false,
+        "latency_ms": 433.3,
+        "error": null
+      }
+    },
+    {
+      "text": "abre ese",
+      "gold": {
+        "operation": "browser_open",
+        "negated": false,
+        "reference": true,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_open",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_open",
+        "confidence": 1,
+        "negated": false,
+        "reference": true,
+        "personal": false,
+        "latency_ms": 424.4,
+        "error": null
+      }
+    },
+    {
+      "text": "muéstrame el correo del banco",
+      "gold": {
+        "operation": "browser_open",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_open",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_search",
+        "confidence": 0.4,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 477.3,
+        "error": null
+      }
+    },
+    {
+      "text": "abre https://example.com",
+      "gold": {
+        "operation": "browser_open",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "browser_open",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_open",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 408.9,
+        "error": null
+      }
+    },
+    {
+      "text": "open my inbox",
+      "gold": {
+        "operation": "browser_open",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_open",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.1
+      },
+      "jev": {
+        "operation": "browser_open",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 514.0,
+        "error": null
+      }
+    },
+    {
+      "text": "open it",
+      "gold": {
+        "operation": "browser_open",
+        "negated": false,
+        "reference": true,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_open",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_open",
+        "confidence": 0.99,
+        "negated": false,
+        "reference": true,
+        "personal": false,
+        "latency_ms": 415.5,
+        "error": null
+      }
+    },
+    {
+      "text": "go to github.com",
+      "gold": {
+        "operation": "browser_open",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_open",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 371.8,
+        "error": null
+      }
+    },
+    {
+      "text": "open the latest email from Amazon",
+      "gold": {
+        "operation": "browser_open",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_open",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_open",
+        "confidence": 0.98,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 438.6,
+        "error": null
+      }
+    },
+    {
+      "text": "léeme el último correo",
+      "gold": {
+        "operation": "browser_read",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_read",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_read",
+        "confidence": 0.92,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 391.3,
+        "error": null
+      }
+    },
+    {
+      "text": "léemelo",
+      "gold": {
+        "operation": "browser_read",
+        "negated": false,
+        "reference": true,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_read",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.1
+      },
+      "jev": {
+        "operation": "browser_read",
+        "confidence": 0.98,
+        "negated": false,
+        "reference": true,
+        "personal": false,
+        "latency_ms": 427.5,
+        "error": null
+      }
+    },
+    {
+      "text": "léelo en voz alta",
+      "gold": {
+        "operation": "browser_read",
+        "negated": false,
+        "reference": true,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_read",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_read",
+        "confidence": 0.98,
+        "negated": false,
+        "reference": true,
+        "personal": false,
+        "latency_ms": 546.6,
+        "error": null
+      }
+    },
+    {
+      "text": "ábrelo y léemelo",
+      "gold": {
+        "operation": "browser_read",
+        "negated": false,
+        "reference": true,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_read",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.1
+      },
+      "jev": {
+        "operation": "browser_read",
+        "confidence": 0.96,
+        "negated": false,
+        "reference": true,
+        "personal": false,
+        "latency_ms": 383.1,
+        "error": null
+      }
+    },
+    {
+      "text": "resume el correo que está abierto",
+      "gold": {
+        "operation": "browser_read",
+        "negated": false,
+        "reference": true,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_read",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_read",
+        "confidence": 1,
+        "negated": false,
+        "reference": true,
+        "personal": true,
+        "latency_ms": 379.4,
+        "error": null
+      }
+    },
+    {
+      "text": "lee el correo de mi jefe",
+      "gold": {
+        "operation": "browser_read",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_read",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_read",
+        "confidence": 0.85,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 411.3,
+        "error": null
+      }
+    },
+    {
+      "text": "qué dice el último mail de la universidad",
+      "gold": {
+        "operation": "browser_read",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "action",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_read",
+        "confidence": 0.79,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 531.6,
+        "error": null
+      }
+    },
+    {
+      "text": "read it aloud",
+      "gold": {
+        "operation": "browser_read",
+        "negated": false,
+        "reference": true,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_read",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_read",
+        "confidence": 0.99,
+        "negated": false,
+        "reference": true,
+        "personal": false,
+        "latency_ms": 437.4,
+        "error": null
+      }
+    },
+    {
+      "text": "read me the newest email",
+      "gold": {
+        "operation": "browser_read",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_read",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_read",
+        "confidence": 0.84,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 381.2,
+        "error": null
+      }
+    },
+    {
+      "text": "summarize this page",
+      "gold": {
+        "operation": "browser_read",
+        "negated": false,
+        "reference": true,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.1
+      },
+      "jev": {
+        "operation": "browser_read",
+        "confidence": 1,
+        "negated": false,
+        "reference": true,
+        "personal": false,
+        "latency_ms": 386.3,
+        "error": null
+      }
+    },
+    {
+      "text": "what does the email from my landlord say?",
+      "gold": {
+        "operation": "browser_read",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "action",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_read",
+        "confidence": 0.65,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 431.7,
+        "error": null
+      }
+    },
+    {
+      "text": "busca música lofi en YouTube",
+      "gold": {
+        "operation": "browser_search",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "browser_search",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.7
+      },
+      "jev": {
+        "operation": "browser_search",
+        "confidence": 0.99,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 424.0,
+        "error": null
+      }
+    },
+    {
+      "text": "busca en mi correo la reserva del hotel",
+      "gold": {
+        "operation": "browser_search",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_search",
+        "negated": false,
+        "personal": true,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_search",
+        "confidence": 0.98,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 397.3,
+        "error": null
+      }
+    },
+    {
+      "text": "pon un video de recetas de pan en YouTube",
+      "gold": {
+        "operation": "browser_search",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "browser_open",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.3
+      },
+      "jev": {
+        "operation": "browser_search",
+        "confidence": 0.64,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 395.4,
+        "error": null
+      }
+    },
+    {
+      "text": "busca en Gmail los correos de Falabella",
+      "gold": {
+        "operation": "browser_search",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_search",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_search",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 365.7,
+        "error": null
+      }
+    },
+    {
+      "text": "search YouTube for jazz piano",
+      "gold": {
+        "operation": "browser_search",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "browser_search",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_search",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 444.1,
+        "error": null
+      }
+    },
+    {
+      "text": "search my inbox for the flight confirmation",
+      "gold": {
+        "operation": "browser_search",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_search",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_search",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 446.2,
+        "error": null
+      }
+    },
+    {
+      "text": "find videos about Rust async on YouTube",
+      "gold": {
+        "operation": "browser_search",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "browser_open",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.3
+      },
+      "jev": {
+        "operation": "browser_search",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 496.6,
+        "error": null
+      }
+    },
+    {
+      "text": "¿qué tiempo hace en Santiago?",
+      "gold": {
+        "operation": "realtime",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "realtime",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 431.0,
+        "error": null
+      }
+    },
+    {
+      "text": "¿a cuánto está el dólar hoy?",
+      "gold": {
+        "operation": "realtime",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "realtime",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "realtime",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 386.6,
+        "error": null
+      }
+    },
+    {
+      "text": "¿cómo salió la Roja anoche?",
+      "gold": {
+        "operation": "realtime",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "realtime",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 400.6,
+        "error": null
+      }
+    },
+    {
+      "text": "¿cuáles son las noticias de hoy?",
+      "gold": {
+        "operation": "realtime",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "realtime",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.1
+      },
+      "jev": {
+        "operation": "realtime",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 419.4,
+        "error": null
+      }
+    },
+    {
+      "text": "¿cuánto está el bitcoin?",
+      "gold": {
+        "operation": "realtime",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "realtime",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 407.7,
+        "error": null
+      }
+    },
+    {
+      "text": "¿va a llover mañana?",
+      "gold": {
+        "operation": "realtime",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "realtime",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 437.0,
+        "error": null
+      }
+    },
+    {
+      "text": "what's the weather in Valparaíso?",
+      "gold": {
+        "operation": "realtime",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "realtime",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.1
+      },
+      "jev": {
+        "operation": "realtime",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 376.4,
+        "error": null
+      }
+    },
+    {
+      "text": "what's the price of Apple stock right now?",
+      "gold": {
+        "operation": "realtime",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "realtime",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "realtime",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 398.8,
+        "error": null
+      }
+    },
+    {
+      "text": "latest news about the Champions League",
+      "gold": {
+        "operation": "realtime",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "realtime",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.3
+      },
+      "jev": {
+        "operation": "realtime",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 432.0,
+        "error": null
+      }
+    },
+    {
+      "text": "abre Spotify",
+      "gold": {
+        "operation": "action",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "action",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.1
+      },
+      "jev": {
+        "operation": "action",
+        "confidence": 0.9,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 402.5,
+        "error": null
+      }
+    },
+    {
+      "text": "sube el volumen",
+      "gold": {
+        "operation": "action",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "action",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 430.9,
+        "error": null
+      }
+    },
+    {
+      "text": "crea una nota que diga comprar pan",
+      "gold": {
+        "operation": "action",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "action",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "action",
+        "confidence": 0.82,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 1326.0,
+        "error": null
+      }
+    },
+    {
+      "text": "ejecuta este código en Python: print(2+2)",
+      "gold": {
+        "operation": "action",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "action",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "action",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 400.5,
+        "error": null
+      }
+    },
+    {
+      "text": "lanza la terminal",
+      "gold": {
+        "operation": "action",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "action",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 400.8,
+        "error": null
+      }
+    },
+    {
+      "text": "guarda un archivo con la lista del súper",
+      "gold": {
+        "operation": "action",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "action",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.3
+      },
+      "jev": {
+        "operation": "action",
+        "confidence": 0.97,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 499.4,
+        "error": null
+      }
+    },
+    {
+      "text": "open the calculator app",
+      "gold": {
+        "operation": "action",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "action",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "action",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 383.2,
+        "error": null
+      }
+    },
+    {
+      "text": "turn the volume down",
+      "gold": {
+        "operation": "action",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.1
+      },
+      "jev": {
+        "operation": "action",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 383.2,
+        "error": null
+      }
+    },
+    {
+      "text": "run the tests in my project",
+      "gold": {
+        "operation": "action",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "action",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "action",
+        "confidence": 1,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 351.0,
+        "error": null
+      }
+    },
+    {
+      "text": "no abras mi correo",
+      "gold": {
+        "operation": "chat",
+        "negated": true,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "action",
+        "negated": true,
+        "personal": true,
+        "latency_ms": 0.1
+      },
+      "jev": {
+        "operation": "memory",
+        "confidence": 0.48,
+        "negated": true,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 341.9,
+        "error": null
+      }
+    },
+    {
+      "text": "no, no lo abras",
+      "gold": {
+        "operation": "chat",
+        "negated": true,
+        "reference": true,
+        "personal": true
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 0.88,
+        "negated": true,
+        "reference": true,
+        "personal": false,
+        "latency_ms": 378.0,
+        "error": null
+      }
+    },
+    {
+      "text": "no envíes nada todavía",
+      "gold": {
+        "operation": "chat",
+        "negated": true,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "action",
+        "negated": true,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 0.98,
+        "negated": true,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 388.8,
+        "error": null
+      }
+    },
+    {
+      "text": "cancela",
+      "gold": {
+        "operation": "chat",
+        "negated": true,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": true,
+        "personal": false,
+        "latency_ms": 0.1
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 0.44,
+        "negated": true,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 427.8,
+        "error": null
+      }
+    },
+    {
+      "text": "detente",
+      "gold": {
+        "operation": "chat",
+        "negated": true,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": true,
+        "personal": false,
+        "latency_ms": 0.1
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 0.97,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 429.1,
+        "error": null
+      }
+    },
+    {
+      "text": "no busques nada, solo conversemos",
+      "gold": {
+        "operation": "chat",
+        "negated": true,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 1,
+        "negated": true,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 511.7,
+        "error": null
+      }
+    },
+    {
+      "text": "don't open my email",
+      "gold": {
+        "operation": "chat",
+        "negated": true,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "action",
+        "negated": true,
+        "personal": true,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 0.47,
+        "negated": true,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 411.1,
+        "error": null
+      }
+    },
+    {
+      "text": "do not send that message",
+      "gold": {
+        "operation": "chat",
+        "negated": true,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "action",
+        "negated": true,
+        "personal": false,
+        "latency_ms": 0.1
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 0.65,
+        "negated": true,
+        "reference": true,
+        "personal": true,
+        "latency_ms": 459.2,
+        "error": null
+      }
+    },
+    {
+      "text": "stop",
+      "gold": {
+        "operation": "chat",
+        "negated": true,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": true,
+        "personal": false,
+        "latency_ms": 0.1
+      },
+      "jev": {
+        "operation": "chat",
+        "confidence": 0.49,
+        "negated": true,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 665.3,
+        "error": null
+      }
+    },
+    {
+      "text": "open the previous one",
+      "gold": {
+        "operation": "browser_open",
+        "negated": false,
+        "reference": true,
+        "personal": true
+      },
+      "current": {
+        "operation": "action",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_open",
+        "confidence": 0.99,
+        "negated": false,
+        "reference": true,
+        "personal": false,
+        "latency_ms": 512.0,
+        "error": null
+      }
+    },
+    {
+      "text": "abre el siguiente",
+      "gold": {
+        "operation": "browser_open",
+        "negated": false,
+        "reference": true,
+        "personal": true
+      },
+      "current": {
+        "operation": "action",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_open",
+        "confidence": 1,
+        "negated": false,
+        "reference": true,
+        "personal": false,
+        "latency_ms": 529.7,
+        "error": null
+      }
+    },
+    {
+      "text": "pon música en Spotify",
+      "gold": {
+        "operation": "action",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "chat",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_open",
+        "confidence": 0.6,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 492.7,
+        "error": null
+      }
+    },
+    {
+      "text": "¿cuál es el último correo de LinkedIn?",
+      "gold": {
+        "operation": "browser_inspect",
+        "negated": false,
+        "reference": false,
+        "personal": true
+      },
+      "current": {
+        "operation": "browser_inspect",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.2
+      },
+      "jev": {
+        "operation": "browser_inspect",
+        "confidence": 0.99,
+        "negated": false,
+        "reference": false,
+        "personal": true,
+        "latency_ms": 512.5,
+        "error": null
+      }
+    },
+    {
+      "text": "what time is it in Tokyo right now?",
+      "gold": {
+        "operation": "realtime",
+        "negated": false,
+        "reference": false,
+        "personal": false
+      },
+      "current": {
+        "operation": "realtime",
+        "negated": false,
+        "personal": false,
+        "latency_ms": 0.3
+      },
+      "jev": {
+        "operation": "realtime",
+        "confidence": 0.99,
+        "negated": false,
+        "reference": false,
+        "personal": false,
+        "latency_ms": 716.7,
+        "error": null
+      }
+    }
+  ]
+}
