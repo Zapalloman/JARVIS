@@ -13,6 +13,7 @@ export type ServerEvent =
       tool: string;
       sensitivity: string;
       args: Record<string, unknown>;
+      summary?: string | null;
     }
   | { type: "error"; code: string; message: string };
 

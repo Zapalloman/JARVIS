@@ -68,6 +68,19 @@ class Tool[ArgsT: BaseModel, ResultT](ABC):
     description: str
     args_schema: type[ArgsT]
     sensitivity: Sensitivity
+    # True: every call asks again, even for `confirm` (no session consent cache).
+    per_call_consent: bool = False
+
+    def sensitivity_for(self, args: ArgsT, ctx: ToolContext) -> Sensitivity:
+        """Sensitivity of this call. Override when it depends on the arguments
+        (e.g. a click on "Enviar" is dangerous, a click on "Negrita" is not)."""
+        del args, ctx
+        return self.sensitivity
+
+    def describe_call(self, args: ArgsT, ctx: ToolContext) -> str | None:
+        """Plain-words summary shown in the confirmation ("Clic en 'Enviar' en Mail")."""
+        del args, ctx
+        return None
 
     @abstractmethod
     async def execute(self, args: ArgsT, ctx: ToolContext) -> ResultT:

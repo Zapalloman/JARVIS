@@ -264,8 +264,8 @@ async def _handle_turn(
             await websocket.send_json(current.to_event())
 
     async def _ws_confirm(tool: Tool[Any, Any], args: BaseModel, ctx: ToolContext) -> bool:
-        del ctx
         nonlocal confirm_seen
+        extras: dict[str, Any] = getattr(ctx, "extras", None) or {}
         confirm_seen = True
         await _send_state("confirm")
         request_id = secrets.token_hex(4)
@@ -274,8 +274,9 @@ async def _handle_turn(
                 "type": "confirm_request",
                 "id": request_id,
                 "tool": tool.name,
-                "sensitivity": str(tool.sensitivity),
+                "sensitivity": str(extras.get("confirm_sensitivity", tool.sensitivity)),
                 "args": json.loads(args.model_dump_json()),
+                "summary": extras.get("confirm_summary"),
             }
         )
         # The turn is the only reader while it runs (turns are sequential per

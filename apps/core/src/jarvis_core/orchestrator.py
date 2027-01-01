@@ -82,6 +82,7 @@ from jarvis_core.router.turn_intent import TurnIntent, resolve_turn_intent
 from jarvis_core.tools.base import ToolContext, ToolError
 from jarvis_core.tools.builtins.browser.actor import GUIDANCE as BROWSER_GUIDANCE
 from jarvis_core.tools.builtins.browser.actor import BrowserActor, get_actor
+from jarvis_core.tools.builtins.desktop_state import GUARD as DESKTOP_GUARD
 from jarvis_core.tools.dispatcher import ToolDispatcher
 from jarvis_core.tools.schema import tool_to_openai_schema
 
@@ -581,6 +582,8 @@ class Orchestrator:
         override = extract_override(text)
 
         sid = await self.ensure_session(session_id)
+        # Each owner turn resets the desktop step budget; "Jarvis, para" halts actions.
+        DESKTOP_GUARD.on_owner_turn(sid, override.cleaned_text)
         request = memory_request(override.cleaned_text)
         if request is not None:
             self._shadow_route(override.cleaned_text, sid, memory=True)
@@ -890,6 +893,8 @@ class Orchestrator:
 
         _t_setup = _time.monotonic()
         sid = await self.ensure_session(session_id)
+        # Each owner turn resets the desktop step budget; "Jarvis, para" halts actions.
+        DESKTOP_GUARD.on_owner_turn(sid, override.cleaned_text)
         request = memory_request(override.cleaned_text)
         if request is not None:
             self._shadow_route(override.cleaned_text, sid, memory=True)
