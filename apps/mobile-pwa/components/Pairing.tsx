@@ -1,20 +1,20 @@
 "use client";
 
-import { useState } from "react";
-import { pairDevice, setToken } from "@/lib/gateway";
+import { useEffect, useRef, useState } from "react";
+import { pairDevice, readPairCode, setToken } from "@/lib/gateway";
 
 export default function Pairing({ onPaired }: { onPaired: () => void }) {
   const [code, setCode] = useState("");
   const [name, setName] = useState("iphone");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const autoTriedRef = useRef(false);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  async function pairWith(codeToUse: string, nameToUse: string) {
     setError(null);
     setBusy(true);
     try {
-      const result = await pairDevice(code.trim(), name.trim() || "movil");
+      const result = await pairDevice(codeToUse, nameToUse);
       setToken(result.token);
       onPaired();
     } catch (err) {
@@ -23,6 +23,26 @@ export default function Pairing({ onPaired }: { onPaired: () => void }) {
       setBusy(false);
     }
   }
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    void pairWith(code.trim(), name.trim() || "movil");
+  }
+
+  useEffect(() => {
+    if (autoTriedRef.current) return;
+    autoTriedRef.current = true;
+    const linkCode = readPairCode(window.location.hash);
+    if (!linkCode) return;
+    window.history.replaceState(
+      null,
+      "",
+      window.location.pathname + window.location.search,
+    );
+    void pairWith(linkCode, "este Mac");
+    // Pair once on mount when arriving from a pairing link.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <main style={styles.wrap}>
