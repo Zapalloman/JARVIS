@@ -1,1 +1,1 @@
-2026-12-31-chat-routing-latency.md
+2027-01-01-pwa-core.md

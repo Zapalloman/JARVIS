@@ -1,17 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Core from "./Core";
+import type { CoreState } from "@/lib/mood";
 import {
+  chatPayload,
   chatWsUrl,
   clearToken,
   getLangPref,
   getSessionId,
   getToken,
   mediaUrl,
+  parseServerEvent,
   setLangPref,
   setSessionId,
   type LangPref,
-  type ServerEvent,
 } from "@/lib/gateway";
 import {
   clearSpeech,
@@ -58,6 +61,11 @@ export default function Chat({
   const [lightbox, setLightbox] = useState<string | null>(null);
   // "Pensando…" / "Ejecutando <tool>…" while the model works silently.
   const [activity, setActivity] = useState<string | null>(null);
+  // Hidden mood/state driving the animated core — never shown as text.
+  const [emotion, setEmotion] = useState<string | null>(null);
+  const [serverState, setServerState] = useState<"thinking" | "working" | "confirm" | "idle">(
+    "idle",
+  );
   // Owner-pinned language (4.2.2): auto = detect; es/en pins STT + TTS + reply.
   const [lang, setLang] = useState<LangPref>("auto");
   const langRef = useRef<LangPref>("auto");
@@ -119,12 +127,8 @@ export default function Chat({
     ws.onopen = () => setStatus("online");
 
     ws.onmessage = (raw) => {
-      let event: ServerEvent;
-      try {
-        event = JSON.parse(raw.data as string) as ServerEvent;
-      } catch {
-        return;
-      }
+      const event = parseServerEvent(raw.data as string);
+      if (!event) return;
       switch (event.type) {
         case "session":
           setSessionId(event.session_id);
@@ -143,6 +147,7 @@ export default function Chat({
           setStreaming(false);
           setConfirm(null);
           setActivity(null);
+          setServerState("idle");
           const rest = ttsBufRef.current.trim();
           ttsBufRef.current = "";
           if (voiceTurnRef.current) {
@@ -169,10 +174,17 @@ export default function Chat({
           setStreaming(false);
           setConfirm(null);
           setActivity(null);
+          setServerState("idle");
           voiceTurnRef.current = false;
           ttsBufRef.current = "";
           clearSpeech();
           append({ role: "system", text: `⚠ ${event.message}` });
+          break;
+        case "state":
+          setServerState(event.state);
+          break;
+        case "mood":
+          setEmotion(event.emotion);
           break;
       }
     };
@@ -182,6 +194,7 @@ export default function Chat({
       setStreaming(false);
       setConfirm(null);
       setActivity(null);
+      setServerState("idle");
       // 1008 = the Hub rejected the token (revoked?) — back to pairing.
       if (ev.code === 1008) {
         clearToken();
@@ -216,14 +229,7 @@ export default function Chat({
       setStreaming(true);
       setActivity("Pensando…");
       const pinned = langRef.current === "auto" ? null : langRef.current;
-      ws.send(
-        JSON.stringify({
-          type: "chat",
-          text,
-          session_id: getSessionId(),
-          language: pinned,
-        }),
-      );
+      ws.send(JSON.stringify(chatPayload(text, getSessionId(), pinned)));
       return true;
     },
     [append],
@@ -354,7 +360,11 @@ export default function Chat({
       text: `${approved ? "✓ Autorizada" : "✗ Denegada"}: ${confirm.tool}`,
     });
     setConfirm(null);
+    setServerState("idle");
   }
+
+  const coreState: CoreState =
+    status !== "online" ? "offline" : confirm ? "confirm" : serverState;
 
   return (
     <main style={styles.wrap}>
@@ -389,33 +399,38 @@ export default function Chat({
         )}
       </header>
 
-      <section style={styles.log}>
-        {messages.length === 0 && (
-          <p style={styles.empty}>A sus órdenes, señor.</p>
-        )}
-        {messages.map((m, i) =>
-          m.image ? (
-            <div key={i} style={{ ...styles.bubble, ...bubbleStyle(m.role), ...styles.shotBubble }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={m.image}
-                alt="Captura del navegador de Jarvis"
-                style={styles.shot}
-                onClick={() => setLightbox(m.image ?? null)}
-              />
-              <span style={styles.shotHint}>Toca para ampliar</span>
-            </div>
-          ) : (
-            <div key={i} style={{ ...styles.bubble, ...bubbleStyle(m.role) }}>
-              {m.text}
-            </div>
-          ),
-        )}
-        {streaming && messages[messages.length - 1]?.role !== "assistant" && (
-          <div style={{ ...styles.bubble, ...bubbleStyle("assistant") }}>…</div>
-        )}
-        <div ref={bottomRef} />
-      </section>
+      <div className="jv-chat-body">
+        <aside className="jv-core-panel">
+          <Core emotion={emotion} state={coreState} />
+        </aside>
+        <section style={styles.log}>
+          {messages.length === 0 && (
+            <p style={styles.empty}>A sus órdenes, señor.</p>
+          )}
+          {messages.map((m, i) =>
+            m.image ? (
+              <div key={i} style={{ ...styles.bubble, ...bubbleStyle(m.role), ...styles.shotBubble }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={m.image}
+                  alt="Captura del navegador de Jarvis"
+                  style={styles.shot}
+                  onClick={() => setLightbox(m.image ?? null)}
+                />
+                <span style={styles.shotHint}>Toca para ampliar</span>
+              </div>
+            ) : (
+              <div key={i} style={{ ...styles.bubble, ...bubbleStyle(m.role) }}>
+                {m.text}
+              </div>
+            ),
+          )}
+          {streaming && messages[messages.length - 1]?.role !== "assistant" && (
+            <div style={{ ...styles.bubble, ...bubbleStyle("assistant") }}>…</div>
+          )}
+          <div ref={bottomRef} />
+        </section>
+      </div>
 
       {streaming && activity && <div style={styles.activity}>{activity}</div>}
 
@@ -575,6 +590,8 @@ const styles: Record<string, React.CSSProperties> = {
   headerStatus: { marginLeft: "auto", color: "var(--muted)", fontSize: "0.8rem" },
   log: {
     flex: 1,
+    minHeight: 0,
+    minWidth: 0,
     overflowY: "auto",
     display: "flex",
     flexDirection: "column",

@@ -1,6 +1,10 @@
 // Client for the Hub gateway (Phase 4.1). Same-origin: the PWA is served
 // by the gateway itself at /app, so fetch/WS URLs derive from location.
 
+import type { Emotion } from "./mood";
+
+export type ReplyState = "thinking" | "working" | "confirm" | "idle";
+
 export type ServerEvent =
   | { type: "session"; session_id: string }
   | { type: "token"; text: string }
@@ -14,7 +18,189 @@ export type ServerEvent =
       sensitivity: string;
       args: Record<string, unknown>;
     }
-  | { type: "error"; code: string; message: string };
+  | { type: "error"; code: string; message: string }
+  | { type: "state"; state: ReplyState }
+  | {
+      type: "mood";
+      emotion: Emotion;
+      valence: number;
+      arousal: number;
+      intensity: number;
+      source: string;
+    };
+
+const EMOTIONS: ReadonlySet<string> = new Set<Emotion>([
+  "calm",
+  "pleased",
+  "amused",
+  "focused",
+  "curious",
+  "concerned",
+  "alert",
+  "apologetic",
+]);
+
+const STATES: ReadonlySet<string> = new Set<ReplyState>([
+  "thinking",
+  "working",
+  "confirm",
+  "idle",
+]);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+function requiredStr(data: Record<string, unknown>, key: string): string | null {
+  const value = data[key];
+  return typeof value === "string" ? value : null;
+}
+
+function finiteNumber(data: Record<string, unknown>, key: string): number | null {
+  const value = data[key];
+  if (typeof value === "boolean" || typeof value !== "number") return null;
+  return Number.isFinite(value) ? value : null;
+}
+
+function clamp(value: number, low: number, high: number): number {
+  return Math.max(low, Math.min(high, value));
+}
+
+// Strict server→client frame parser, matching apps/terminal/.../events.py.
+export function parseServerEvent(raw: string): ServerEvent | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isRecord(parsed)) return null;
+
+  const kind = parsed.type;
+  if (typeof kind !== "string") return null;
+
+  if (kind === "session") {
+    const sessionId = requiredStr(parsed, "session_id");
+    return sessionId === null ? null : { type: "session", session_id: sessionId };
+  }
+
+  if (kind === "token") {
+    const text = requiredStr(parsed, "text");
+    return text === null ? null : { type: "token", text };
+  }
+
+  if (kind === "tool_call") {
+    const tool = requiredStr(parsed, "tool");
+    return tool === null ? null : { type: "tool_call", tool };
+  }
+
+  if (kind === "done") {
+    const sessionId = requiredStr(parsed, "session_id");
+    const provider = requiredStr(parsed, "provider");
+    if (sessionId === null || provider === null) return null;
+    if (!Object.prototype.hasOwnProperty.call(parsed, "model")) return null;
+    const model = parsed.model;
+    if (model !== null && typeof model !== "string") return null;
+    return {
+      type: "done",
+      session_id: sessionId,
+      provider,
+      model: model as string | null,
+    };
+  }
+
+  if (kind === "attachment") {
+    const attachmentKind = requiredStr(parsed, "kind");
+    const path = requiredStr(parsed, "path");
+    if (attachmentKind === null || path === null) return null;
+    return { type: "attachment", kind: attachmentKind, path };
+  }
+
+  if (kind === "confirm_request") {
+    const id = requiredStr(parsed, "id");
+    const tool = requiredStr(parsed, "tool");
+    const sensitivity = requiredStr(parsed, "sensitivity");
+    if (
+      id === null ||
+      tool === null ||
+      sensitivity === null ||
+      !Object.prototype.hasOwnProperty.call(parsed, "args")
+    ) {
+      return null;
+    }
+    const rawArgs = parsed.args;
+    const args: Record<string, unknown> = isRecord(rawArgs) ? { ...rawArgs } : {};
+    return { type: "confirm_request", id, tool, sensitivity, args };
+  }
+
+  if (kind === "error") {
+    const code = requiredStr(parsed, "code");
+    const message = requiredStr(parsed, "message");
+    if (code === null || message === null) return null;
+    return { type: "error", code, message };
+  }
+
+  if (kind === "state") {
+    const state = requiredStr(parsed, "state");
+    if (state === null || !STATES.has(state)) return null;
+    return { type: "state", state: state as ReplyState };
+  }
+
+  if (kind === "mood") {
+    const emotion = requiredStr(parsed, "emotion");
+    const source = requiredStr(parsed, "source");
+    const valence = finiteNumber(parsed, "valence");
+    const arousal = finiteNumber(parsed, "arousal");
+    const intensity = finiteNumber(parsed, "intensity");
+    if (
+      emotion === null ||
+      !EMOTIONS.has(emotion) ||
+      source === null ||
+      valence === null ||
+      arousal === null ||
+      intensity === null
+    ) {
+      return null;
+    }
+    return {
+      type: "mood",
+      emotion: emotion as Emotion,
+      valence: clamp(valence, -1, 1),
+      arousal: clamp(arousal, 0, 1),
+      intensity: clamp(intensity, 0, 1),
+      source,
+    };
+  }
+
+  return null;
+}
+
+// Pairing links carry the code in the URL fragment: #pair=ABCD2345.
+export function readPairCode(hash: string): string | null {
+  if (!hash.startsWith("#pair=")) return null;
+  const code = hash.slice("#pair=".length);
+  if (!/^[A-Za-z0-9-]{4,16}$/.test(code)) return null;
+  return code;
+}
+
+export function chatPayload(
+  text: string,
+  sessionId: string | null,
+  language: string | null,
+): {
+  type: "chat";
+  text: string;
+  session_id: string | null;
+  language: string | null;
+  mood: true;
+} {
+  return {
+    type: "chat",
+    text,
+    session_id: sessionId,
+    language,
+    mood: true,
+  };
+}
 
 export interface PairResult {
   device_id: string;

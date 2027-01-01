@@ -433,6 +433,45 @@ def pair() -> None:
     )
 
 
+@app.command(name="app")
+def open_app(
+    no_browser: Annotated[
+        bool, typer.Option("--no-browser", help="Solo imprime el enlace, no abre el navegador.")
+    ] = False,
+) -> None:
+    """Abre la app web de Jarvis en este Mac, ya emparejada (un solo uso, 5 min).
+
+    Emite un código de emparejamiento y abre http://127.0.0.1:<port>/app/#pair=CODE.
+    El código va en el fragmento (#), que el navegador nunca envía al servidor,
+    así que no queda en logs. Solo para el navegador del propio Hub.
+    """
+    import webbrowser
+
+    from jarvis_core.gateway.devices import PairingCodes
+
+    settings = get_settings()
+    pwa_dir = REPO_ROOT / "apps" / "mobile-pwa" / "out"
+    if not pwa_dir.is_dir():
+        print(
+            "La app web no está compilada. Ejecuta:\n"
+            "  cd apps/mobile-pwa && npm ci && npm run build\n"
+            "y reinicia el servicio.",
+            file=sys.stderr,
+        )
+        raise typer.Exit(1)
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    codes = PairingCodes(
+        settings.data_dir / "pairing_code.json",
+        ttl_seconds=settings.pairing_ttl_seconds,
+    )
+    code, _ = codes.issue()
+    url = f"http://127.0.0.1:{settings.port}/app/#pair={code}"
+    if no_browser or not webbrowser.open(url):
+        print(f"Abre en el navegador de este equipo:\n  {url}", file=sys.stderr)
+    else:
+        print("Abriendo Jarvis en el navegador…", file=sys.stderr)
+
+
 devices_app = typer.Typer(add_completion=False, no_args_is_help=True)
 app.add_typer(devices_app, name="devices", help="Gestiona los dispositivos emparejados.")
 
