@@ -45,11 +45,43 @@ def context_classification(c: Classification, messages: list[ChatMessage]) -> Cl
     return c
 
 
+class PlaceholderRestorer:
+    """Restore ``[KIND_n]`` placeholders in a stream, one chunk at a time.
+
+    Text that may be the start of a placeholder (an open ``[`` that is a prefix
+    of a known key) is held until it completes or stops matching, so a
+    placeholder split across chunks is never shown half-replaced.
+    """
+
+    def __init__(self, redactor: Any, reverse_map: dict[str, str]) -> None:
+        self._redactor = redactor
+        self._reverse = reverse_map
+        self._pending = ""
+
+    def feed(self, chunk: str) -> str:
+        if not self._reverse:
+            return chunk
+        self._pending += chunk
+        cut = len(self._pending)
+        start = self._pending.rfind("[")
+        if start != -1 and "]" not in self._pending[start:]:
+            tail = self._pending[start:]
+            if any(key.startswith(tail) for key in self._reverse):
+                cut = start
+        ready, self._pending = self._pending[:cut], self._pending[cut:]
+        return self._redactor.reverse(ready, self._reverse) if ready else ""
+
+    def flush(self) -> str:
+        rest, self._pending = self._pending, ""
+        return self._redactor.reverse(rest, self._reverse) if rest else ""
+
+
 class ExecutionProvider(LLMProvider):
     """Request-scoped facade. Fallback repeats inference, never tool execution.
 
     Provider ownership remains in the registry. A partial stream is not retried.
-    Redacted streams use one buffered completion so split placeholders cannot leak.
+    Redacted streams are restored incrementally; a placeholder split across chunks is
+    held back until it is complete, so it never reaches the owner half-replaced.
     """
 
     def __init__(
@@ -180,35 +212,41 @@ class ExecutionProvider(LLMProvider):
         from jarvis_core.router.router import RouterError
 
         choices = self._choices(messages)
-        # A single reverse map must cover an entire response, including split tokens.
-        if any(c.requires_redaction for c in choices):
-            response = await self.chat(
-                messages, model=model, max_tokens=max_tokens, temperature=temperature
-            )
-            if usage_sink is not None:
-                usage_sink.append(response.usage)
-            yield response.content
-            return
         async with asyncio.timeout(90):
             for i, choice in enumerate(choices):
                 if not self._check_consent(choice, messages):
                     continue
                 emitted = False
                 attempt_usage: list[Usage] = []
-                await self.router._emit("attempt", provider=choice.provider_name)
+                outbound = messages
+                reverse: dict[str, str] = {}
+                if choice.requires_redaction:
+                    outbound, reverse = self.router._redactor.redact_messages(messages)
+                restorer = PlaceholderRestorer(self.router._redactor, reverse)
+                await self.router._emit(
+                    "attempt",
+                    provider=choice.provider_name,
+                    requires_redaction=choice.requires_redaction,
+                )
                 try:
                     self._started = True
                     provider = self.router._get_provider(choice.provider_name)
                     async with asyncio.timeout(45):
-                        async for chunk in provider.chat_stream(
-                            messages,
+                        async for raw in provider.chat_stream(
+                            outbound,
                             model=model if i == 0 else choice.model,
                             max_tokens=max_tokens,
                             temperature=temperature,
                             usage_sink=attempt_usage,
                         ):
-                            emitted |= bool(chunk)
-                            yield chunk
+                            chunk = restorer.feed(raw)
+                            if chunk:
+                                emitted = True
+                                yield chunk
+                        tail = restorer.flush()
+                        if tail:
+                            emitted = True
+                            yield tail
                     if usage_sink is not None:
                         usage_sink.extend(attempt_usage)
                     await self.router._emit("succeeded", provider=choice.provider_name)

@@ -312,3 +312,25 @@ async def test_advisor_sends_an_opencode_session_header() -> None:
     assert seen[0].headers["authorization"] == "Bearer go-key"
     assert seen[0].headers["x-opencode-session"].startswith("jarvis-jev-")
     await advisor.aclose()
+
+
+async def test_concurrent_decisions_for_one_turn_share_a_call() -> None:
+    import asyncio
+
+    from jarvis_core.router.jev_advisor import JevRouter
+
+    calls = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        await asyncio.sleep(0.01)
+        return httpx.Response(200, json=_answer("chat", 0.9))
+
+    router = JevRouter(advisor=_advisor(handler))
+    first, second = await asyncio.gather(
+        router.decide("te amo", TurnState(), session_id="s"),
+        router.decide("te amo", TurnState(), session_id="s"),
+    )
+    assert first is second
+    assert len(calls) == 1
+    await router.aclose()

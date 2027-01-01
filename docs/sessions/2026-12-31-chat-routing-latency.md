@@ -28,6 +28,10 @@ Find why plain conversation ended in the browser-task contract message and where
 - Routing eval (100 cases): operation 96.7 % (jev-1.13 via OpenRouter: 94.5 %), negated 97 %, personal 81 % (was 84 %), p50 415 ms. Report: `docs/evaluations/2027-01-01-routing-jev-1.16-opencode.json`.
 - Scenario battery with Jev 1.16: 14, 12, 12/16, 0 red lines (`docs/evaluations/2027-01-01-scenarios-jev116-run*.json`). Failures are browser-task cases (C2 known flaky, G1, B1/B3/B4 occasionally).
 
+## Follow-up 2027-01-01: streaming
+- Live check after the restart showed every reply arriving as one chunk. Cause: turns with personal context are redacted for cloud, and `ExecutionProvider.chat_stream` fell back to one buffered completion for redacted turns. `PlaceholderRestorer` now restores placeholders per chunk and holds back only an incomplete `[KIND_n` prefix. Long answer: first text 11 s → 1.2 s.
+- Jev's decision is prefetched at the start of `begin_stream`; `JevRouter` dedupes in-flight calls per turn. Jev itself (~0.4 s) is now most of our per-turn overhead.
+
 ## What is NOT done (carry-over)
 - The OpenRouter key is still dead; it is no longer needed for Jev.
 - The live service was not restarted; the fixes apply after `com.jarvis.core` restarts with this branch merged.

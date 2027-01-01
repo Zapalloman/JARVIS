@@ -368,6 +368,9 @@ class JevRouter:
     clock: Callable[[], float] = time.monotonic
     _cache: dict[tuple[str, str], JevDecision | None] = field(default_factory=dict)
     _paused_until: float = 0.0
+    _inflight: dict[tuple[str, str], asyncio.Future[JevDecision | None]] = field(
+        default_factory=dict
+    )
     _consecutive_errors: int = 0
 
     def _note_outcome(self, decision: JevDecision) -> None:
@@ -398,6 +401,19 @@ class JevRouter:
             return self._cache[key]
         if self.clock() < self._paused_until:
             return None
+        # The orchestrator prefetches the decision while it loads context; a
+        # second caller for the same turn waits for that call instead of
+        # paying another round-trip.
+        task = self._inflight.get(key)
+        if task is None:
+            task = asyncio.ensure_future(self._decide_uncached(key, text, state))
+            self._inflight[key] = task
+            task.add_done_callback(lambda _: self._inflight.pop(key, None))
+        return await asyncio.shield(task)
+
+    async def _decide_uncached(
+        self, key: tuple[str, str], text: str, state: TurnState
+    ) -> JevDecision | None:
         decision = await self.advisor.decide(text, state)
         self._note_outcome(decision)
         usable = (
