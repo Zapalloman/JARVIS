@@ -35,8 +35,8 @@ def test_app_opens_browser_with_a_live_single_use_code(
     assert result.exit_code == 0, result.output
     assert len(opened) == 1
     url = opened[0]
-    assert url.startswith("http://127.0.0.1:8765/app/#pair=")
-    code = url.split("#pair=", 1)[1]
+    assert url.startswith("http://127.0.0.1:8765/app/?pair=")
+    code = url.split("?pair=", 1)[1]
     codes = PairingCodes(hub / "pairing_code.json")
     assert codes.redeem(code) is True
     assert codes.redeem(code) is False
@@ -49,7 +49,7 @@ def test_app_without_browser_prints_the_link(
     monkeypatch.setattr("webbrowser.open", lambda url: pytest.fail("must not open"))
     result = CliRunner().invoke(cli.app, ["app", "--no-browser"])
     assert result.exit_code == 0
-    assert "http://127.0.0.1:8765/app/#pair=" in result.output
+    assert "http://127.0.0.1:8765/app/?pair=" in result.output
 
 
 def test_app_refuses_when_the_pwa_is_not_built(hub: Path) -> None:

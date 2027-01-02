@@ -5,7 +5,7 @@ import {
   defaultDeviceName,
   isLoopbackHost,
   pairDevice,
-  readPairCode,
+  readPairCodeFromLocation,
   setToken,
 } from "@/lib/gateway";
 
@@ -41,13 +41,10 @@ export default function Pairing({ onPaired }: { onPaired: () => void }) {
     autoTriedRef.current = true;
     setName(defaultDeviceName(navigator.userAgent));
     setOnHub(isLoopbackHost(window.location.hostname));
-    const linkCode = readPairCode(window.location.hash);
+    const linkCode = readPairCodeFromLocation(window.location.search, window.location.hash);
     if (!linkCode) return;
-    window.history.replaceState(
-      null,
-      "",
-      window.location.pathname + window.location.search,
-    );
+    // Strip the code from the address bar and history before using it.
+    window.history.replaceState(null, "", window.location.pathname);
     void pairWith(linkCode, "este Mac");
     // Pair once on mount when arriving from a pairing link.
     // eslint-disable-next-line react-hooks/exhaustive-deps

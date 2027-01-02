@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Core from "./Core";
+import NeuralBackground from "./NeuralBackground";
 import type { CoreState } from "@/lib/mood";
 import {
   chatPayload,
@@ -109,7 +110,10 @@ export default function Chat({
         if (err instanceof VoiceAuthError) return; // the WS close path handles unpairing
         if (ttsErrorShownRef.current) return; // one warning per turn, not per sentence
         ttsErrorShownRef.current = true;
-        append({ role: "system", text: "⚠ Sin voz: fallo al sintetizar la respuesta." });
+        append({
+          role: "system",
+          text: "⚠ Sin voz: fallo al sintetizar la respuesta.",
+        });
       });
     },
     [append],
@@ -164,7 +168,11 @@ export default function Chat({
           // Post-turn browser screenshot — what Jarvis saw, for supervision.
           const token = getToken();
           if (event.kind === "image" && token) {
-            append({ role: "assistant", text: "", image: mediaUrl(event.path, token) });
+            append({
+              role: "assistant",
+              text: "",
+              image: mediaUrl(event.path, token),
+            });
           }
           break;
         }
@@ -353,9 +361,7 @@ export default function Chat({
 
   function answerConfirm(approved: boolean) {
     if (!confirm) return;
-    wsRef.current?.send(
-      JSON.stringify({ type: "confirm_response", id: confirm.id, approved }),
-    );
+    wsRef.current?.send(JSON.stringify({ type: "confirm_response", id: confirm.id, approved }));
     append({
       role: "system",
       text: `${approved ? "✓ Autorizada" : "✗ Denegada"}: ${confirm.tool}`,
@@ -364,17 +370,22 @@ export default function Chat({
     setServerState("idle");
   }
 
-  const coreState: CoreState =
-    status !== "online" ? "offline" : confirm ? "confirm" : serverState;
+  const coreState: CoreState = status !== "online" ? "offline" : confirm ? "confirm" : serverState;
 
   return (
-    <main style={styles.wrap}>
-      <header style={styles.header}>
+    <main className="jv-chat" style={styles.wrap}>
+      <div className="jv-desktop-only">
+        <NeuralBackground opacity={0.35} />
+      </div>
+      <header className="jv-header" style={styles.header}>
         <span style={{ ...styles.dot, background: statusColor(status) }} />
         <span style={styles.headerTitle}>JARVIS</span>
         <span style={styles.headerStatus}>{statusLabel(status)}</span>
         <button
-          style={{ ...styles.langBtn, ...(lang !== "auto" ? styles.langBtnPinned : {}) }}
+          style={{
+            ...styles.langBtn,
+            ...(lang !== "auto" ? styles.langBtnPinned : {}),
+          }}
           onClick={cycleLang}
           aria-label="Idioma de Jarvis"
         >
@@ -402,98 +413,108 @@ export default function Chat({
 
       <div className="jv-chat-body">
         <aside className="jv-core-panel">
-          <Core emotion={emotion} state={coreState} />
-        </aside>
-        <section style={styles.log}>
-          {messages.length === 0 && (
-            <p style={styles.empty}>A sus órdenes, señor.</p>
-          )}
-          {messages.map((m, i) =>
-            m.image ? (
-              <div key={i} style={{ ...styles.bubble, ...bubbleStyle(m.role), ...styles.shotBubble }}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={m.image}
-                  alt="Captura del navegador de Jarvis"
-                  style={styles.shot}
-                  onClick={() => setLightbox(m.image ?? null)}
-                />
-                <span style={styles.shotHint}>Toca para ampliar</span>
-              </div>
-            ) : (
-              <div key={i} style={{ ...styles.bubble, ...bubbleStyle(m.role) }}>
-                {m.text}
-              </div>
-            ),
-          )}
-          {streaming && messages[messages.length - 1]?.role !== "assistant" && (
-            <div style={{ ...styles.bubble, ...bubbleStyle("assistant") }}>…</div>
-          )}
-          <div ref={bottomRef} />
-        </section>
-      </div>
-
-      {streaming && activity && <div style={styles.activity}>{activity}</div>}
-
-      {confirm && (
-        <div style={styles.confirmBox}>
-          <p style={styles.confirmTitle}>
-            Confirmación requerida: <b>{confirm.tool}</b>{" "}
-            <span style={{ color: "var(--danger)" }}>({confirm.sensitivity})</span>
-          </p>
-          {confirm.summary ? <div>{confirm.summary}</div> : null}
-          <pre style={styles.confirmArgs}>{JSON.stringify(confirm.args, null, 2)}</pre>
-          <div style={styles.confirmActions}>
-            <button style={styles.denyBtn} onClick={() => answerConfirm(false)}>
-              Denegar
-            </button>
-            <button style={styles.approveBtn} onClick={() => answerConfirm(true)}>
-              Autorizar
-            </button>
+          <div className="jv-core-stage">
+            <Core emotion={emotion} state={coreState} />
           </div>
-        </div>
-      )}
+          <p className="jv-core-caption">{coreCaption(coreState)}</p>
+        </aside>
+        <div className="jv-convo">
+          <section className="jv-log" style={styles.log}>
+            {messages.length === 0 && <p style={styles.empty}>A sus órdenes, señor.</p>}
+            {messages.map((m, i) =>
+              m.image ? (
+                <div
+                  key={i}
+                  style={{
+                    ...styles.bubble,
+                    ...bubbleStyle(m.role),
+                    ...styles.shotBubble,
+                  }}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={m.image}
+                    alt="Captura del navegador de Jarvis"
+                    style={styles.shot}
+                    onClick={() => setLightbox(m.image ?? null)}
+                  />
+                  <span style={styles.shotHint}>Toca para ampliar</span>
+                </div>
+              ) : (
+                <div key={i} style={{ ...styles.bubble, ...bubbleStyle(m.role) }}>
+                  {m.text}
+                </div>
+              ),
+            )}
+            {streaming && messages[messages.length - 1]?.role !== "assistant" && (
+              <div style={{ ...styles.bubble, ...bubbleStyle("assistant") }}>…</div>
+            )}
+            <div ref={bottomRef} />
+          </section>
 
-      <footer style={styles.footer}>
-        {/* Big centered PTT, clear of the iOS bottom-edge app-switch gesture
+          {streaming && activity && <div style={styles.activity}>{activity}</div>}
+
+          {confirm && (
+            <div style={styles.confirmBox}>
+              <p style={styles.confirmTitle}>
+                Confirmación requerida: <b>{confirm.tool}</b>{" "}
+                <span style={{ color: "var(--danger)" }}>({confirm.sensitivity})</span>
+              </p>
+              {confirm.summary ? <div>{confirm.summary}</div> : null}
+              <pre style={styles.confirmArgs}>{JSON.stringify(confirm.args, null, 2)}</pre>
+              <div style={styles.confirmActions}>
+                <button style={styles.denyBtn} onClick={() => answerConfirm(false)}>
+                  Denegar
+                </button>
+                <button style={styles.approveBtn} onClick={() => answerConfirm(true)}>
+                  Autorizar
+                </button>
+              </div>
+            </div>
+          )}
+
+          <footer className="jv-footer" style={styles.footer}>
+            {/* Big centered PTT, clear of the iOS bottom-edge app-switch gesture
             that the old bottom-left placement kept triggering. */}
-        <button
-          style={{
-            ...styles.pttBtn,
-            ...(voiceState === "recording" ? styles.pttRecording : {}),
-          }}
-          onPointerDown={(e) => {
-            e.preventDefault();
-            void startPtt();
-          }}
-          onPointerUp={stopPtt}
-          onPointerCancel={stopPtt}
-          onPointerLeave={stopPtt}
-          onContextMenu={(e) => e.preventDefault()}
-          className={voiceState === "recording" ? "ptt-pulse" : undefined}
-          disabled={status !== "online" || streaming || voiceState === "transcribing"}
-          aria-label="Mantén pulsado para hablar"
-        >
-          {voiceState === "transcribing" ? "…" : <MicIcon />}
-        </button>
-        <div style={styles.inputRow}>
-          <input
-            style={styles.input}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && send()}
-            placeholder={voicePlaceholder(voiceState, status)}
-            disabled={status !== "online"}
-          />
-          <button
-            style={styles.sendBtn}
-            onClick={send}
-            disabled={status !== "online" || streaming || !input.trim()}
-          >
-            ➤
-          </button>
+            <button
+              style={{
+                ...styles.pttBtn,
+                ...(voiceState === "recording" ? styles.pttRecording : {}),
+              }}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                void startPtt();
+              }}
+              onPointerUp={stopPtt}
+              onPointerCancel={stopPtt}
+              onPointerLeave={stopPtt}
+              onContextMenu={(e) => e.preventDefault()}
+              className={voiceState === "recording" ? "jv-ptt ptt-pulse" : "jv-ptt"}
+              disabled={status !== "online" || streaming || voiceState === "transcribing"}
+              aria-label="Mantén pulsado para hablar"
+            >
+              {voiceState === "transcribing" ? "…" : <MicIcon />}
+            </button>
+            <div style={styles.inputRow}>
+              <input
+                style={styles.input}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && send()}
+                placeholder={voicePlaceholder(voiceState, status)}
+                disabled={status !== "online"}
+              />
+              <button
+                style={styles.sendBtn}
+                onClick={send}
+                disabled={status !== "online" || streaming || !input.trim()}
+              >
+                ➤
+              </button>
+            </div>
+          </footer>
         </div>
-      </footer>
+      </div>
 
       {lightbox && (
         <div style={styles.lightbox} onClick={() => setLightbox(null)}>
@@ -521,6 +542,22 @@ export default function Chat({
       )}
     </main>
   );
+}
+
+// What Jarvis is doing (the system state, never the hidden mood).
+function coreCaption(state: CoreState): string {
+  switch (state) {
+    case "thinking":
+      return "Pensando";
+    case "working":
+      return "Trabajando";
+    case "confirm":
+      return "Esperando su autorización";
+    case "offline":
+      return "Sin conexión";
+    default:
+      return "En línea";
+  }
 }
 
 // Thin-stroke mic mark (4.2.4): capsule + cradle on a ◆ base echoing the
@@ -563,7 +600,11 @@ function voicePlaceholder(v: VoiceState, s: Status): string {
 
 function bubbleStyle(role: Message["role"]): React.CSSProperties {
   if (role === "user") {
-    return { alignSelf: "flex-end", background: "#1b3a55", borderColor: "#265078" };
+    return {
+      alignSelf: "flex-end",
+      background: "#1b3a55",
+      borderColor: "#265078",
+    };
   }
   if (role === "system") {
     return {
@@ -588,8 +629,16 @@ const styles: Record<string, React.CSSProperties> = {
     background: "var(--panel)",
   },
   dot: { width: 8, height: 8, borderRadius: "50%" },
-  headerTitle: { letterSpacing: "0.25em", fontWeight: 300, color: "var(--accent)" },
-  headerStatus: { marginLeft: "auto", color: "var(--muted)", fontSize: "0.8rem" },
+  headerTitle: {
+    letterSpacing: "0.25em",
+    fontWeight: 300,
+    color: "var(--accent)",
+  },
+  headerStatus: {
+    marginLeft: "auto",
+    color: "var(--muted)",
+    fontSize: "0.8rem",
+  },
   log: {
     flex: 1,
     minHeight: 0,
@@ -632,7 +681,11 @@ const styles: Record<string, React.CSSProperties> = {
     overflowX: "auto",
     marginBottom: "0.6rem",
   },
-  confirmActions: { display: "flex", gap: "0.6rem", justifyContent: "flex-end" },
+  confirmActions: {
+    display: "flex",
+    gap: "0.6rem",
+    justifyContent: "flex-end",
+  },
   denyBtn: {
     padding: "0.5rem 1rem",
     borderRadius: 8,

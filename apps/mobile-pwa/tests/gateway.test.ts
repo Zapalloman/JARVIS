@@ -5,6 +5,7 @@ import {
   isLoopbackHost,
   parseServerEvent,
   readPairCode,
+  readPairCodeFromLocation,
 } from "../lib/gateway";
 
 describe("parseServerEvent", () => {
@@ -257,5 +258,16 @@ describe("isLoopbackHost", () => {
     expect(isLoopbackHost("127.0.0.1")).toBe(true);
     expect(isLoopbackHost("localhost")).toBe(true);
     expect(isLoopbackHost("my-mac.tailnet.ts.net")).toBe(false);
+  });
+});
+
+describe("readPairCodeFromLocation", () => {
+  it("prefers the query, falls back to the fragment, rejects junk", () => {
+    expect(readPairCodeFromLocation("?pair=ABCD2345", "")).toBe("ABCD2345");
+    expect(readPairCodeFromLocation("", "#pair=ABCD2345")).toBe("ABCD2345");
+    expect(readPairCodeFromLocation("?x=1&pair=WXYZ9876", "#pair=ABCD2345")).toBe("WXYZ9876");
+    expect(readPairCodeFromLocation("?pair=<script>", "")).toBeNull();
+    expect(readPairCodeFromLocation("?pair=", "#pair=ABCD2345")).toBeNull();
+    expect(readPairCodeFromLocation("", "")).toBeNull();
   });
 });

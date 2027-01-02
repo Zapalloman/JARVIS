@@ -462,9 +462,11 @@ def open_app(
 ) -> None:
     """Abre la app web de Jarvis en este Mac, ya emparejada (un solo uso, 5 min).
 
-    Emite un código de emparejamiento y abre http://127.0.0.1:<port>/app/#pair=CODE.
-    El código va en el fragmento (#), que el navegador nunca envía al servidor,
-    así que no queda en logs. Solo para el navegador del propio Hub.
+    Emite un código de emparejamiento y abre http://127.0.0.1:<port>/app/?pair=CODE.
+    Va en la query y no en el fragmento (#) porque macOS puede perder el fragmento
+    al pasarle la URL a Safari. El código es de un solo uso y la página lo canjea
+    y lo borra de la barra al instante; quien lea el log local ya puede emitir
+    códigos. Solo para el navegador del propio Hub.
     """
     import webbrowser
 
@@ -494,7 +496,7 @@ def open_app(
         ttl_seconds=settings.pairing_ttl_seconds,
     )
     code, _ = codes.issue()
-    url = f"http://127.0.0.1:{settings.port}/app/#pair={code}"
+    url = f"http://127.0.0.1:{settings.port}/app/?pair={code}"
     if no_browser or not webbrowser.open(url):
         print(f"Abre en el navegador de este equipo:\n  {url}", file=sys.stderr)
     else:

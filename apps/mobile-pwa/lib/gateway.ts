@@ -183,6 +183,16 @@ export function readPairCode(hash: string): string | null {
   return code;
 }
 
+/** Pairing code from `?pair=CODE` (what `jarvis app` opens) or `#pair=CODE`.
+ * The query form exists because macOS can drop the fragment when the CLI
+ * hands the URL to Safari; the code is single-use, expires in minutes and is
+ * redeemed and stripped from the address bar immediately. */
+export function readPairCodeFromLocation(search: string, hash: string): string | null {
+  const fromQuery = new URLSearchParams(search).get("pair");
+  if (fromQuery !== null) return readPairCode(`#pair=${fromQuery}`);
+  return readPairCode(hash);
+}
+
 export function chatPayload(
   text: string,
   sessionId: string | null,

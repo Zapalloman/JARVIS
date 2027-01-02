@@ -4,7 +4,7 @@
  * same-origin /app/* — gateway API calls (/v1/*) and WebSockets pass through
  * untouched, so auth and streaming behavior never depend on this file. */
 
-const CACHE = "jarvis-pwa-v1";
+const CACHE = "jarvis-pwa-v2";
 const SHELL = "/app/";
 
 self.addEventListener("install", (event) => {
@@ -40,7 +40,7 @@ self.addEventListener("fetch", (event) => {
   // HTML and the rest of the shell: network-first so updates land on next
   // load, falling back to cache when the Hub is unreachable.
   event.respondWith(
-    fetchAndCache(request).catch(async () => {
+    fetchAndCache(request, freshSource(request)).catch(async () => {
       const hit = await caches.match(request);
       if (hit) return hit;
       if (request.mode === "navigate") {
@@ -52,8 +52,19 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
-async function fetchAndCache(request) {
-  const resp = await fetch(request);
+// Pages revalidate with the Hub (cache: "no-cache") so an old build never
+// hides behind the browser's HTTP cache. A navigate-mode request can't take
+// a RequestInit, so a plain GET for the same URL is used instead; if that
+// was redirected (a browser may refuse a redirected page from a worker),
+// fetchAndCache falls back to the original request.
+function freshSource(request) {
+  if (request.mode !== "navigate") return request;
+  return new Request(request.url, { cache: "no-cache", credentials: "same-origin" });
+}
+
+async function fetchAndCache(request, source = request) {
+  let resp = await fetch(source);
+  if (source !== request && resp.redirected) resp = await fetch(request);
   if (resp.ok) {
     const copy = resp.clone();
     caches.open(CACHE).then((cache) => cache.put(request, copy));
